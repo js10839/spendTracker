@@ -6,6 +6,8 @@ import '../auth/auth_service.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
+import '../home/home_preview_data.dart';
+import '../home/widgets/home_add_sheet.dart';
 
 /// 회원과 게스트의 프로필 및 설정 진입점을 표시한다.
 class ProfilePage extends StatefulWidget {
@@ -18,6 +20,19 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _signingOut = false;
+
+  /// 거래 추가 시트를 현재 프로필 위에 연다.
+  Future<void> _openAddSheet() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final action = await HomeAddSheet.show(
+      context,
+      date: DateTime.now(),
+      scansUsed: HomePreviewData.scansUsed,
+      scanLimit: HomePreviewData.scanLimit,
+    );
+    if (!mounted || action == null) return;
+    // TODO: 각 입력 화면이 구현되면 선택한 action에 해당하는 경로를 연결한다.
+  }
 
   /// 세션 종료에 성공한 경우에만 온보딩으로 이동한다.
   Future<void> _signOut() async {
@@ -82,7 +97,14 @@ class _ProfilePageState extends State<ProfilePage> {
         _ProfileNotice(icon: Icons.shield_outlined, title: widget.isMember ? 'AI receipt notice' : 'AI Receipt Processing', subtitle: widget.isMember ? 'What we send to AI' : 'See what data we share with AI', onTap: _unavailable),
         if (widget.isMember) ...[const SizedBox(height: 14), _account()],
       ])),
-      bottomNavigationBar: SafeArea(top: false, child: AppBottomNavigation(selectedIndex: 4, onSelected: (index) { if (index == 0) context.pop(); })),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: AppBottomNavigation(
+          selectedIndex: 4,
+          onSelected: (index) { if (index == 0) context.pop(); },
+          onAdd: _openAddSheet,
+        ),
+      ),
     ),
   );
 

@@ -22,6 +22,7 @@ import 'widgets/home_transaction_section.dart';
 import 'widgets/home_filter_sheet.dart';
 import 'widgets/home_month_sheet.dart';
 import 'widgets/home_note_sheet.dart';
+import 'widgets/home_add_sheet.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.isMember = false});
@@ -295,7 +296,15 @@ class _HomePageState extends State<HomePage> {
                         clipBehavior: Clip.none,
                         alignment: Alignment.topCenter,
                         children: [
-                          AppBottomNavigation(selectedIndex: 0, onSelected: (index) { if (index == 4) context.push('/profile', extra: widget.isMember); }),
+                          AppBottomNavigation(
+                            selectedIndex: 0,
+                            onSelected: (index) {
+                              if (index == 4) {
+                                context.push('/profile', extra: widget.isMember);
+                              }
+                            },
+                            onAdd: _openAddSheet,
+                          ),
                           if (_showAddTooltip &&
                               !_showSearch &&
                               keyboardInset == 0)
@@ -352,6 +361,21 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
+  /// 안내를 닫고 오늘 날짜에 거래를 추가하는 방법을 선택한다.
+  Future<void> _openAddSheet() async {
+    _addTooltipTimer?.cancel();
+    setState(() => _showAddTooltip = false);
+    FocusManager.instance.primaryFocus?.unfocus();
+    final action = await HomeAddSheet.show(
+      context,
+      date: DateTime.now(),
+      scansUsed: HomePreviewData.scansUsed,
+      scanLimit: HomePreviewData.scanLimit,
+    );
+    if (!mounted || action == null) return;
+    // TODO: 각 입력 화면이 구현되면 선택한 action에 해당하는 경로를 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

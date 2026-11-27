@@ -13,6 +13,9 @@ typedef HomePreviewItem = ({String name, String category, int cents});
 
 /// 홈 API가 준비될 때까지 Figma 화면의 예시 값을 한곳에서 제공한다.
 abstract final class HomePreviewData {
+  // 스캔 사용량 API 연결 전까지 Figma의 예시 사용량을 표시한다.
+  static const scansUsed = 3;
+  static const scanLimit = 10;
   static const cardNames = ['All', 'Chase', 'Amex', 'Cash', 'BofA'];
   static const cardColors = [
     AppPalette.purple500,
