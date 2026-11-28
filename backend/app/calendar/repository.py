@@ -4,8 +4,7 @@ Aggregate independent collections before joining the date spine so items and
 income cannot multiply transaction totals or dot counts.
 """
 
-import json
-from datetime import date, datetime
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import text
@@ -55,37 +54,6 @@ def find_payment_method(connection: Connection, user_id: UUID, method_id: UUID):
         )
         .mappings()
         .one_or_none()
-    )
-
-
-def find_bank_year(connection: Connection, year: int):
-    return (
-        connection.execute(
-            text(
-                "SELECT year, holidays, fetched_at FROM bank_calendar_years WHERE year = :year"
-            ),
-            {"year": year},
-        )
-        .mappings()
-        .one_or_none()
-    )
-
-
-def upsert_bank_year(
-    connection: Connection, year: int, holidays: set[date], fetched_at: datetime
-) -> None:
-    connection.execute(
-        text("""
-            INSERT INTO bank_calendar_years (year, holidays, fetched_at)
-            VALUES (:year, CAST(:holidays AS json), :fetched_at)
-            ON CONFLICT (year) DO UPDATE
-            SET holidays = EXCLUDED.holidays, fetched_at = EXCLUDED.fetched_at
-        """),
-        {
-            "year": year,
-            "holidays": json.dumps(sorted(day.isoformat() for day in holidays)),
-            "fetched_at": fetched_at,
-        },
     )
 
 
