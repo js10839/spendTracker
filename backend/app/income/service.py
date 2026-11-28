@@ -7,9 +7,10 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.bank_calendar.service import get_year_holidays
 from app.db.models.income_record import IncomeRecord
 from app.db.models.income_source import IncomeSource
-from app.income import calendar_repository, repository
+from app.income import repository
 from app.income.payday_calendar import resolve_paycheck_date
 from app.income.schema import (
     IncomeCalendarEntryRead,
@@ -20,7 +21,6 @@ from app.income.schema import (
     IncomeRecordCreate,
     IncomeRecordUpdate,
 )
-from app.integrations.bankday import BankdayUnavailable, fetch_bank_holidays
 
 
 def calculate_next_expected_date(reference_date: date, frequency: Literal["biweekly", "monthly"], anchor_day: int | None = None) -> date:
@@ -288,26 +288,15 @@ def purge_expired_income(db: Session, batch_size: int = 1000, pause_seconds: flo
     return records_deleted, sources_deleted
 
 def get_bank_holidays(db: Session, year: int) -> set[date] | None:
-    """연간 휴일을 DB에서 읽고 당해 연도 데이터가 30일 넘었으면 갱신한다."""
-    now = datetime.now(UTC)
-    cached = calendar_repository.find_calendar_year(db, year)
-    fetched_at = cached.fetched_at.replace(tzinfo=UTC) if cached and cached.fetched_at.tzinfo is None else (cached.fetched_at if cached else None)
-    if cached and (year < now.year or now - fetched_at < timedelta(days=30)):
-        return {date.fromisoformat(value) for value in cached.holidays}
-
+    """수입 조회 중 캐시가 갱신됐을 때만 해당 세션에서 저장을 확정한다."""
     try:
-        holidays = fetch_bank_holidays(year)
-    except BankdayUnavailable:
-        # API가 일시적으로 실패하면 검증된 마지막 목록을 사용한다.
-        return {date.fromisoformat(value) for value in cached.holidays} if cached else None
-
-    try:
-        calendar_repository.save_calendar_year(db, year, sorted(day.isoformat() for day in holidays), now)
-        db.commit()
+        holidays, refreshed = get_year_holidays(db.connection(), year)
+        if refreshed:
+            db.commit()
+        return holidays
     except Exception:
         db.rollback()
         raise
-    return holidays
 
 def build_income_plan_read(db: Session, source: IncomeSource) -> IncomePlanRead:
     """기준일은 유지하고 Paycheck의 표시 날짜만 은행 달력으로 조정한다."""

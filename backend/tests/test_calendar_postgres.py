@@ -1,7 +1,7 @@
 """실제 PostgreSQL에서 실행별 스키마와 테스트별 트랜잭션으로 달력을 검증한다."""
 
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.auth.dependencies import get_current_user_id
-from app.calendar import repository, service
+from app.bank_calendar.service import get_year_holidays
+from app.calendar import repository
 from app.calendar.service import _read_calendar as read_calendar
 from app.core.config import settings
 from app.db.base import Base
@@ -29,6 +30,8 @@ from app.db.models import (
 )
 from app.db.models.user import auth_users
 from app.db.session import get_db
+from app.income import service as income_service
+from app.integrations import bankday
 from app.main import app
 
 
@@ -64,7 +67,7 @@ def calendar_engine():
 @pytest.fixture
 def db(calendar_engine, monkeypatch):
     # Bankday is deterministic here; API cache failure is tested separately.
-    monkeypatch.setattr(service, "fetch_bank_holidays", lambda year: set())
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: set())
     with calendar_engine.connect() as conn:
         transaction = conn.begin()
         # Raw SQL does not honor SQLAlchemy's schema_translate_map. Keep its
@@ -398,7 +401,7 @@ def test_income_filter_matches_type_card_and_status(db, data, monkeypatch, selec
             },
         )
     holiday_fetch = Mock(return_value=set())
-    monkeypatch.setattr(service, "fetch_bank_holidays", holiday_fetch)
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", holiday_fetch)
     result = read_calendar(
         db,
         data["ledger"],
@@ -523,9 +526,48 @@ def test_missing_wallet_metadata_does_not_drop_transaction(db, data):
     assert day.dots[0].color is None
 
 
+def test_cache_age_uses_elapsed_time_in_non_utc_database(db, monkeypatch):
+    """뉴욕 시간대로 반환된 갱신 시각도 실제 30일 경과 여부로 판단한다."""
+    now = datetime.now(UTC)
+    holiday = date(now.year, 1, 1)
+    db.execute(text("SET LOCAL TIME ZONE 'America/New_York'"))
+    db.execute(insert(BankCalendarYear.__table__).values(
+        year=now.year, holidays=[holiday.isoformat()], fetched_at=now - timedelta(days=30) + timedelta(hours=1),
+    ))
+
+    def unexpected_fetch(year):
+        """아직 한 시간 남은 캐시를 다시 요청하면 실패시킨다."""
+        pytest.fail(f"Unexpected Bankday request for {year}")
+
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", unexpected_fetch)
+    assert get_year_holidays(db, now.year) == ({holiday}, False)
+
+
+def test_income_and_calendar_share_holiday_cache(db, data, monkeypatch):
+    """수입에서 저장한 휴일을 통합 달력이 재호출 없이 급여일 조정에 사용한다."""
+    calls = []
+    holiday = date(2026, 11, 2)
+
+    def fetch(year):
+        """이웃 연도 요청을 허용하면서 같은 연도 중복 호출을 기록한다."""
+        calls.append(year)
+        return {holiday} if year == holiday.year else set()
+
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", fetch)
+    plan(db, data, holiday.isoformat())
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        entries = income_service.list_income_calendar(session, data["ledger"], date(2026, 10, 1), holiday)
+    assert any(entry.display_date == date(2026, 10, 30) for entry in entries)
+    assert calls.count(holiday.year) == 1
+
+    result = read_calendar(db, data["ledger"], data["user"], date(2026, 10, 1))
+    assert result.days[29].income
+    assert calls.count(holiday.year) == 1
+
+
 def test_recurring_income_holiday_boundary_and_deleted_records(db, data, monkeypatch):
     monkeypatch.setattr(
-        service,
+        bankday,
         "fetch_bank_holidays",
         lambda year: {date(2026, 11, 2)} if year == 2026 else set(),
     )
@@ -578,7 +620,7 @@ def test_monthly_reference_day_survives_february_and_year_shift(db, data, monkey
         for entry in day.income
     )
     monkeypatch.setattr(
-        service,
+        bankday,
         "fetch_bank_holidays",
         lambda year: {date(2027, 1, 1)} if year == 2027 else set(),
     )
@@ -814,7 +856,7 @@ def test_holiday_provider_failure_uses_original_date_or_stale_cache(
     def unavailable(year):
         raise BankdayUnavailable("offline")
 
-    monkeypatch.setattr(service, "fetch_bank_holidays", unavailable)
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", unavailable)
     plan(db, data, "2026-11-08")  # Sunday, unadjusted if no calendar is known.
     result = read_calendar(db, data["ledger"], data["user"], date(2026, 11, 1))
     assert len(result.days[7].income) == 1
