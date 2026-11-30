@@ -20,6 +20,8 @@ class HomeSearchResults extends StatelessWidget {
     this.liveResult,
     this.methodColors = const {},
     this.rangeLabel,
+    this.onItemTap,
+    this.deletedPreviewTransactions = const {},
   });
   final String search;
   final int card, searchCategory;
@@ -28,6 +30,8 @@ class HomeSearchResults extends StatelessWidget {
   final TransactionSearchResult? liveResult;
   final Map<String, Color> methodColors;
   final String? rangeLabel;
+  final void Function(DateTime date, String transactionId)? onItemTap;
+  final Set<(DateTime, String)> deletedPreviewTransactions;
 
   /// 달력 아래에 검색한 날짜 수, 합계, 종류별 예시 결과를 표시한다.
   @override
@@ -38,6 +42,8 @@ class HomeSearchResults extends StatelessWidget {
     final items = HomePreviewData.searchItems
         .where(
           (item) =>
+              month.year == 2026 && month.month == 8 &&
+              !deletedPreviewTransactions.contains((DateTime(2026, 8, item.day), item.transactionId)) &&
               (card == 0 || item.card == card) &&
               (item.name.toLowerCase().contains(query) ||
                   item.store.toLowerCase().contains(query)),
@@ -188,18 +194,18 @@ class HomeSearchResults extends StatelessWidget {
   }
 
   /// 검색 품목은 실제 카테고리와 날짜·결제수단 색상으로 표시한다.
-  Widget _liveItem(TransactionSearchItem item) => Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm), child: Row(children: [
+  Widget _liveItem(TransactionSearchItem item) => InkWell(key: Key('home-search-item-${item.transactionId}-${item.name}'), onTap: () => onItemTap?.call(item.date, item.transactionId), child: Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm), child: Row(children: [
     AppCategoryIcon(category: item.category), const SizedBox(width: AppSpacing.md),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMediumStrong), Row(children: [
       if (methodColors[item.transactionId] case final color?) ...[Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)), const SizedBox(width: 5)],
       Flexible(child: Text('${item.merchant ?? ''} · ${homeMonths[item.date.month - 1]} ${item.date.day}', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.caption.copyWith(color: AppTokens.textSecondary))),
     ])])), const SizedBox(width: AppSpacing.sm), Text(formatHomeMoney(item.cents), style: AppTypography.bodyMediumStrong),
-  ]));
+  ])));
 
   /// Figma의 검색 결과 행에 품목, 매장·날짜와 금액을 표시한다.
   Widget _searchItem(
-    ({String name, String store, int day, int cents, int card}) item,
-  ) => Padding(
+    ({String name, String store, int day, int cents, int card, String transactionId}) item,
+  ) => InkWell(key: Key('home-search-item-${item.day}-${item.transactionId}-${item.name}'), onTap: () => onItemTap?.call(DateTime(2026, 8, item.day), item.transactionId), child: Padding(
     padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
     child: Row(
       children: [
@@ -261,5 +267,5 @@ class HomeSearchResults extends StatelessWidget {
         ),
       ],
     ),
-  );
+  ));
 }

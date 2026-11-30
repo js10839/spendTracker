@@ -13,12 +13,12 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('closing-day-6')));
     await tester.pump();
-    expect(find.textContaining('5th, every month'), findsOneWidget);
+    expect(tester.widget<AppClosingDayPicker>(find.byType(AppClosingDayPicker)).selectedDay, 5);
     await tester.tap(find.byKey(const ValueKey('closing-day-5')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('closing-day-6')));
     await tester.pump();
-    expect(find.textContaining('6th, every month'), findsOneWidget);
+    expect(tester.widget<AppClosingDayPicker>(find.byType(AppClosingDayPicker)).selectedDay, 6);
     await tester.ensureVisible(find.text('Last day of month'));
     await tester.tap(find.text('Last day of month'));
     await tester.pump();
@@ -74,14 +74,14 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('closing-card-Chase')));
     await tester.pump();
-    expect(find.textContaining('5th, every month'), findsOneWidget);
+    expect(tester.widget<AppClosingDayPicker>(find.byType(AppClosingDayPicker)).selectedDay, 5);
     expect(find.text('Continue'), findsOneWidget);
     expect(find.text("I'm not sure, set it later"), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('closing-card-Amex')));
     await tester.tap(find.byKey(const ValueKey('closing-card-Amex')));
     await tester.pump();
     expect(find.text('When does your Amex statement close?'), findsOneWidget);
-    expect(find.textContaining('10th, every month'), findsOneWidget);
+    expect(tester.widget<AppClosingDayPicker>(find.byType(AppClosingDayPicker)).selectedDay, 10);
   });
 
   testWidgets('작은 화면에서도 말일을 선택할 수 있다', (tester) async {

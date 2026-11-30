@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +9,7 @@ import '../auth/auth_service.dart';
 import '../auth/member_bootstrap.dart';
 import '../data/users/user_repository.dart';
 import 'widgets/onboarding_animation.dart';
+import 'onboarding_motion.dart';
 
 /// 온보딩 완료 애니메이션을 보여주고 홈으로 이동한다.
 class OnboardingReadyPage extends StatefulWidget {
@@ -21,6 +23,13 @@ class _OnboardingReadyPageState extends State<OnboardingReadyPage> {
   bool _loading = false;
   bool _failed = false;
   bool _started = false;
+  Timer? _advanceTimer;
+
+  @override
+  void initState() { super.initState(); _advanceTimer = Timer(const Duration(seconds: 2), _onAnimationComplete); }
+
+  @override
+  void dispose() { _advanceTimer?.cancel(); super.dispose(); }
 
   /// 회원의 현재 세션을 확인하고 초기화한 뒤 홈으로 이동한다.
   Future<void> _continue() async {
@@ -29,7 +38,7 @@ class _OnboardingReadyPageState extends State<OnboardingReadyPage> {
     try {
       final auth = AuthService.instance;
       if (auth.currentUserId == null) {
-        if (mounted) context.goNamed('home', extra: const GuestHomeAccess());
+        if (mounted) context.goNamed('home', extra: const OnboardingHomeTransition(GuestHomeAccess()));
         return;
       }
       if (!await auth.hasUsableSession()) {
@@ -41,7 +50,7 @@ class _OnboardingReadyPageState extends State<OnboardingReadyPage> {
       if (access == null) {
         context.goNamed('login-email');
       } else {
-        context.goNamed(access.onboardingRequired ? 'signup' : 'home', extra: access);
+        context.goNamed(access.onboardingRequired ? 'signup' : 'home', extra: access.onboardingRequired ? access : OnboardingHomeTransition(access));
       }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -82,7 +91,6 @@ class _OnboardingReadyPageState extends State<OnboardingReadyPage> {
                       height: 200,
                       lastFrame: 95,
                       finalFrameDuration: const Duration(milliseconds: 20),
-                      onComplete: _onAnimationComplete,
                     ),
                     const SizedBox(height: AppSpacing.threeXL),
                     Text(

@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,6 +13,7 @@ import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../data/users/user_repository.dart';
+import '../core/api_client.dart';
 import 'auth_service.dart';
 import 'member_bootstrap.dart';
 
@@ -21,15 +26,19 @@ class LoginCodePage extends StatefulWidget {
   State<LoginCodePage> createState() => _LoginCodePageState();
 }
 
-class _LoginCodePageState extends State<LoginCodePage> {
+class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProviderStateMixin {
   final _code = TextEditingController();
   final _focus = FocusNode();
+  late final _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 400));
   Timer? _timer;
   int _remaining = 60;
   bool _loading = false;
+  bool _verifying = false;
   String? _message;
   bool _error = false;
+  bool _invalidCode = false;
   bool _verified = false;
+  late final TapGestureRecognizer _changeEmail = TapGestureRecognizer()..onTap = () => context.pop();
 
   @override
   void initState() {
@@ -57,19 +66,27 @@ class _LoginCodePageState extends State<LoginCodePage> {
     if (code.length != 6 || _loading) return;
     setState(() {
       _loading = true;
+      _verifying = true;
       _message = null;
       _error = false;
+      _invalidCode = false;
     });
     try {
       await AuthService.instance.verifyCode(widget.email, code);
     } catch (error) {
       if (mounted) {
         setState(() {
-          _message = error is InvalidOtpException
-              ? 'Invalid or expired code. Please try again.'
+          _invalidCode = error is InvalidOtpException;
+          _message = _invalidCode
+              ? "That code doesn't match. Try again."
               : 'Unable to verify the code. Please try again.';
           _error = true;
+          _verifying = false;
         });
+        if (_invalidCode) {
+          unawaited(HapticFeedback.vibrate());
+          if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
+        }
       }
       if (mounted) setState(() => _loading = false);
       return;
@@ -81,14 +98,16 @@ class _LoginCodePageState extends State<LoginCodePage> {
 
   /// 인증이 완료된 세션으로 앱 데이터를 초기화하고 실패 시 재시도한다.
   Future<void> _bootstrap() async {
-    setState(() { _loading = true; _message = null; _error = false; });
+    setState(() { _loading = true; _verifying = true; _message = null; _error = false; });
     try {
       final access = await MemberBootstrap(AuthService.instance, UserRepository.instance).run();
       if (mounted) context.goNamed(access == null ? 'login-email' : access.onboardingRequired ? 'signup' : 'home', extra: access);
-    } catch (_) {
+    } catch (error) {
+      // 인증 정보와 응답 본문 없이 디버그 환경에서 실패 유형만 확인한다.
+      if (kDebugMode) debugPrint(error is ApiException ? 'Bootstrap failed: HTTP ${error.statusCode}' : 'Bootstrap failed: ${error.runtimeType}');
       if (mounted) setState(() { _message = 'Unable to set up your account. Please try again.'; _error = true; });
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _loading = false; _verifying = false; });
     }
   }
 
@@ -99,6 +118,7 @@ class _LoginCodePageState extends State<LoginCodePage> {
       _loading = true;
       _message = null;
       _error = false;
+      _invalidCode = false;
     });
     try {
       await AuthService.instance.sendCode(widget.email);
@@ -122,61 +142,35 @@ class _LoginCodePageState extends State<LoginCodePage> {
 
   /// 기기에 설치된 이메일 앱을 열거나 사용할 수 없음을 알린다.
   Future<void> _openEmail() async {
-    if (Theme.of(context).platform == TargetPlatform.android) {
-      try {
-        final opened =
-            await const MethodChannel('dadali/email_app')
-                .invokeMethod<bool>('open') ??
-            false;
-        if (opened || !mounted) return;
-      } catch (_) {
-        if (!mounted) return;
-      }
-    } else if (Theme.of(context).platform == TargetPlatform.iOS) {
-      final apps = <({String label, Uri uri})>[
-        (label: 'Mail', uri: Uri.parse('message://')),
-        (label: 'Gmail', uri: Uri.parse('googlegmail://')),
-        (label: 'Outlook', uri: Uri.parse('ms-outlook://')),
-      ];
-      final available = <({String label, Uri uri})>[];
-      for (final app in apps) {
-        try {
-          if (await canLaunchUrl(app.uri)) available.add(app);
-        } catch (_) {
-          // 확인할 수 없는 앱은 선택 목록에서 제외한다.
-        }
-      }
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: AnimationStyle(duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300), reverseDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300), curve: Curves.easeOut, reverseCurve: Curves.easeOut),
+      backgroundColor: AppTokens.background,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
+      builder: (sheetContext) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Open email app', style: AppTypography.heading2),
+          const SizedBox(height: AppSpacing.lg),
+          for (final label in ['Gmail', 'Mail']) ListTile(contentPadding: EdgeInsets.zero, horizontalTitleGap: AppSpacing.md, leading: label == 'Gmail' ? Container(width: 40, height: 40, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: SvgPicture.asset('assets/icons/gmail.svg', width: 20, height: 20)) : null, title: Text(label, style: AppTypography.bodyLargeStrong), trailing: const Icon(Icons.chevron_right, color: AppTokens.textSecondary), onTap: () => Navigator.pop(sheetContext, label)),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(label: 'Cancel', variant: AppButtonVariant.surface, onPressed: () => Navigator.pop(sheetContext)),
+        ]),
+      )),
+    );
+    if (chosen == null || !mounted) return;
+    try {
+      final platform = Theme.of(context).platform;
+      final opened = platform == TargetPlatform.android
+          ? await const MethodChannel('dadali/email_app').invokeMethod<bool>(chosen == 'Gmail' ? 'openGmail' : 'open') ?? false
+          : platform == TargetPlatform.iOS && await launchUrl(Uri.parse(chosen == 'Gmail' ? 'googlegmail://' : 'message://'), mode: LaunchMode.externalApplication);
+      if (opened || !mounted) return;
+    } catch (_) {
       if (!mounted) return;
-      if (available.isNotEmpty) {
-        final chosen = await showModalBottomSheet<Uri>(
-          context: context,
-          builder: (context) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final app in available)
-                  ListTile(
-                    title: Text(app.label),
-                    onTap: () => Navigator.pop(context, app.uri),
-                  ),
-              ],
-            ),
-          ),
-        );
-        if (chosen == null || !mounted) return;
-        try {
-          if (await launchUrl(chosen, mode: LaunchMode.externalApplication) ||
-              !mounted) {
-            return;
-          }
-        } catch (_) {
-          if (!mounted) return;
-        }
-      }
     }
     if (mounted) {
       setState(() {
-        _message = 'Unable to open an email app on this device.';
+        _message = 'Unable to open the email app. Please open it manually.';
         _error = true;
       });
     }
@@ -185,6 +179,8 @@ class _LoginCodePageState extends State<LoginCodePage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _shake.dispose();
+    _changeEmail.dispose();
     _code.dispose();
     _focus.removeListener(_focusChanged);
     _focus.dispose();
@@ -204,42 +200,35 @@ class _LoginCodePageState extends State<LoginCodePage> {
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                4,
-                AppSpacing.lg,
-                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.sm,
+                AppSpacing.xl,
+                AppSpacing.sm,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: AppBackButton(onPressed: () => context.pop()),
+                    child: Padding(padding: const EdgeInsets.only(left: AppSpacing.xs), child: AppBackButton(onPressed: () => context.pop())),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    'dadali',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.caption.copyWith(
-                      color: AppTokens.textAccent,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: AppSpacing.fourXL),
                   Text(
                     'Check your inbox',
                     textAlign: TextAlign.center,
-                    style: AppTypography.heading1,
+                    style: AppTypography.displayNumber,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'We sent a 6-digit code to ${widget.email}.\nEnter it below.',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.bodyLarge.copyWith(
-                      color: AppTokens.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  Stack(
+                  Text.rich(TextSpan(style: AppTypography.bodyLarge.copyWith(color: AppTokens.textSecondary), children: [
+                    const TextSpan(text: 'We sent a 6-digit code to '),
+                    TextSpan(text: widget.email, style: AppTypography.bodyLarge.copyWith(color: AppTokens.textPrimary, fontWeight: FontWeight.w500)),
+                    const TextSpan(text: '.\nEnter it below.'),
+                  ]), textAlign: TextAlign.center),
+                  const SizedBox(height: AppSpacing.lg),
+                  AnimatedBuilder(animation: _shake, builder: (context, child) => Transform.translate(
+                    offset: Offset(math.sin(_shake.value * math.pi * 6) * 8 * (1 - _shake.value), 0),
+                    child: child,
+                  ), child: AppCodeVerificationScan(verifying: _verifying, child: Stack(
                     alignment: Alignment.center,
                     children: [
                       Row(
@@ -250,7 +239,7 @@ class _LoginCodePageState extends State<LoginCodePage> {
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: AppCodeDigit(
-                                  state: i < _code.text.length
+                                  state: _invalidCode ? AppCodeDigitState.invalid : i < _code.text.length
                                       ? AppCodeDigitState.filled
                                       : i == _code.text.length &&
                                             _focus.hasFocus
@@ -281,9 +270,11 @@ class _LoginCodePageState extends State<LoginCodePage> {
                               LengthLimitingTextInputFormatter(6),
                             ],
                             onChanged: (value) {
+                              if (_shake.isAnimating) _shake.reset();
                               setState(() {
                                 _message = null;
                                 _error = false;
+                                _invalidCode = false;
                               });
                               if (value.length == 6) _verify(value);
                             },
@@ -291,8 +282,8 @@ class _LoginCodePageState extends State<LoginCodePage> {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
+                  ))),
+                  const SizedBox(height: AppSpacing.lg),
                   if (_message != null) ...[
                     Text(
                       _message!,
@@ -309,16 +300,12 @@ class _LoginCodePageState extends State<LoginCodePage> {
                     AppButton(label: 'Try again', onPressed: _loading ? null : _bootstrap),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  TextButton(
-                    onPressed: () => context.pop(),
-                    child: Text(
-                      'Use another email',
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppTokens.brandPurple,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
+                  Text.rich(TextSpan(style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary), children: [
+                    const TextSpan(text: 'Didn’t get it? Check your spam folder or '),
+                    TextSpan(text: 'use another email', recognizer: _changeEmail, style: AppTypography.bodyMedium.copyWith(color: AppTokens.brandPurple, fontWeight: FontWeight.w500, decoration: TextDecoration.underline)),
+                    const TextSpan(text: '.'),
+                  ]), textAlign: TextAlign.center),
+                  const SizedBox(height: AppSpacing.lg),
                   AppButton(label: 'Open email app', onPressed: _openEmail),
                   const SizedBox(height: AppSpacing.md),
                   AppButton(

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'home/home_page.dart';
 import 'profile/profile_page.dart';
+import 'wallet/wallet_page.dart';
 import 'auth/login_email_page.dart';
 import 'auth/login_code_page.dart';
 import 'auth/signup_page.dart';
@@ -18,6 +19,7 @@ import 'onboarding/onboarding_ready_page.dart';
 import 'onboarding/onboarding_setting_up_page.dart';
 import 'onboarding/onboarding_summary.dart';
 import 'onboarding/onboarding_setup_intro_page.dart';
+import 'onboarding/onboarding_motion.dart';
 import 'splash/splash_page.dart';
 
 /// 앱의 화면 경로를 한곳에서 관리한다.
@@ -25,6 +27,7 @@ import 'splash/splash_page.dart';
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
   routes: [
+    GoRoute(path: '/wallet', name: 'wallet', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => WalletPage(isMember: state.extra == true)),
     GoRoute(path: '/profile', name: 'profile', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => ProfilePage(isMember: state.extra == true)),
     GoRoute(
       path: '/splash',
@@ -44,7 +47,7 @@ final GoRouter appRouter = GoRouter(
       name: 'home',
       redirect: (context, state) {
         final auth = AuthService.instance;
-        final access = state.extra;
+        final access = state.extra is OnboardingHomeTransition ? (state.extra as OnboardingHomeTransition).access : state.extra;
         if (access is MemberHomeAccess && access.matches(auth)) {
           return null;
         }
@@ -53,7 +56,9 @@ final GoRouter appRouter = GoRouter(
         }
         return '/splash';
       },
-      builder: (context, state) => HomePage(isMember: AuthService.instance.currentUserId != null),
+      pageBuilder: (context, state) => state.extra is OnboardingHomeTransition
+          ? onboardingFadePage(context, state, HomePage(isMember: AuthService.instance.currentUserId != null))
+          : MaterialPage<void>(key: state.pageKey, child: HomePage(isMember: AuthService.instance.currentUserId != null)),
     ),
     // TODO: 로그아웃 및 앱 사용 중 세션 무효화 시 온보딩으로 이동한다.
     GoRoute(
@@ -63,42 +68,42 @@ final GoRouter appRouter = GoRouter(
         final access = state.extra;
         return access is MemberHomeAccess && access.onboardingRequired && access.matchesSession(AuthService.instance) ? null : '/splash';
       },
-      builder: (context, state) => const SignupPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const SignupPage()),
     ),
     GoRoute(
       path: '/login',
       name: 'login-email',
-      builder: (context, state) => const LoginEmailPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const LoginEmailPage()),
     ),
     GoRoute(
       path: '/login/code',
       name: 'login-code',
-      builder: (context, state) => LoginCodePage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, LoginCodePage(
         email: state.extra is String ? state.extra as String : '',
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/ready',
       name: 'onboarding-ready',
-      builder: (context, state) => const OnboardingReadyPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingReadyPage()),
     ),
     GoRoute(
       path: '/onboarding/setup/reminders',
       name: 'onboarding-reminders',
-      builder: (context, state) => OnboardingRemindersPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingRemindersPage(
         summary: state.extra is OnboardingSummary
             ? state.extra as OnboardingSummary
             : const OnboardingSummary(),
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/setting-up',
       name: 'onboarding-setting-up',
-      builder: (context, state) => OnboardingSettingUpPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingSettingUpPage(
         summary: state.extra is OnboardingSummary
             ? state.extra as OnboardingSummary
             : const OnboardingSummary(),
-      ),
+      )),
     ),
     // TODO: 수입 설정을 다시 포함할 때 연결한다.
     // GoRoute(path: '/onboarding/setup/income', name: 'onboarding-income',
@@ -110,19 +115,19 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/onboarding/setup/closing',
       name: 'onboarding-closing',
-      builder: (context, state) => OnboardingClosingPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingClosingPage(
         cards: (state.extra as List<String>?) ?? const [],
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/cards',
       name: 'onboarding-cards',
-      builder: (context, state) => const OnboardingCardsPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingCardsPage()),
     ),
     GoRoute(
       path: '/onboarding/setup',
       name: 'onboarding-setup',
-      builder: (context, state) => const OnboardingSetupIntroPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingSetupIntroPage()),
     ),
     GoRoute(
       path: '/onboarding',

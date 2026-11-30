@@ -14,14 +14,20 @@ class OnboardingActions extends StatelessWidget {
     this.secondaryLabel,
     this.onSecondaryPressed,
     this.secondaryKey,
+    this.labelStyle = AppButtonLabelStyle.regular,
+    this.secondarySpacing = 14,
+    this.disabledBackgroundColor,
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final Key? buttonKey;
   final String? secondaryLabel;
   final VoidCallback? onSecondaryPressed;
   final Key? secondaryKey;
+  final AppButtonLabelStyle labelStyle;
+  final double secondarySpacing;
+  final Color? disabledBackgroundColor;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -30,11 +36,13 @@ class OnboardingActions extends StatelessWidget {
       AppButton(
         key: buttonKey,
         label: label,
-        labelStyle: AppButtonLabelStyle.regular,
+        labelStyle: labelStyle,
         onPressed: onPressed,
+        variant: onPressed == null ? AppButtonVariant.disabled : AppButtonVariant.primary,
+        disabledBackgroundColor: disabledBackgroundColor,
       ),
       if (secondaryLabel != null) ...[
-        const SizedBox(height: 14),
+        SizedBox(height: secondarySpacing),
         InkWell(
           key: secondaryKey,
           onTap: onSecondaryPressed,

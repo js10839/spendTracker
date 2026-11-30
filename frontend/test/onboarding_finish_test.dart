@@ -5,6 +5,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/onboarding/onboarding_ready_page.dart';
+import 'package:spending_tracker/onboarding/onboarding_motion.dart';
 import 'package:spending_tracker/onboarding/onboarding_reminders_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_setting_up_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_summary.dart';
@@ -60,7 +61,9 @@ void main() {
     ]);
     addTearDown(router.dispose);
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    tester.widget<OnboardingAnimation>(find.byType(OnboardingAnimation)).onComplete!();
+    await tester.pump(const Duration(milliseconds: 1999));
+    expect(find.text('Try again'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('Home'), findsNothing);
@@ -68,7 +71,8 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
-    expect(access, isA<MemberHomeAccess>());
+    expect(access, isA<OnboardingHomeTransition>());
+    expect((access as OnboardingHomeTransition).access, isA<MemberHomeAccess>());
   });
 
   testWidgets('온보딩 GIF가 표시되고 완료 후 홈으로 이동한다', (tester) async {
@@ -91,7 +95,7 @@ void main() {
     expect(find.text('Let’s start!'), findsOneWidget);
     expect(tester.widget<OnboardingAnimation>(find.byType(OnboardingAnimation)).asset, 'assets/onboarding/ready-check.gif');
     expect(tester.getCenter(find.byType(OnboardingAnimation)).dx, closeTo(tester.view.physicalSize.width / tester.view.devicePixelRatio / 2, 0.01));
-    tester.widget<OnboardingAnimation>(find.byType(OnboardingAnimation)).onComplete!();
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
   });

@@ -17,16 +17,15 @@ class OnboardingPage extends StatefulWidget {
 
 class _OnboardingPageState extends State<OnboardingPage> {
   int _page = 0;
+  bool _backward = false;
 
   /// 튜토리얼 페이지를 전환한다.
   void _showPage(int page) {
-    // TODO: 화면 전환 모션이 확정되면 이 위치에 적용한다.
-    setState(() => _page = page);
+    setState(() { _backward = page < _page; _page = page; });
   }
 
   /// 온보딩 소개를 마치고 카드 캘린더 설정 안내로 이동한다.
   void _openSetupIntro() {
-    // TODO: 화면 간 전환 모션이 확정되면 이 경로에 적용한다.
     context.goNamed('onboarding-setup');
   }
 
@@ -45,12 +44,27 @@ class _OnboardingPageState extends State<OnboardingPage> {
             child: IntrinsicHeight(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  6,
-                  AppSpacing.lg,
-                  10,
+                  AppSpacing.xl,
+                  AppSpacing.sm,
+                  AppSpacing.xl,
+                  AppSpacing.sm,
                 ),
-                child: _page == 0 ? _welcome() : _tutorial(),
+                child: Column(children: [AnimatedSwitcher(
+                  duration: _backward || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 450),
+                  reverseDuration: _backward || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 450),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  child: KeyedSubtree(key: ValueKey(_page), child: _page == 0 ? _welcome() : _tutorial()),
+                ), const Spacer(), const SizedBox(height: AppSpacing.lg), OnboardingActions(
+                  buttonKey: ValueKey('onboarding-continue-$_page'),
+                  label: 'Continue',
+                  labelStyle: AppButtonLabelStyle.standard,
+                  secondarySpacing: AppSpacing.lg,
+                  onPressed: _page == 3 ? _openLogin : () => _showPage(_page + 1),
+                  secondaryKey: const Key('onboarding-skip'),
+                  onSecondaryPressed: _page == 3 ? _openSetupIntro : () => _showPage(3),
+                  secondaryLabel: _page == 0 ? null : _page == 3 ? 'Continue without login' : 'Skip',
+                ), if (_page == 0) ...[const SizedBox(height: AppSpacing.lg), const SizedBox(height: 21)]]),
               ),
             ),
           ),
@@ -62,13 +76,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
   /// GIF와 소개 문구가 있는 첫 화면을 표시한다.
   Widget _welcome() => Column(
     children: [
-      const SizedBox(height: 30),
+      const SizedBox(height: 36),
+      const SizedBox(height: AppSpacing.lg),
+      const SizedBox(height: AppSpacing.twoXL),
       Text(
         'Know your card bill',
         textAlign: TextAlign.center,
         style: AppTypography.displayNumber,
       ),
-      const SizedBox(height: AppSpacing.sm),
       Text(
         'before it closes',
         textAlign: TextAlign.center,
@@ -80,20 +95,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
         textAlign: TextAlign.center,
         style: AppTypography.caption.copyWith(color: AppTokens.textAccent),
       ),
-      const SizedBox(height: AppSpacing.sm),
+      const SizedBox(height: AppSpacing.lg),
       const OnboardingWelcomeIllustration(),
-      const SizedBox(height: AppSpacing.sm),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 348),
-        child: Text(
-          'See what each card will charge you before the statement closes and snap receipts to log every item.',
+      const SizedBox(height: AppSpacing.lg),
+      Text(
+          "See each card's bill before it closes.\nSnap receipts to log every item.",
           textAlign: TextAlign.center,
-          style: AppTypography.heading3.copyWith(color: AppTokens.textBody),
+          style: AppTypography.bodyLargeStrong.copyWith(color: AppTokens.textBody),
         ),
-      ),
-      const Spacer(),
-      const SizedBox(height: 14),
-      OnboardingActions(label: 'Continue', onPressed: () => _showPage(1)),
     ],
   );
 
@@ -110,14 +119,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
       'JUST A NAME AND A CLOSING DATE',
     ][_page - 1];
     final description = [
-      'Your credit card’s billing cycle\ndoesn’t always align with the calendar month.\nTell us that date and we’ll track each card’s cycle for you.',
-      'Take a photo of any receipt -\nwe’ll sort the items into categories automatically.\nYou just review and save.',
-      'We never ask for card numbers or bank logins.\nPick a color, set the closing date,\nand your cycle starts tracking right away.',
-    ][_page - 1];
-    final emphasis = [
-      'Just a card name and a closing date.',
-      'Every item gets its own category.',
-      'Two minutes, and you’ll see your next bill.',
+      "Billing cycles don't follow the calendar.\nTell us the closing date, we'll track the rest.",
+      'Snap a receipt, we sort every item.\nYou just review and save.',
+      'No card numbers, no bank logins.\nJust a name and a closing date.',
     ][_page - 1];
     return Column(
       children: [
@@ -126,7 +130,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           child: Row(
             children: [
               AppBackButton(onPressed: () => _showPage(_page - 1)),
-              const SizedBox(width: 14),
+              const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Column(
                   children: [
@@ -136,55 +140,35 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         color: AppTokens.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.sm),
                     AppProgress(step: _page),
                   ],
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: AppSpacing.lg),
               const SizedBox(width: 36),
             ],
           ),
         ),
-        SizedBox(height: _page == 1 ? 45 : 40),
+        const SizedBox(height: AppSpacing.fourXL),
         Text(
           title,
           textAlign: TextAlign.center,
           style: AppTypography.displayNumber,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpacing.sm),
         Text(
           eyebrow,
           textAlign: TextAlign.center,
           style: AppTypography.caption.copyWith(color: AppTokens.textAccent),
         ),
-        SizedBox(height: _page == 1 ? 19 : 14),
-        OnboardingIllustration(page: _page),
-        SizedBox(height: _page == 1 ? 19 : 14),
-        if (_page == 1) ...[
-          const SizedBox(height: 134),
-          const SizedBox(height: 19),
-        ],
+        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: 348, child: Center(child: OnboardingIllustration(page: _page))),
+        const SizedBox(height: AppSpacing.lg),
         Text(
           description,
           textAlign: TextAlign.center,
-          style: AppTypography.bodyMedium.copyWith(color: AppTokens.textBody),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          emphasis,
-          textAlign: TextAlign.center,
-          style: AppTypography.bodyMedium,
-        ),
-        const Spacer(),
-        const SizedBox(height: 14),
-        OnboardingActions(
-          buttonKey: ValueKey('onboarding-continue-$_page'),
-          label: 'Continue',
-          onPressed: _page == 3 ? _openLogin : () => _showPage(_page + 1),
-          secondaryKey: const Key('onboarding-skip'),
-          onSecondaryPressed: _page == 3 ? _openSetupIntro : () => _showPage(3),
-          secondaryLabel: _page == 3 ? 'Continue without login' : 'Skip',
+          style: AppTypography.bodyLargeStrong.copyWith(color: AppTokens.textBody),
         ),
       ],
     );
