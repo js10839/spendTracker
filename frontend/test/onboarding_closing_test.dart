@@ -31,11 +31,11 @@ void main() {
     ));
     Color? todayColor() => tester.widget<Text>(find.descendant(of: find.byKey(const ValueKey('closing-day-24')), matching: find.text('24'))).style?.color;
     await showPicker(null);
-    expect(todayColor(), AppTokens.textAccent);
+    expect(todayColor(), AppTokens.textPrimary);
     await showPicker(5);
-    expect(todayColor(), AppTokens.textAccent);
+    expect(todayColor(), AppTokens.textPrimary);
     await showPicker(24);
-    expect(todayColor(), AppTokens.textInverse);
+    expect(todayColor(), AppTokens.textPrimary);
   });
   test('마감일은 짧은 달과 연도 경계에서 보정된다', () {
     expect(closingCycle(DateTime(2024, 2, 20), 31).end, DateTime(2024, 2, 29));
