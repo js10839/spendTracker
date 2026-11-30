@@ -7,6 +7,12 @@ class TransactionRepository {
   const TransactionRepository(this.api);
   final ApiClient api;
 
+  /// 가계부 거래를 삭제한다.
+  Future<void> delete(String ledgerId, String transactionId) async { await api.deleteJson(['ledgers', ledgerId, 'transactions', transactionId]); }
+
+  /// 삭제된 가계부 거래를 복구한다.
+  Future<void> undoDelete(String ledgerId, String transactionId) async { await api.postJson(['ledgers', ledgerId, 'transactions', transactionId, 'undo-delete']); }
+
   /// 지정된 서버 기간과 결제수단의 품목을 검색한다.
   Future<TransactionSearchResult> search(String ledgerId, DateTime start, DateTime end, String query, String? paymentMethodId) async {
     final result = await api.getJson(['ledgers', ledgerId, 'transactions', 'search'], queryParameters: {

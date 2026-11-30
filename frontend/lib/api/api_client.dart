@@ -81,6 +81,9 @@ class ApiClient {
   /// 인증된 JSON POST 요청을 보낸다.
   Future<Object?> postJson(List<String> pathSegments, {Map<String, Object?>? body}) => _request('POST', pathSegments, body: body);
 
+  /// 인증된 삭제 요청을 보낸다.
+  Future<Object?> deleteJson(List<String> pathSegments) => _request('DELETE', pathSegments);
+
   Future<Object?> _request(
     String method,
     List<String> pathSegments, {
