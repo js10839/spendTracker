@@ -1,0 +1,15 @@
+# 필요한 런타임 파일만 빌드 컨텍스트에 포함한다.
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!alembic/
+!alembic/**
+!app/
+!app/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/samples/
+**/outputs/

@@ -30,7 +30,7 @@ spendTracker/
 * Python 3.12
 * uv
 * Access to the team's Supabase project (PostgreSQL and Auth)
-* Nginx for deployment with request size and IP rate limits (installation below)
+* Docker Engine and the Compose plugin on the EC2 deployment host
 
 ## Backend setup
 
@@ -166,19 +166,7 @@ images; 502 for parsing provider/output failures; 503 if the API key is missing;
 
 ### Deployment
 
-Install Nginx on the deployment server first. For Ubuntu:
-
-```bash
-sudo apt update
-sudo apt install nginx
-nginx -v
-```
-
-See the [Ubuntu installation guide](https://ubuntu.com/server/docs/how-to/web-services/install-nginx/).
-For local installation on macOS with Homebrew, use `brew install nginx`
-([Homebrew formula](https://formulae.brew.sh/formula/nginx)); 
-
-The supplied Nginx proxy limits request bodies to 11 MiB and receipt parsing to an average of 5 requests per minute per IP, including Guests. **Installation alone does not enable these limits;** apply the supplied configuration using the [Nginx deployment guide](docs/nginx-deployment.md) for setup, policy details, and verification commands.
+The EC2 deployment runs FastAPI and Nginx in Compose. Only Nginx publishes ports. Follow the [EC2 deployment guide](docs/nginx-deployment.md) for HTTPS, Supabase migration checks, receipt upload limits, and the Render cutover.
 
 ## Frontend setup
 
