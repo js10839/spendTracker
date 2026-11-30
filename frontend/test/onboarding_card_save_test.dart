@@ -29,8 +29,14 @@ class CardSaveAuth implements AuthService {
 }
 
 class CardSaveRepository implements PaymentMethodRepository {
+  @override
+  Future<List<PaymentMethod>> listPaymentMethods() => throw UnimplementedError();
+  @override
+  Future<void> createCashLike({required String name, required String color}) => throw UnimplementedError();
   final calls = <String>[];
   bool failAmex = true;
+  @override
+  Future<PaymentMethod> updatePaymentMethod({required String paymentMethodId, String? name, int? closingDay, bool clearClosingDay = false, String? color}) => throw UnimplementedError();
   @override
   Future<void> createCreditCard({required String name, required int closingDay, required String color}) async {
     calls.add(name);
@@ -39,7 +45,13 @@ class CardSaveRepository implements PaymentMethodRepository {
 }
 
 class PendingCardRepository implements PaymentMethodRepository {
+  @override
+  Future<List<PaymentMethod>> listPaymentMethods() => throw UnimplementedError();
+  @override
+  Future<void> createCashLike({required String name, required String color}) => throw UnimplementedError();
   final result = Completer<void>();
+  @override
+  Future<PaymentMethod> updatePaymentMethod({required String paymentMethodId, String? name, int? closingDay, bool clearClosingDay = false, String? color}) => throw UnimplementedError();
   @override
   Future<void> createCreditCard({required String name, required int closingDay, required String color}) => result.future;
 }

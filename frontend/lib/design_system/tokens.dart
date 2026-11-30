@@ -50,6 +50,31 @@ abstract final class AppPalette {
   static const accentMagenta = Color(0xFFCF5BFC);
 }
 
+/// 카드사 기본 배경과 Figma에서 지정한 글자색이다.
+abstract final class AppCardBrandColors {
+  static const chase = Color(0xFF117ACA);
+  static const bankOfAmerica = Color(0xFFE31837);
+  static const capitalOne = Color(0xFF004977);
+  static const discover = Color(0xFFFF6000);
+  static const amex = Color(0xFF4FB3EA);
+  static const wellsFargo = Color(0xFFFFCD41);
+  static const mastercard = Color(0xFFF79E1B);
+  static const usBank = Color(0xFF0C2074);
+  static const citi = Color(0xFF00A3A1);
+
+  static final labelColors = Map<Color, Color>.unmodifiable({
+    chase: AppPalette.neutral0,
+    bankOfAmerica: AppPalette.neutral0,
+    capitalOne: AppPalette.neutral0,
+    discover: AppPalette.neutral950,
+    amex: AppPalette.neutral950,
+    wellsFargo: AppPalette.neutral950,
+    mastercard: AppPalette.neutral950,
+    usBank: AppPalette.neutral0,
+    citi: AppPalette.neutral950,
+  });
+}
+
 /// Figma의 의미별 색상 17개와 화면용 별칭을 기본 색상에 연결한다.
 abstract final class AppTokens {
   static const background = AppPalette.neutral0;
