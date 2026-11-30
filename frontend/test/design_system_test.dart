@@ -6,6 +6,68 @@ import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/design_system/typography.dart';
 
 void main() {
+  testWidgets('공통 메시지 모달은 작은 화면에서도 내용과 동작을 표시한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var pressed = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppMessageDialog(
+      icon: const Icon(Icons.check),
+      title: 'Did your paycheck arrive?',
+      value: '+\$2,400.00',
+      description: 'Acme Inc. · expected today',
+      actions: [AppButton(label: 'Yes, add it', onPressed: () => pressed = true)],
+    ))));
+    expect(find.text('+\$2,400.00'), findsOneWidget);
+    await tester.tap(find.text('Yes, add it'));
+    expect(pressed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('상태 칩은 흰 배경과 레퍼런스의 간격 및 글자 스타일을 사용한다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AppChip(label: 'Free · 1 / 2 credit cards', tone: AppChipTone.status))));
+    final chip = find.byType(AppChip);
+    final material = tester.widget<Material>(find.descendant(of: chip, matching: find.byType(Material)).first);
+    expect(material.color, AppTokens.background);
+    expect((material.shape! as RoundedRectangleBorder).borderRadius, BorderRadius.circular(AppRadius.md));
+    final padding = tester.widget<Padding>(find.descendant(of: chip, matching: find.byType(Padding)).first);
+    expect(padding.padding, const EdgeInsets.symmetric(horizontal: 12, vertical: 6));
+    final text = tester.widget<Text>(find.text('Free · 1 / 2 credit cards'));
+    expect(text.style, AppTypography.bodyMediumStrong.copyWith(color: AppPalette.neutral600));
+  });
+  testWidgets('하단 내비게이션은 안전 영역까지 흰색 배경을 유지한다', (tester) async {
+    for (final inset in [0.0, 34.0]) {
+      await tester.pumpWidget(MaterialApp(home: MediaQuery(data: MediaQueryData(padding: EdgeInsets.only(bottom: inset)), child: const Scaffold(bottomNavigationBar: AppBottomNavigation(selectedIndex: 0)))));
+      final navigation = find.byType(AppBottomNavigation);
+      expect(tester.getSize(navigation).height, 66 + inset);
+      final background = tester.widget<ColoredBox>(find.descendant(of: navigation, matching: find.byType(ColoredBox)).first);
+      expect(background.color, AppTokens.background);
+    }
+  });
+  testWidgets('Outline chip은 흰 배경과 1px 테두리를 사용한다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Column(children: [
+      AppChip(key: Key('outline-chip'), label: 'Outline', tone: AppChipTone.outline),
+      AppChip(key: Key('neutral-chip'), label: 'Neutral'),
+    ]))));
+    final outline = tester.widget<Material>(find.descendant(of: find.byKey(const Key('outline-chip')), matching: find.byType(Material)).first);
+    final neutral = tester.widget<Material>(find.descendant(of: find.byKey(const Key('neutral-chip')), matching: find.byType(Material)).first);
+    expect(outline.color, AppTokens.background);
+    expect((outline.shape! as StadiumBorder).side, const BorderSide(color: AppTokens.borderStrong));
+    expect(neutral.color, AppTokens.surface);
+    expect((neutral.shape! as StadiumBorder).side, BorderSide.none);
+  });
+
+  testWidgets('카드 배지는 기본 흰색과 지정된 카드사 글자색을 표시한다', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      const AppCardBadge(letter: 'C'),
+      AppCardBadge(letter: 'A', color: AppCardBrandColors.amex, labelColor: AppCardBrandColors.labelColors[AppCardBrandColors.amex]!),
+    ]))));
+    expect(tester.widget<Text>(find.text('C')).style!.color, AppTokens.background);
+    expect(tester.widget<Text>(find.text('A')).style!.color, AppTokens.textPrimary);
+    expect(AppCardBrandColors.labelColors[AppCardBrandColors.chase], AppTokens.textInverse);
+    expect(AppCardBrandColors.labelColors[AppCardBrandColors.wellsFargo], AppTokens.textPrimary);
+  });
+
   // 최신 Figma 색상과 숫자·캡션 스타일이 공통 토큰에 반영됐는지 확인한다.
   test('디자인 토큰과 타이포그래피가 최신 Figma 값과 맞는다', () {
     expect(AppPalette.accentYellow, const Color(0xFFF2D857));

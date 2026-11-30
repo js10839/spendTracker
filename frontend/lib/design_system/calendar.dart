@@ -22,6 +22,7 @@ class AppMonthCalendar extends StatelessWidget {
     this.rangeStart,
     this.rangeEnd,
     this.onDateSelected,
+    this.isDateEnabled,
     this.dayBuilder,
     this.weekdayLabels = const [
       'SUN',
@@ -44,6 +45,7 @@ class AppMonthCalendar extends StatelessWidget {
   final DateTime? rangeStart;
   final DateTime? rangeEnd;
   final ValueChanged<DateTime>? onDateSelected;
+  final bool Function(DateTime)? isDateEnabled;
   final AppCalendarDayBuilder? dayBuilder;
   final List<String> weekdayLabels;
   final TextStyle? weekdayStyle;
@@ -114,7 +116,8 @@ class AppMonthCalendar extends StatelessWidget {
     final date = DateTime(utcDate.year, utcDate.month, utcDate.day);
     final enabled =
         (firstDate == null || !date.isBefore(DateUtils.dateOnly(firstDate!))) &&
-        (lastDate == null || !date.isAfter(DateUtils.dateOnly(lastDate!)));
+        (lastDate == null || !date.isAfter(DateUtils.dateOnly(lastDate!))) &&
+        (isDateEnabled?.call(date) ?? true);
     final selected = DateUtils.isSameDay(date, selectedDate);
     final content =
         dayBuilder?.call(context, date, enabled, selected) ??
