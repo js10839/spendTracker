@@ -15,7 +15,8 @@ def test_get_profile_returns_authenticated_users_profile() -> None:
     """인증된 사용자 ID로 조회한 프로필을 응답한다."""
     user_id = uuid4()
     db = Mock()
-    db.get.return_value = User(id=user_id, nickname=None, plan="free")
+    db.get.return_value = User(id=user_id, nickname=None, plan="free", receipt_scan_limit=15)
+    db.scalar.return_value = 2
     app.dependency_overrides[get_current_user_id] = lambda: user_id
     app.dependency_overrides[get_db] = lambda: db
 
@@ -26,7 +27,11 @@ def test_get_profile_returns_authenticated_users_profile() -> None:
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
-    assert response.json() == {"id": str(user_id), "nickname": None, "plan": "free"}
+    payload = response.json()
+    quota = payload.pop("receipt_quota")
+    assert payload == {"id": str(user_id), "nickname": None, "plan": "free"}
+    assert quota["limit"] == 15 and quota["remaining"] == 13
+    assert quota["resets_at"].endswith("-01T00:00:00Z")
     assert db.get.call_count == 2
     db.get.assert_called_with(User, user_id)
 
