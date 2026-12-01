@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -10,6 +12,7 @@ import 'closing_cycle.dart';
 import 'onboarding_card_color.dart';
 import 'onboarding_summary.dart';
 import 'widgets/onboarding_animation.dart';
+import '../notifications/card_reminders.dart';
 
 /// 설정 저장과 애니메이션이 완료되면 다음 화면으로 이동한다.
 class OnboardingSettingUpPage extends StatefulWidget {
@@ -57,6 +60,9 @@ class _OnboardingSettingUpPageState extends State<OnboardingSettingUpPage> {
         }
       }
       if (mounted) setState(() => _finishedSaving = true);
+      // 저장이 끝난 카드만 알림 예약에 반영한다. 조회가 실패해도 온보딩은 계속된다.
+      // TODO: 첫 예약 실패를 사용자에게 안내할 디자인과 재시도 동작을 정한다.
+      unawaited(CardReminders.instance.sync().catchError((Object _) {}));
       _navigateWhenReady();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -81,14 +87,20 @@ class _OnboardingSettingUpPageState extends State<OnboardingSettingUpPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppTokens.background,
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          // 원본 GIF의 고정 카드·급여 예시를 가리고 애니메이션과 제목만 표시한다.
-          ClipRect(child: Align(alignment: Alignment.topCenter, heightFactor: 0.65, child: OnboardingAnimation(asset: 'assets/onboarding/setup.gif', width: 370, height: 481, lastFrame: 119, onComplete: _onAnimationComplete))),
+    body: SafeArea(child: LayoutBuilder(builder: (context, constraints) => SingleChildScrollView(
+      child: ConstrainedBox(constraints: BoxConstraints(minHeight: constraints.maxHeight), child: IntrinsicHeight(
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.sm), child: Column(children: [
+          const Spacer(),
+          // 원본 GIF의 800×1040 캔버스에서 로딩 원만 120×120으로 보여준다.
+          SizedBox(width: 120, height: 120, child: Stack(clipBehavior: Clip.hardEdge, children: [
+            Positioned(left: -122, top: -118, width: 364, height: 473, child: OnboardingAnimation(asset: 'assets/onboarding/setup.gif', width: 364, height: 473, lastFrame: 119, onComplete: _onAnimationComplete)),
+          ])),
+          const SizedBox(height: AppSpacing.twoXL),
+          Text('Setting up your card calendar…', textAlign: TextAlign.center, style: AppTypography.displayNumber),
+          const SizedBox(height: AppSpacing.twoXL),
           Container(width: double.infinity, padding: const EdgeInsets.all(AppSpacing.xl), decoration: BoxDecoration(color: AppTokens.background, borderRadius: BorderRadius.circular(AppRadius.lg)), child: Column(children: [
             for (final card in widget.summary.cards.entries) ...[
-              if (card.key != widget.summary.cards.keys.first) const SizedBox(height: 14),
+              if (card.key != widget.summary.cards.keys.first) const SizedBox(height: AppSpacing.lg),
               Row(children: [
                 Container(width: 24, height: 24, decoration: BoxDecoration(shape: BoxShape.circle, color: _saved.contains(card.key) ? AppTokens.brandLime : AppTokens.background, border: _saved.contains(card.key) ? null : Border.all(color: AppTokens.borderStrong, width: 1.5)), child: _saved.contains(card.key) ? const Icon(Icons.check, size: 16, color: AppTokens.textPrimary) : null),
                 const SizedBox(width: AppSpacing.md),
@@ -102,8 +114,9 @@ class _OnboardingSettingUpPageState extends State<OnboardingSettingUpPage> {
             const SizedBox(height: AppSpacing.sm),
             AppButton(label: 'Try again', onPressed: _saving ? null : _saveCards),
           ])),
+          const Spacer(),
         ])),
-      ),
-    ),
+      )),
+    ))),
   );
 }

@@ -27,11 +27,13 @@ class DashboardPage extends StatefulWidget {
     required this.isMember,
     required this.onHome,
     required this.onProfile,
+    this.onWallet,
   });
 
   final bool isMember;
   final VoidCallback onHome;
   final VoidCallback onProfile;
+  final VoidCallback? onWallet;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -426,18 +428,13 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
       ),
-      bottomNavigationBar: ColoredBox(
-        color: AppTokens.background,
-        child: SafeArea(
-          top: false,
-          child: AppBottomNavigation(
-            selectedIndex: 1,
-            onSelected: (index) {
-              if (index == 0) widget.onHome();
-              if (index == 4) widget.onProfile();
-            },
-          ),
-        ),
+      bottomNavigationBar: AppBottomNavigation(
+        selectedIndex: 1,
+        onSelected: (index) {
+          if (index == 0) widget.onHome();
+          if (index == 3) widget.onWallet?.call();
+          if (index == 4) widget.onProfile();
+        },
       ),
     ),
   );

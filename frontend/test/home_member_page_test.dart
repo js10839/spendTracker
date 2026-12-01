@@ -14,6 +14,53 @@ import 'package:spending_tracker/home/home_page.dart';
 import 'support/calendar_fixtures.dart';
 
 void main() {
+  testWidgets('회원 거래 삭제 확인 후 Undo하면 서버 데이터가 복구된다', (tester) async {
+    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+    final oldAccess = CalendarAccess.instance;
+    final source = FakeCalendarDataSource();
+    final requests = <String>[];
+    var deleted = false;
+    source.loader = (request) async {
+      final json = calendarJson();
+      if (!deleted) (json['days'] as List)[19] = detailedDayJson();
+      return CalendarPeriod.fromJson(json);
+    };
+    final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
+      if (request.method == 'DELETE' || request.url.path.endsWith('/undo-delete')) {
+        requests.add('${request.method} ${request.url.path}');
+        deleted = request.method == 'DELETE';
+        return http.Response('', 204);
+      }
+      if (request.url.path == '/categories') return http.Response('[{"id":"dining","name":"Dining"}]', 200);
+      if (request.url.path.endsWith('/income-plans')) return http.Response('[]', 200);
+      return http.Response('[{"id":"personal","name":"Personal"}]', 200);
+    }));
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: source);
+    addTearDown(() { CalendarAccess.instance = oldAccess; api.close(); });
+    await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-day-2026-10-20')));
+    await tester.pumpAndSettle();
+    final merchant = find.byKey(const Key('home-merchant-0-Cafe'));
+    await tester.ensureVisible(merchant);
+    await tester.drag(merchant, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this expense?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requests, ['DELETE /ledgers/personal/transactions/purchase']);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(merchant, findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requests, ['DELETE /ledgers/personal/transactions/purchase', 'POST /ledgers/personal/transactions/purchase/undo-delete']);
+    expect(merchant, findsOneWidget);
+  });
+
   testWidgets('회원 홈에서 카드 사이클과 Cash 필터를 서버 ID로 조회한다', (tester) async {
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
     final oldAccess = CalendarAccess.instance;
@@ -46,6 +93,7 @@ void main() {
         secondMemo = (jsonDecode(request.body) as Map<String, dynamic>)['memo'] as String;
         return http.Response(jsonEncode({'id': 'second', 'memo': secondMemo}), 200);
       }
+      if (request.url.path.endsWith('/income-plans')) return http.Response('[]', 200);
       return request.url.path == '/categories' ? http.Response('[{"id":"dining","name":"Dining"}]', 200) : http.Response('[{"id":"personal","name":"Personal"}]', 200);
     }));
     CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: source);
@@ -66,6 +114,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(searches.single.queryParameters, {'query': 'Coffee', 'start_date': '2026-10-01', 'end_date': '2026-10-31'});
     expect(find.text('1 days with “Coffee”'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('home-search-item-purchase-Coffee')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-search-item-purchase-Coffee')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-merchant-0-Cafe')), findsOneWidget);
+    expect(find.byKey(const Key('home-item-Coffee')), findsOneWidget);
+    expect(tester.widget<TextField>(find.descendant(of: find.byKey(const Key('home-search-field')), matching: find.byType(TextField))).controller!.text, 'Coffee');
+    await tester.ensureVisible(find.text('1 days with “Coffee”', skipOffstage: false));
+    await tester.pumpAndSettle();
+    expect(find.text('1 days with “Coffee”'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.descendant(of: total, matching: find.text('\$113.50')), findsOneWidget);
@@ -73,6 +133,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.descendant(of: total, matching: find.text('\$120.00')), findsOneWidget);
     await tester.tap(total);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 1000));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-day-2026-10-20')));
     await tester.pumpAndSettle();
@@ -82,6 +144,11 @@ void main() {
     expect(find.text('Coffee'), findsOneWidget);
     expect(find.text('Dining'), findsOneWidget);
     expect(find.text('Receipt note'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('home-merchant-1-Cafe')));
+    await tester.tap(find.byKey(const Key('home-merchant-1-Cafe')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Second note'));
     await tester.drag(find.byType(ListView).first, const Offset(0, -200));
     await tester.pumpAndSettle();

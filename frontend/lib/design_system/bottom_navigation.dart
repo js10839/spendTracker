@@ -19,48 +19,54 @@ class AppBottomNavigation extends StatelessWidget {
 
   @override
   /// 가운데 추가 버튼과 네 개의 화면 탭을 같은 간격으로 배치한다.
-  Widget build(BuildContext context) => Container(
-    height: 66,
-    decoration: const BoxDecoration(
-      color: AppTokens.background,
-      border: Border(top: BorderSide(color: AppTokens.borderSubtle)),
-    ),
-    child: Row(
-      children: [
-        _tab(0, 'Home', 'imgHome4HomeHouseRoofShelter.svg'),
-        _tab(
-          1,
-          'Dashboard',
-          'imgSignalFullPhoneMobileDeviceSignalWirelessSmartphoneIphoneBarBarsFullAndroid.svg',
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppTokens.background,
+    child: SafeArea(
+      top: false,
+      child: Container(
+        height: 66,
+        decoration: const BoxDecoration(
+          color: AppTokens.background,
+          border: Border(top: BorderSide(color: AppTokens.borderSubtle)),
         ),
-        Expanded(
-          child: Center(
-            child: SizedBox(
-              width: 54,
-              height: 54,
-              child: Material(
-                color: AppTokens.brandLime,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onAdd,
-                  child: const Icon(
-                    Icons.add,
-                    size: 27,
-                    color: AppTokens.textPrimary,
+        child: Row(
+          children: [
+            _tab(0, 'Home', 'imgHome4HomeHouseRoofShelter.svg'),
+            _tab(
+              1,
+              'Dashboard',
+              'imgSignalFullPhoneMobileDeviceSignalWirelessSmartphoneIphoneBarBarsFullAndroid.svg',
+            ),
+            Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: 54,
+                  height: 54,
+                  child: Material(
+                    color: AppTokens.brandLime,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onAdd,
+                      child: const Icon(
+                        Icons.add,
+                        size: 27,
+                        color: AppTokens.textPrimary,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+            _tab(3, 'Wallet', 'imgWalletMoneyPaymentFinanceWallet.svg'),
+            _tab(
+              4,
+              'Profile',
+              'imgUserMultipleGroupCloseGeometricHumanMultiplePersonUpUser.svg',
+            ),
+          ],
         ),
-        _tab(3, 'Wallet', 'imgWalletMoneyPaymentFinanceWallet.svg'),
-        _tab(
-          4,
-          'Profile',
-          'imgUserMultipleGroupCloseGeometricHumanMultiplePersonUpUser.svg',
-        ),
-      ],
+      ),
     ),
   );
 

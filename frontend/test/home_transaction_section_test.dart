@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:spending_tracker/design_system/tokens.dart';
+import 'package:spending_tracker/design_system/swipe_actions.dart';
+import 'package:spending_tracker/home/home_transaction_data.dart';
+import 'package:spending_tracker/home/widgets/home_transaction_section.dart';
+
+/// 날짜와 거래의 펼침 상태를 실제 화면처럼 유지한다.
+Widget _fixture(List<HomeTransactionData> transactions) {
+  var dayExpanded = true;
+  final expanded = <int>{};
+  return MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) => HomeTransactionSection(
+    selectedDate: DateTime(2026, 8, 24), transactions: transactions, isToday: true, view: 1,
+    expanded: dayExpanded, expandedTransactions: expanded, merchantNotes: const {},
+    onExpand: () => setState(() => dayExpanded = true), onCollapse: () => setState(() => dayExpanded = false),
+    onCollapseAll: () => setState(expanded.clear),
+    onToggleTransaction: (index) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),
+    onOpenNoteEditor: (_) {},
+  ))));
+}
+
+void main() {
+  const chase = HomeTransactionMethod('chase', 'Chase', AppPalette.accentBlue);
+  const amex = HomeTransactionMethod('amex', 'Amex', AppPalette.accentSky);
+  HomeTransactionData transaction(String id, HomeTransactionMethod method, int cents, {List<HomeTransactionItem> items = const [], String? memo}) => HomeTransactionData(id: id, merchant: id, method: method, cents: cents, itemCount: items.length, items: items, memo: memo);
+
+  testWidgets('안내는 버튼 없이 행을 좌우로 흔들고 동작 줄이기 설정에서는 생략한다', (tester) async {
+    var completed = 0;
+    Widget fixture(bool reduced) => MaterialApp(home: MediaQuery(data: MediaQueryData(disableAnimations: reduced), child: Scaffold(body: AppSwipeActionsGroup(child: AppSwipeActions(itemId: 'a', showHint: true, onHintFinished: () => completed++, actions: const [SizedBox(key: Key('hint-action'), width: 40, height: 40)], child: const SizedBox(height: 60, child: Text('Row')))))));
+    await tester.pumpWidget(fixture(false));
+    await tester.pump();
+    final initialHeight = tester.getSize(find.byType(AppSwipeActions)).height;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getSize(find.byType(AppSwipeActions)).height, initialHeight);
+    expect(find.byType(Transform), findsWidgets);
+    final transform = tester.widget<Transform>(find.descendant(of: find.byType(AppSwipeActions), matching: find.byType(Transform)).first);
+    expect(transform.transform.getTranslation().x, lessThan(0));
+    expect(find.byKey(const Key('hint-action')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 200));
+    final rightTransform = tester.widget<Transform>(find.descendant(of: find.byType(AppSwipeActions), matching: find.byType(Transform)).first);
+    expect(rightTransform.transform.getTranslation().x, greaterThan(0));
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(tester.getSize(find.byType(AppSwipeActions)).height, initialHeight);
+    final fadedTransform = tester.widget<Transform>(find.descendant(of: find.byType(AppSwipeActions), matching: find.byType(Transform)).first);
+    expect(fadedTransform.transform.getTranslation().x, 0);
+    final fadedBox = tester.widget<Container>(find.descendant(of: find.byType(AppSwipeActions), matching: find.byType(Container)).first);
+    final fadedColor = (fadedBox.decoration! as BoxDecoration).color;
+    expect(fadedColor, isNot(AppTokens.surface));
+    expect(fadedColor, isNot(AppTokens.background));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.getSize(find.byType(AppSwipeActions)).height, initialHeight);
+    expect(completed, 1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(fixture(true));
+    await tester.pump();
+    expect(completed, 2);
+    final reducedTransform = tester.widget<Transform>(find.descendant(of: find.byType(AppSwipeActions), matching: find.byType(Transform)).first);
+    expect(reducedTransform.transform.getTranslation().x, 0);
+  });
+
+  testWidgets('거래를 스와이프하면 해당 행의 수정·삭제 버튼만 열리고 다른 행을 열면 닫힌다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 200)]));
+    final first = find.byKey(const Key('home-merchant-0-A'));
+    final second = find.byKey(const Key('home-merchant-1-B'));
+    final initialHeight = tester.getSize(find.byKey(const Key('home-day-summary'))).height;
+    expect(find.byKey(const Key('home-swipe-Edit expense')), findsNothing);
+    await tester.drag(first, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byKey(const Key('home-day-summary'))).height, initialHeight);
+    expect(find.byKey(const Key('home-swipe-Edit expense')), findsOneWidget);
+    expect(find.byKey(const Key('home-swipe-Delete expense')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('home-swipe-Edit expense')));
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
+    await tester.pumpAndSettle();
+    expect(find.text('A'), findsOneWidget);
+    await tester.drag(second, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-swipe-Edit expense')), findsOneWidget);
+    final firstSwipe = find.ancestor(of: first, matching: find.byType(AppSwipeActions));
+    final secondSwipe = find.ancestor(of: second, matching: find.byType(AppSwipeActions));
+    expect(find.descendant(of: firstSwipe, matching: find.byKey(const Key('home-swipe-Edit expense'))), findsNothing);
+    expect(find.descendant(of: secondSwipe, matching: find.byKey(const Key('home-swipe-Edit expense'))), findsOneWidget);
+    await tester.drag(second, const Offset(115, 0));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-swipe-Edit expense')), findsNothing);
+    await tester.drag(second, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-day-detail-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-swipe-Edit expense')), findsNothing);
+  });
+
+  testWidgets('거래 행에서 세로로 밀면 목록이 스크롤된다', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSwipeActionsGroup(child: ListView(controller: controller, children: [
+      for (var i = 0; i < 30; i++) AppSwipeActions(itemId: i, actions: const [SizedBox(width: 40, height: 40)], child: SizedBox(height: 60, child: Text('Row $i'))),
+    ])))));
+    await tester.drag(find.text('Row 1'), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+  });
+
+  testWidgets('거래 없는 날짜는 0을 표시하고 화살표만 바뀐다', (tester) async {
+    await tester.pumpWidget(_fixture([]));
+    expect(find.text('\$0'), findsOneWidget);
+    expect(find.text('0 payment methods · 0 items'), findsOneWidget);
+    expect(find.byKey(const Key('home-day-method-bar')), findsNothing);
+    final card = find.byKey(const Key('home-day-summary'));
+    final height = tester.getSize(card).height;
+    await tester.tap(find.byKey(const Key('home-day-detail-toggle')));
+    await tester.pump();
+    expect(tester.getSize(card).height, height);
+    expect(tester.widget<RotatedBox>(find.ancestor(of: find.byKey(const Key('home-day-detail-chevron')), matching: find.byType(RotatedBox))).quarterTurns, 2);
+    expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
+  });
+
+  testWidgets('품목 없는 거래는 펼쳤을 때 메모가 표시된다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('Empty', chase, 100, memo: 'Saved note')]));
+    final row = find.byKey(const Key('home-merchant-0-Empty'));
+    final group = find.byKey(const Key('home-merchant-group-0'));
+    final arrow = find.byKey(const Key('home-merchant-chevron-0'));
+    final original = tester.widget<SvgPicture>(arrow).bytesLoader;
+    expect(find.text('Saved note'), findsNothing);
+    await tester.tap(row);
+    await tester.pump();
+    expect(tester.widget<SvgPicture>(arrow).bytesLoader, isNot(original));
+    expect(group, findsOneWidget);
+    expect(find.text('Saved note'), findsOneWidget);
+    expect(find.text('+ Add note'), findsNothing);
+    expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
+  });
+
+  testWidgets('메모는 거래를 펼쳤을 때만 표시된다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('Item', null, 100)], memo: 'Saved note')]));
+    final row = find.byKey(const Key('home-merchant-0-Store'));
+    final note = find.byKey(const Key('home-merchant-note-0-Store'));
+    expect(note, findsNothing);
+    await tester.tap(row);
+    await tester.pump();
+    expect(note, findsOneWidget);
+    expect(find.descendant(of: note, matching: find.text('Saved note')), findsOneWidget);
+    expect(find.text('Saved note'), findsOneWidget);
+  });
+
+  testWidgets('같은 결제수단 거래는 비율 바의 한 구간으로 합친다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 100), transaction('C', chase, 200)]));
+    final bar = find.byKey(const Key('home-day-method-bar'));
+    final expanded = tester.widgetList<Expanded>(find.descendant(of: bar, matching: find.byType(Expanded))).toList();
+    expect(expanded.map((item) => item.flex), [300, 100]);
+  });
+}

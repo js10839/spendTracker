@@ -23,8 +23,16 @@ class AppClosingDayPicker extends StatelessWidget {
         itemCount: 31,
         itemBuilder: (context, index) => _day(index + 1),
       ),
-      const SizedBox(height: 10),
-      const AppTodayLegend(),
+      const SizedBox(height: 12),
+      Row(children: [
+        Container(width: 10, height: 10, decoration: BoxDecoration(color: AppTokens.brandLime, borderRadius: BorderRadius.circular(3))),
+        const SizedBox(width: AppSpacing.sm),
+        Text('Closing date', style: AppTypography.caption.copyWith(color: AppTokens.textSecondary)),
+        const SizedBox(width: AppSpacing.lg),
+        Container(width: 10, height: 10, decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), border: Border.all(color: AppTokens.brandPurple, width: 1.5))),
+        const SizedBox(width: AppSpacing.sm),
+        Text('Today', style: AppTypography.caption.copyWith(color: AppTokens.textSecondary)),
+      ]),
       const SizedBox(height: 14),
       Material(
         color: AppTokens.background,
@@ -56,7 +64,7 @@ class AppClosingDayPicker extends StatelessWidget {
       label: '$day',
       selected: selected,
       today: today.day == day,
-      muted: selectedDay != null && !selected,
+      closingStyle: true,
       onTap: selectedDay != null && !selected
           ? null
           : () => onSelected(selected ? null : day),
@@ -70,9 +78,11 @@ class AppDaySelectionGrid extends StatelessWidget {
     super.key,
     required this.itemCount,
     required this.itemBuilder,
+    this.emptyHeight = 49,
   });
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
+  final double emptyHeight;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -86,7 +96,7 @@ class AppDaySelectionGrid extends StatelessWidget {
               Expanded(
                 child: row * 7 + column < itemCount
                     ? itemBuilder(context, row * 7 + column)
-                    : const SizedBox(height: 49),
+                    : SizedBox(height: emptyHeight),
               ),
             ],
           ],
@@ -106,6 +116,7 @@ class AppDaySelectionTile extends StatelessWidget {
     required this.onTap,
     this.muted = false,
     this.centered = false,
+    this.closingStyle = false,
   });
 
   final String label;
@@ -113,11 +124,12 @@ class AppDaySelectionTile extends StatelessWidget {
   final bool today;
   final bool muted;
   final bool centered;
+  final bool closingStyle;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: selected ? AppTokens.brandPurple : AppTokens.surface,
+    color: selected ? (closingStyle ? AppTokens.brandLime : AppTokens.brandPurple) : AppTokens.surface,
     borderRadius: BorderRadius.circular(AppRadius.md),
     child: InkWell(
       borderRadius: BorderRadius.circular(AppRadius.md),
@@ -125,21 +137,22 @@ class AppDaySelectionTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 49,
-          padding: EdgeInsets.only(top: 6, bottom: centered ? 5 : 0),
+          padding: closingStyle ? const EdgeInsets.all(8) : EdgeInsets.only(top: 6, bottom: centered ? 5 : 0),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.md),
           border: today
               ? Border.all(
-                  color: AppTokens.brandPurple.withValues(alpha: 114 / 255),
+                  color: closingStyle ? AppTokens.brandPurple : AppTokens.brandPurple.withValues(alpha: 114 / 255),
                   width: 1.5,
                 )
               : null,
         ),
-        alignment: centered ? Alignment.center : Alignment.topCenter,
+        alignment: closingStyle ? Alignment.topLeft : centered ? Alignment.center : Alignment.topCenter,
         child: Text(
           label,
           style: AppTypography.bodyMedium.copyWith(
-            color: selected
+            fontWeight: closingStyle && selected ? FontWeight.w600 : null,
+            color: closingStyle ? AppTokens.textPrimary : selected
                 ? AppTokens.textInverse
                 : today
                 ? AppTokens.textAccent

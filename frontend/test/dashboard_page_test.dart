@@ -89,6 +89,22 @@ void main() {
         route.reverseTransitionDuration,
         const Duration(milliseconds: 400),
       );
+
+      await tester.tap(find.text('Wallet'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 3);
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 4);
+      await tester.tap(find.text('Wallet'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 3);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 0);
       expect(tester.takeException(), isNull);
     },
   );

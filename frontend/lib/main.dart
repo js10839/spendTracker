@@ -10,6 +10,7 @@ import 'data/ledgers/ledger_repository.dart';
 import 'calendar/calendar_access.dart';
 import 'calendar/http_calendar_data_source.dart';
 import 'dashboard/dashboard_repository.dart';
+import 'notifications/card_reminders.dart';
 
 // Flutter 앱의 진입점이다.
 Future<void> main() async {
@@ -31,11 +32,33 @@ Future<void> main() async {
       DashboardRepository.instance = DashboardRepository(api.shared);
     }
   }
+  try {
+    final reminders = CardReminders.instance;
+    reminders.onNotificationTap = () => appRouter.goNamed('splash');
+    await reminders.initialize();
+  } catch (_) { /* 알림 초기화 실패가 앱 실행을 막지 않게 한다. */ }
   runApp(const SpendingTrackerApp());
 }
 
-class SpendingTrackerApp extends StatelessWidget {
+class SpendingTrackerApp extends StatefulWidget {
   const SpendingTrackerApp({super.key});
+
+  @override
+  State<SpendingTrackerApp> createState() => _SpendingTrackerAppState();
+}
+
+class _SpendingTrackerAppState extends State<SpendingTrackerApp> with WidgetsBindingObserver {
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); }
+
+  /// 어느 탭에서 복귀해도 기존 카드 알림을 다시 확인한다.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) CardReminders.instance.sync().catchError((Object _) {});
+  }
+
+  @override
+  void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {

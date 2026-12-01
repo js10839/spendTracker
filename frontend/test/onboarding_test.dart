@@ -90,10 +90,14 @@ void main() {
     await tester.pump();
     expect(find.text('Know your card bill'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
+    expect(tester.getTopLeft(find.text('before it closes')).dy - tester.getBottomLeft(find.text('Know your card bill')).dy, 0);
+    expect(tester.getTopLeft(find.byType(AppButton).first).dx, 20);
+    expect(find.text("See each card's bill before it closes.\nSnap receipts to log every item."), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pump();
     expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text("Billing cycles don't follow the calendar.\nTell us the closing date, we'll track the rest."), findsOneWidget);
     expect(tester.widget<AppProgress>(find.byType(AppProgress)).step, 1);
     await tester.tap(find.byType(AppBackButton));
     await tester.pump();
@@ -113,7 +117,7 @@ void main() {
         .getBottomLeft(find.byKey(const ValueKey('onboarding-continue-3')))
         .dy;
     final linkTop = tester.getTopLeft(find.text('Continue without login')).dy;
-    expect(linkTop - buttonBottom, 14);
+    expect(linkTop - buttonBottom, 16);
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginEmailPage), findsOneWidget);
@@ -123,18 +127,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Set up your card calendar\nin a minute'), findsOneWidget);
     expect(find.byType(SvgPicture), findsNWidgets(28));
-    final setupButtonBottom = tester
-        .getBottomLeft(find.byKey(const Key('onboarding-setup-continue')))
-        .dy;
-    final setupLinkTop = tester.getTopLeft(find.text("I'll do it later")).dy;
-    expect(setupLinkTop - setupButtonBottom, 14);
+    expect(find.text("I'll do it later"), findsNothing);
     expect(
       find.text('By continuing, you agree to the Terms and Privacy Policy'),
       findsOneWidget,
     );
-    await tester.tap(find.text("I'll do it later"));
-    await tester.pumpAndSettle();
-    expect(find.text('Home preview'), findsOneWidget);
   });
 
   // 로그인 없이 계속해도 동일한 07 안내 화면을 표시한다.
@@ -166,7 +163,7 @@ void main() {
     router.go('/onboarding/setup');
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pump();
-    await tester.ensureVisible(find.text("I'll do it later"));
+    await tester.ensureVisible(find.text("Let's go"));
     await tester.pump();
     expect(find.text("Let's go"), findsOneWidget);
     expect(tester.takeException(), isNull);

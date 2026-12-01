@@ -62,26 +62,22 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
             child: IntrinsicHeight(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  72,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
+                  AppSpacing.xl,
+                  AppSpacing.sm,
+                  AppSpacing.xl,
+                  AppSpacing.sm,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'dadali',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.caption.copyWith(
-                        color: AppTokens.textAccent,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
+                    Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(left: AppSpacing.xs), child: AppBackButton(onPressed: () {
+                      if (context.canPop()) { context.pop(); } else { context.goNamed('onboarding'); }
+                    }))),
+                    const SizedBox(height: AppSpacing.fourXL),
                     Text(
                       'What’s your email',
                       textAlign: TextAlign.center,
-                      style: AppTypography.heading1,
+                      style: AppTypography.displayNumber,
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
@@ -91,7 +87,7 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
                         color: AppTokens.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: AppSpacing.lg),
                     AppInput(
                       key: const Key('login-email'),
                       controller: _email,
@@ -101,9 +97,9 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
                       hasError: _error != null,
                       onChanged: (_) => setState(() => _error = null),
                     ),
-                    const SizedBox(height: 9),
+                    const SizedBox(height: AppSpacing.sm),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
                       child: Text(
                         _error ?? 'We’ll send you a confirmation email.',
                         style: AppTypography.bodyMedium.copyWith(
@@ -124,8 +120,11 @@ class _LoginEmailPageState extends State<LoginEmailPage> {
                           ? AppButtonVariant.disabled
                           : AppButtonVariant.primary,
                       disabledBackgroundColor: AppTokens.surface,
+                      disabledForegroundColor: AppTokens.textSecondary,
                       labelStyle: AppButtonLabelStyle.regular,
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const SizedBox(height: 21),
                   ],
                 ),
               ),

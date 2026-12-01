@@ -5,8 +5,8 @@ import '../design_system/closing_day_picker.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
-import 'closing_cycle.dart';
 import 'onboarding_summary.dart';
+import 'widgets/onboarding_actions.dart';
 
 /// 선택한 카드별 명세서 마감일을 설정한다.
 class OnboardingClosingPage extends StatefulWidget {
@@ -19,6 +19,7 @@ class OnboardingClosingPage extends StatefulWidget {
 
 class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
   final _days = <String, int>{};
+  final _skippedCards = <String>{};
   var _index = 0;
   var _progressStart = 2;
   var _progressVersion = 0;
@@ -34,13 +35,20 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
 
   /// 설정되지 않은 카드로 이동하거나 다음 단계 연결을 기다린다.
   Future<void> _next() async {
-    final missing = widget.cards.indexWhere((card) => !_days.containsKey(card));
+    final missing = widget.cards.indexWhere((card) => !_days.containsKey(card) && !_skippedCards.contains(card));
     if (missing >= 0) {
       setState(() => _index = missing);
     } else {
       await context.pushNamed('onboarding-reminders', extra: OnboardingSummary(cards: Map<String, int>.of(_days)));
       if (mounted) setState(() { _progressStart = 4; _progressVersion++; });
     }
+  }
+
+  /// 현재 카드를 저장하지 않고 나머지 카드 또는 다음 단계로 이동한다.
+  Future<void> _skipCurrent() async {
+    final card = widget.cards[_index];
+    setState(() { _days.remove(card); _skippedCards.add(card); });
+    await _next();
   }
 
   /// 입력을 초기화하고 다음 단계 연결을 기다린다.
@@ -59,18 +67,10 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
     }
     final card = widget.cards[_index];
     final selectedDay = _days[card];
-    final missing = widget.cards.indexWhere((item) => item != card && !_days.containsKey(item));
+    final missing = widget.cards.indexWhere((item) => item != card && !_days.containsKey(item) && !_skippedCards.contains(item));
     final nextCard = missing >= 0 ? widget.cards[missing] : null;
     final handled = _days.containsKey(card);
     final today = DateTime.now();
-    final cycle = selectedDay == null ? null : closingCycle(today, selectedDay);
-    final daysLeft = cycle == null
-        ? null
-        : DateTime.utc(
-            cycle.end.year,
-            cycle.end.month,
-            cycle.end.day,
-          ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
     return Theme(
       data: Theme.of(context).copyWith(
         splashFactory: NoSplash.splashFactory,
@@ -87,18 +87,19 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
                 child: IntrinsicHeight(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      6,
-                      AppSpacing.lg,
-                      AppSpacing.lg,
+                      AppSpacing.xl,
+                      AppSpacing.sm,
+                      AppSpacing.xl,
+                      AppSpacing.sm,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
+                            const SizedBox(width: AppSpacing.xs),
                             AppBackButton(onPressed: _back),
-                            const SizedBox(width: 14),
+                            const SizedBox(width: AppSpacing.lg),
                             Expanded(
                               child: AppProgress(
                                 key: ValueKey(_progressVersion),
@@ -107,7 +108,7 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
                                 initialStep: _progressStart,
                               ),
                             ),
-                            const SizedBox(width: 14),
+                            const SizedBox(width: AppSpacing.lg),
                             InkWell(
                               overlayColor: const WidgetStatePropertyAll(
                                 Colors.transparent,
@@ -122,11 +123,11 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: AppSpacing.fourXL),
                         Text(
                           'When does your $card statement close?',
                           textAlign: TextAlign.center,
-                          style: AppTypography.heading1,
+                          style: AppTypography.displayNumber,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
@@ -140,12 +141,12 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
                         Row(
                           children: [
                             for (var i = 0; i < widget.cards.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
+                              if (i > 0) const SizedBox(width: AppSpacing.sm),
                               Expanded(child: _cardTab(i)),
                             ],
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: AppSpacing.lg),
                         AppClosingDayPicker(
                           selectedDay: selectedDay,
                           today: today,
@@ -153,55 +154,22 @@ class _OnboardingClosingPageState extends State<OnboardingClosingPage> {
                             if (day == null) {
                               _days.remove(card);
                             } else {
+                              _skippedCards.remove(card);
                               _days[card] = day;
                             }
                           }),
                         ),
-                        const SizedBox(height: 14),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.xl,
-                            vertical: AppSpacing.lg,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTokens.surface,
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                cycle == null
-                                    ? 'Pick your closing date'
-                                    : '${ordinalDay(cycle.start.day)} – ${ordinalDay(cycle.end.day)}, every month',
-                                textAlign: TextAlign.center,
-                                style: AppTypography.bodyLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                cycle == null
-                                    ? "We'll split your spending by this cycle."
-                                    : daysLeft == 0
-                                    ? 'Closes today'
-                                    : 'Closes in $daysLeft ${daysLeft == 1 ? 'day' : 'days'}',
-                                textAlign: TextAlign.center,
-                                style: AppTypography.bodyMedium.copyWith(
-                                  color: AppTokens.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        AppButton(
+                        const SizedBox(height: AppSpacing.lg),
+                        OnboardingActions(
                           label: nextCard == null
                               ? 'Continue'
                               : 'Next: $nextCard closing date',
                           onPressed: handled ? _next : null,
-                          variant: !handled
-                              ? AppButtonVariant.disabled
-                              : AppButtonVariant.primary,
                           disabledBackgroundColor: AppTokens.surface,
-                          labelStyle: AppButtonLabelStyle.regular,
+                          labelStyle: AppButtonLabelStyle.standard,
+                          secondaryLabel: "I'm not sure, let's set it later",
+                          onSecondaryPressed: _skipCurrent,
+                          secondarySpacing: AppSpacing.lg,
                         ),
                       ],
                     ),

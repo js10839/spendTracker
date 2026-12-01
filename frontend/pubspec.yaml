@@ -41,6 +41,9 @@ dependencies:
   video_player: ^2.11.1
   supabase_flutter: ^2.18.3
   url_launcher: ^6.3.3
+  flutter_local_notifications: ^22.3.1
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
@@ -73,6 +76,7 @@ flutter:
     - assets/icons/notification_receipt.svg
     - assets/icons/unread_dot.svg
     - assets/icons/google.svg
+    - assets/icons/gmail.svg
     - assets/icons/apple.svg
     - assets/icons/notification_document.svg
     - assets/home/

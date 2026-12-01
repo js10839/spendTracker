@@ -6,12 +6,14 @@ import '../auth/auth_service.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
+import '../navigation/main_tab_switch.dart';
+import '../notifications/card_reminders.dart';
+import '../notifications/notification_history.dart';
 
 /// 회원과 게스트의 프로필 및 설정 진입점을 표시한다.
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({super.key, required this.isMember, this.onDashboard});
+  const ProfilePage({super.key, required this.isMember});
   final bool isMember;
-  final VoidCallback? onDashboard;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -19,6 +21,48 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _signingOut = false;
+  bool _openingNotifications = false;
+
+  /// 회원의 알림 동의 상태에 따라 설정 시트 또는 내역을 연다.
+  Future<void> _openNotifications() async {
+    if (_openingNotifications) return;
+    setState(() => _openingNotifications = true);
+    try {
+      final reminders = CardReminders.instance;
+      final enabled = await reminders.isEnabled();
+      if (!mounted) return;
+      if (enabled) { _open(const _NotificationsPage()); return; }
+      final accepted = await showModalBottomSheet<bool>(
+        context: context,
+        backgroundColor: AppTokens.background,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg))),
+        builder: (sheetContext) => SafeArea(child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Enable notifications?', style: AppTypography.heading2),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(label: 'Yes', onPressed: () => Navigator.pop(sheetContext, true)),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(label: 'No', variant: AppButtonVariant.surface, onPressed: () => Navigator.pop(sheetContext, false)),
+          ]),
+        )),
+      );
+      if (accepted != true || !mounted) return;
+      final allowed = await reminders.enable();
+      if (!mounted) return;
+      if (!allowed) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enable notifications in your device settings.')));
+        return;
+      }
+      try { await reminders.sync(); } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to schedule reminders. Please try again later.')));
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to enable notifications. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _openingNotifications = false);
+    }
+  }
 
   /// 세션 종료에 성공한 경우에만 온보딩으로 이동한다.
   Future<void> _signOut() async {
@@ -28,7 +72,12 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       final auth = AuthService.instance;
       if (auth is! SignOutService) throw StateError('Sign out is unavailable');
+      final userId = auth.currentUserId;
       await (auth as SignOutService).signOut();
+      // 로그아웃 실패 시 기존 알림을 보존하고 성공 후에만 예약을 정리한다.
+      if (userId != null) {
+        try { await CardReminders.instance.clear(userId); } catch (_) { debugPrint('Unable to clear card reminders after sign out.'); }
+      }
       if (mounted) context.go('/onboarding');
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to log out. Please try again.')));
@@ -65,9 +114,9 @@ class _ProfilePageState extends State<ProfilePage> {
       backgroundColor: AppTokens.background,
       body: SafeArea(bottom: false, child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
         _header(),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.lg),
         if (widget.isMember) _scans() else _guestCard(),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.lg),
         if (!widget.isMember) ...[
           // TODO: 게스트 SQLite 보관이 완성되면 실제 저장 안내를 연결한다.
           const _ProfileNotice(icon: Icons.phone_android, title: 'Saved on this phone only', subtitle: 'Sign in to keep your data if you switch or lose your phone.'),
@@ -79,11 +128,17 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(width: 10),
           Expanded(child: _ProfileTile(icon: Icons.description_outlined, title: 'Terms', onTap: _unavailable)),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.lg),
         _ProfileNotice(icon: Icons.shield_outlined, title: widget.isMember ? 'AI receipt notice' : 'AI Receipt Processing', subtitle: widget.isMember ? 'What we send to AI' : 'See what data we share with AI', onTap: _unavailable),
         if (widget.isMember) ...[const SizedBox(height: 14), _account()],
       ])),
-      bottomNavigationBar: SafeArea(top: false, child: AppBottomNavigation(selectedIndex: 4, onSelected: (index) { if (index == 0) context.pop(); if (index == 1) widget.onDashboard?.call(); })),
+      bottomNavigationBar: AppBottomNavigation(
+        selectedIndex: 4,
+        onSelected: (index) {
+          if (index == 0) context.pop();
+          if (index == 1 || index == 3) context.pop(MainTabSwitch(index));
+        },
+      ),
     ),
   );
 
@@ -92,20 +147,18 @@ class _ProfilePageState extends State<ProfilePage> {
     CircleAvatar(radius: 26, backgroundColor: AppTokens.brandPurple, child: Text(widget.isMember ? 'M' : 'G', style: AppTypography.heading3.copyWith(color: AppTokens.textInverse))),
     const SizedBox(width: AppSpacing.md),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [Text(widget.isMember ? 'Mellow Otter' : 'Guest', style: AppTypography.heading3), if (widget.isMember) IconButton(onPressed: _unavailable, icon: const Icon(Icons.edit_outlined, size: 16))]),
-      Text(widget.isMember ? 'Free plan · USD' : 'Not signed in', style: AppTypography.caption.copyWith(color: AppTokens.textSecondary)),
+      Row(children: [Flexible(child: Text(widget.isMember ? 'Mellow Otter' : 'Guest', style: AppTypography.heading3, overflow: TextOverflow.ellipsis)), if (widget.isMember) ...[const SizedBox(width: AppSpacing.sm), InkWell(onTap: _unavailable, borderRadius: BorderRadius.circular(AppRadius.full), child: const CircleAvatar(radius: 14, backgroundColor: AppTokens.surface, child: Icon(Icons.edit_outlined, size: 16, color: AppTokens.textPrimary)))]]),
+      if (widget.isMember) Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: AppSpacing.xs), decoration: BoxDecoration(color: AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.full)), child: Text.rich(TextSpan(style: AppTypography.caption, children: [const TextSpan(text: 'Free plan'), TextSpan(text: ' · USD', style: TextStyle(color: AppTokens.textSecondary))]))) else Text('Not signed in', style: AppTypography.caption.copyWith(color: AppTokens.textSecondary)),
     ])),
-    IconButton(onPressed: _unavailable, icon: const Icon(Icons.notifications_none)),
-    IconButton(onPressed: _unavailable, icon: const Icon(Icons.more_horiz)),
+    IconButton(onPressed: widget.isMember && !_openingNotifications ? _openNotifications : null, style: IconButton.styleFrom(backgroundColor: AppTokens.surface, fixedSize: const Size(44, 44)), icon: const Icon(Icons.notifications_none, size: 20)),
   ]);
 
-  /// 영수증 잔여량 API 연결 전의 예시 데이터를 표시한다.
-  Widget _scans() => _Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('Receipt scans left', style: AppTypography.bodyMedium), Flexible(child: Text('Resets Sep 1 · no rollover', textAlign: TextAlign.end, style: AppTypography.caption.copyWith(color: AppTokens.textSecondary)))]),
+  /// 실제 영수증 사용량이 연결되기 전 초기화 주기를 안내한다.
+  Widget _scans() => _Surface(radius: AppRadius.xl, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    // TODO: 사용량 API의 remaining, limit, resets_at을 받아 잔여량과 진행 바를 표시한다.
+    Text('Receipt scans left', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textPrimary.withValues(alpha: .70))),
     const SizedBox(height: 10),
-    RichText(text: TextSpan(style: AppTypography.displayLarge, children: [const TextSpan(text: '7'), TextSpan(text: ' / 10', style: AppTypography.heading2.copyWith(color: AppTokens.textSecondary))])),
-    const SizedBox(height: 10),
-    ClipRRect(borderRadius: BorderRadius.circular(AppRadius.full), child: const LinearProgressIndicator(value: .7, minHeight: 8, backgroundColor: AppTokens.borderSubtle, color: AppTokens.brandPurple)),
+    Text('Resets on the 1st of each month', style: AppTypography.bodyMedium),
   ]));
 
   /// 게스트의 임시 가입 안내를 표시한다.
@@ -119,8 +172,8 @@ class _ProfilePageState extends State<ProfilePage> {
   ]));
 
   /// 계정 작업을 목록으로 표시한다.
-  Widget _account() => _Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text('ACCOUNT', style: AppTypography.captionEyebrow.copyWith(color: AppTokens.textSecondary)),
+  Widget _account() => _Surface(padding: const EdgeInsets.only(top: AppSpacing.lg, left: AppSpacing.xl, right: AppSpacing.xl, bottom: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text('ACCOUNT', style: AppTypography.captionEyebrow.copyWith(color: AppTokens.textAccent)),
     _ProfileRow(title: 'Email', trailing: AuthService.instance.currentEmail ?? '', onTap: null),
     _ProfileRow(title: 'Recover deleted data', onTap: () => _open(_RecoveryPage(email: AuthService.instance.currentEmail))),
     _ProfileRow(title: 'Log out', onTap: _signingOut ? null : _signOut),
@@ -128,12 +181,93 @@ class _ProfilePageState extends State<ProfilePage> {
   ]));
 }
 
+/// 이 기기에 예약된 알림의 로컬 내역을 표시한다.
+class _NotificationsPage extends StatefulWidget {
+  const _NotificationsPage();
+  @override
+  State<_NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<_NotificationsPage> {
+  List<Map<String, dynamic>> _entries = [];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  /// 현재 회원의 표시 가능한 로컬 내역을 불러온다.
+  Future<void> _load() async {
+    final userId = AuthService.instance.currentUserId;
+    if (userId == null) return;
+    final entries = await NotificationHistory.instance.visible(userId, DateTime.now());
+    if (mounted && AuthService.instance.currentUserId == userId) setState(() => _entries = entries);
+  }
+
+  /// 표시 가능한 알림을 읽음으로 표시한다.
+  Future<void> _markAllRead() async {
+    final userId = AuthService.instance.currentUserId;
+    if (userId == null) return;
+    await NotificationHistory.instance.markAllRead(userId, DateTime.now());
+    await _load();
+  }
+
+  /// 로컬 시각을 기준으로 오늘 내역을 구분한다.
+  bool _isToday(Map<String, dynamic> entry, DateTime now) {
+    final date = DateTime.parse(entry['scheduledAt'] as String).toLocal();
+    return date.year == now.year && date.month == now.month && date.day == now.day;
+  }
+
+  /// 알림 시간을 당일 시각 또는 날짜로 표시한다.
+  String _meta(BuildContext context, Map<String, dynamic> entry, bool today) {
+    final date = DateTime.parse(entry['scheduledAt'] as String).toLocal();
+    if (today) return MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = _entries.where((entry) => _isToday(entry, now)).toList();
+    final earlier = _entries.where((entry) => !_isToday(entry, now)).toList();
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.dark,
+    child: Scaffold(
+      backgroundColor: AppTokens.background,
+      body: SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 6, AppSpacing.lg, AppSpacing.lg),
+        child: Column(children: [
+          Row(children: [
+            SizedBox(width: 69, child: Align(alignment: Alignment.centerLeft, child: AppBackButton(onPressed: () => Navigator.pop(context)))),
+            Expanded(child: Center(child: Text('Notifications', style: AppTypography.heading3))),
+            SizedBox(width: 69, child: GestureDetector(onTap: _entries.isEmpty ? null : _markAllRead, child: Text('Mark all read', textAlign: TextAlign.end, style: AppTypography.caption))),
+          ]),
+          const SizedBox(height: AppSpacing.xl),
+          Expanded(child: ListView(children: [
+            for (final group in [('Today', today, true), ('Earlier', earlier, false)])
+              if (group.$2.isNotEmpty) ...[
+                Text(group.$1, style: AppTypography.heading3),
+                const SizedBox(height: AppSpacing.md),
+                for (final entry in group.$2) ...[
+                  Container(decoration: BoxDecoration(border: Border.all(color: AppTokens.borderSubtle), borderRadius: BorderRadius.circular(AppRadius.lg)), child: AppNotification(title: entry['title'] as String, body: entry['body'] as String, meta: _meta(context, entry, group.$3), type: AppNotificationType.cardClosing, unread: entry['read'] != true)),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ],
+          ])),
+        ]),
+      )),
+    ),
+    );
+  }
+}
+
 /// 프로필에서 반복되는 표면과 여백이다.
 class _Surface extends StatelessWidget {
-  const _Surface({required this.child});
+  const _Surface({required this.child, this.radius = AppRadius.lg, this.padding = const EdgeInsets.all(20)});
   final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
   @override
-  Widget build(BuildContext context) => Container(width: double.infinity, padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.lg)), child: child);
+  Widget build(BuildContext context) => Container(width: double.infinity, padding: padding, decoration: BoxDecoration(color: AppTokens.surface, borderRadius: BorderRadius.circular(radius)), child: child);
 }
 
 /// 프로필 설정 목록의 한 행이다.
@@ -143,7 +277,7 @@ class _ProfileRow extends StatelessWidget {
   final String? trailing;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Row(children: [Expanded(child: Text(title, style: AppTypography.bodyLarge)), if (trailing != null) Flexible(child: Text(trailing!, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))) else const Icon(Icons.chevron_right, size: 16, color: AppTokens.textSecondary)])));
+  Widget build(BuildContext context) => InkWell(onTap: onTap, child: Container(width: double.infinity, decoration: BoxDecoration(border: title == 'Delete account' ? null : const Border(bottom: BorderSide(color: AppTokens.borderSubtle))), padding: const EdgeInsets.symmetric(vertical: AppSpacing.md), child: Row(children: [if (trailing != null) ...[Text(title, style: AppTypography.bodyLarge), const SizedBox(width: AppSpacing.sm), Expanded(child: Text(trailing!, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)))] else ...[Expanded(child: Text(title, style: AppTypography.bodyLarge.copyWith(color: title == 'Delete account' ? AppTokens.statusDanger : AppTokens.textPrimary))), if (title != 'Delete account') const Icon(Icons.chevron_right, size: 16, color: AppTokens.textSecondary)]])));
 }
 
 /// 프로필의 바로가기 타일이다.
@@ -153,7 +287,7 @@ class _ProfileTile extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(color: AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.lg), child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(AppRadius.lg), child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [CircleAvatar(radius: 20, backgroundColor: AppTokens.background, child: Icon(icon, color: AppTokens.textPrimary, size: 22)), const SizedBox(height: 12), Text(title, style: AppTypography.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis)]))));
+  Widget build(BuildContext context) => Material(color: AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.lg), child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(AppRadius.lg), child: Padding(padding: const EdgeInsets.all(AppSpacing.lg), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [CircleAvatar(radius: 20, backgroundColor: title == 'Go Pro' ? AppTokens.brandLime : AppTokens.background, child: Icon(icon, color: AppTokens.textPrimary, size: 20)), const SizedBox(height: 12), Text(title, style: AppTypography.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis)]))));
 }
 
 /// 아이콘과 두 줄 설명이 있는 프로필 안내 행이다.
@@ -163,7 +297,7 @@ class _ProfileNotice extends StatelessWidget {
   final String title, subtitle;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => _Surface(child: InkWell(onTap: onTap, child: Row(children: [Icon(icon, color: AppTokens.textPrimary), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppTypography.bodyLargeStrong), Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))])), if (onTap != null) const Icon(Icons.chevron_right, size: 16)])));
+  Widget build(BuildContext context) => _Surface(child: InkWell(onTap: onTap, child: Row(children: [CircleAvatar(radius: 20, backgroundColor: AppTokens.background, child: Icon(icon, color: AppTokens.textPrimary, size: 20)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppTypography.bodyLargeStrong), Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))])), if (onTap != null) const Icon(Icons.chevron_right, size: 16)])));
 }
 
 /// Pro 기능 비교를 임시 데이터로 표시한다.
