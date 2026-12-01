@@ -24,6 +24,13 @@ def normalize_item_amount(category_name: str, amount_cents: int) -> int:
     return -abs(amount_cents) if category_name == "Refund" else amount_cents
 
 
+def _require_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, str]:
+    category_names = repository.find_global_category_names(db, category_ids)
+    if not category_ids.issubset(category_names):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    return category_names
+
+
 def create_grouped_manual_transaction(db: Session, ledger_id: UUID, user_id: UUID, data: ManualTransactionGroupCreate) -> TransactionGroupRead:
     """결제수단과 품목을 검증하고 품목·Tax·Tip의 합계를 저장한다."""
     if not data.items:
@@ -32,14 +39,9 @@ def create_grouped_manual_transaction(db: Session, ledger_id: UUID, user_id: UUI
     if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
-    categories = {}
-    for category_id in {item.category_id for item in data.items}:
-        category = repository.find_global_category(db, category_id=category_id)
-        if category is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
-        categories[category_id] = category
+    category_names = _require_category_names(db, {item.category_id for item in data.items})
 
-    items = [(item.name, item.category_id, normalize_item_amount(categories[item.category_id].name, item.amount_cents)) for item in data.items]
+    items = [(item.name, item.category_id, normalize_item_amount(category_names[item.category_id], item.amount_cents)) for item in data.items]
 
     try:
         transaction, transaction_items = repository.add_grouped_manual_transaction(db, ledger_id=ledger_id, payment_method_id=data.payment_method_id, merchant=data.merchant, transacted_at=data.transacted_at, memo=data.memo, total_cents=sum(amount for _, _, amount in items) + data.tax_cents + data.tip_cents, tax_cents=data.tax_cents, tip_cents=data.tip_cents, items=items)
@@ -94,14 +96,9 @@ def update_transaction_group(db: Session, ledger_id: UUID, transaction_id: UUID,
 
     items_to_delete = [item for item in existing_items if item.id not in requested_id_set]
 
-    categories = {}
-    for category_id in {item.category_id for item in data.items}:
-        category = repository.find_global_category(db, category_id=category_id)
-        if category is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
-        categories[category_id] = category
+    category_names = _require_category_names(db, {item.category_id for item in data.items})
 
-    normalized_items = [(item, normalize_item_amount(categories[item.category_id].name, item.amount_cents)) for item in data.items]
+    normalized_items = [(item, normalize_item_amount(category_names[item.category_id], item.amount_cents)) for item in data.items]
     item_updates = [(existing_by_id[item.id], item.name, item.category_id, amount) for item, amount in normalized_items if item.id is not None]
     item_creations = [(item.name, item.category_id, amount) for item, amount in normalized_items if item.id is None]
 

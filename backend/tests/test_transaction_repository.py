@@ -2,14 +2,13 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock
 from uuid import uuid4
 
-from app.db.models.category import Category
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
 from app.transactions.repository import (
     add_grouped_manual_transaction,
     apply_transaction_update,
     delete_expired_transaction_batch,
-    find_global_category,
+    find_global_category_names,
     find_ledger_transaction,
     find_restorable_transaction,
     list_ledger_transactions,
@@ -17,16 +16,21 @@ from app.transactions.repository import (
 )
 
 
-def test_find_global_category_uses_shared_id() -> None:
-    """카테고리는 가계부 소속이 아니라 공통 ID로 확인한다."""
-    category_id = uuid4()
-    category = Category(id=category_id, name="Food")
+def test_find_global_category_names_selects_requested_ids_in_one_query() -> None:
+    """요청한 카테고리 ID와 이름만 한 번에 조회한다."""
+    food_id, refund_id, missing_id = uuid4(), uuid4(), uuid4()
     db = Mock()
-    db.execute.return_value.scalar_one_or_none.return_value = category
+    db.execute.return_value = [(food_id, "Food"), (refund_id, "Refund")]
 
-    assert find_global_category(db, category_id) is category
-    statement = db.execute.call_args.kwargs["statement"]
-    assert statement.compile().params == {"id_1": category_id}
+    assert find_global_category_names(db, {food_id, refund_id, missing_id}) == {
+        food_id: "Food",
+        refund_id: "Refund",
+    }
+    db.execute.assert_called_once()
+    statement = db.execute.call_args.args[0]
+    assert list(statement.selected_columns.keys()) == ["id", "name"]
+    assert "categories.id IN" in str(statement)
+    assert set(statement.compile().params["id_1"]) == {food_id, refund_id, missing_id}
 
 
 def test_add_grouped_transaction_flushes_parent_and_items_without_commit() -> None:

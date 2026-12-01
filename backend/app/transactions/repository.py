@@ -15,10 +15,10 @@ def find_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID
     statement = select(PaymentMethod).where(PaymentMethod.id == payment_method_id, PaymentMethod.user_id == user_id)
     return db.execute(statement=statement).scalar_one_or_none()
 
-def find_global_category(db:Session, category_id: UUID) -> Category | None:
-    """운영팀이 정의한 공통 카테고리 ID가 존재하는지 조회한다."""
-    statement = select(Category).where(Category.id == category_id)
-    return db.execute(statement=statement).scalar_one_or_none()
+def find_global_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, str]:
+    """요청된 공통 카테고리의 ID와 이름을 한 번에 조회한다."""
+    statement = select(Category.id, Category.name).where(Category.id.in_(category_ids))
+    return {category_id: name for category_id, name in db.execute(statement)}
 
 def add_grouped_manual_transaction(db: Session, ledger_id: UUID, payment_method_id: UUID, merchant: str | None, transacted_at: date, memo: str | None, total_cents: int, tax_cents: int, tip_cents: int, items: list[tuple[str, UUID, int]]) -> tuple[Transaction, list[TransactionItem]]:
     """최종 총액과 선택적 품목을 추가하되 commit은 Service에 맡긴다."""
