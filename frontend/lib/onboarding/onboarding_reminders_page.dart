@@ -6,6 +6,7 @@ import '../design_system/typography.dart';
 import 'onboarding_summary.dart';
 import 'widgets/onboarding_actions.dart';
 import 'widgets/onboarding_animation.dart';
+import '../notifications/card_reminders.dart';
 
 /// 카드 마감 알림의 예시와 권한 선택을 보여준다.
 class OnboardingRemindersPage extends StatelessWidget {
@@ -13,9 +14,15 @@ class OnboardingRemindersPage extends StatelessWidget {
   final OnboardingSummary summary;
 
   /// 알림 권한 설정이 추가되면 권한 요청 결과를 처리한다.
-  void _enableReminders(BuildContext context) {
-    // TODO: 실제 알림 권한 요청과 사용자 선택 저장을 연결한다.
-    _continue(context);
+  Future<void> _enableReminders(BuildContext context) async {
+    try { await CardReminders.instance.enable(); } catch (_) { /* 권한 요청이 실패해도 온보딩을 진행한다. */ }
+    if (context.mounted) _continue(context);
+  }
+
+  /// 알림을 건너뛴 선택을 저장하고 온보딩을 계속한다.
+  Future<void> _skipReminders(BuildContext context) async {
+    try { await CardReminders.instance.disable(); } catch (_) { /* 설정 실패가 온보딩을 막지 않게 한다. */ }
+    if (context.mounted) _continue(context);
   }
 
   /// 설정 화면으로 이동한다.
@@ -66,7 +73,7 @@ class OnboardingRemindersPage extends StatelessWidget {
                       label: 'Turn on reminders',
                       onPressed: () => _enableReminders(context),
                       secondaryLabel: 'Not now',
-                      onSecondaryPressed: () => _continue(context),
+                      onSecondaryPressed: () => _skipReminders(context),
                     ),
                   ],
                 ),

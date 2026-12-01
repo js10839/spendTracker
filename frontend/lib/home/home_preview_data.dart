@@ -127,36 +127,11 @@ abstract final class HomePreviewData {
         ],
       };
 
-  static const searchItems =
-      <({String name, String store, int day, int cents, int card})>[
-        (
-          name: 'Latte',
-          store: 'Blue Bottle Coffee',
-          day: 24,
-          cents: 350,
-          card: 1,
-        ),
-        (
-          name: 'Matcha latte',
-          store: 'Starbucks',
-          day: 20,
-          cents: 495,
-          card: 2,
-        ),
-        (
-          name: 'Vanilla latte',
-          store: 'Joe Coffee',
-          day: 18,
-          cents: 575,
-          card: 4,
-        ),
-        (
-          name: 'Iced latte',
-          store: 'Blue Bottle Coffee',
-          day: 12,
-          cents: 525,
-          card: 1,
-        ),
-        (name: 'Chai latte', store: 'Joe Coffee', day: 7, cents: 471, card: 4),
-      ];
+  /// 검색 예시는 실제 표시하는 예시 거래에서 만들어 ID가 일치하도록 한다.
+  static List<({String name, String store, int day, int cents, int card, String transactionId})> get searchItems => [
+    for (var day = 1; day <= 31; day++)
+      for (final (index, transaction) in transactionsFor(DateTime(2026, 8, day)).indexed)
+        for (final item in itemsFor(transaction))
+          (name: item.name, store: transaction.merchant, day: day, cents: item.cents, card: transaction.card, transactionId: '$index'),
+  ];
 }

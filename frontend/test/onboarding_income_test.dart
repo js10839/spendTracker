@@ -155,6 +155,27 @@ void main() {
     expect(captured?.cards, {'Chase': 5});
   });
 
+  testWidgets('마감일을 모르는 카드는 저장하지 않고 다른 카드를 설정한다', (tester) async {
+    OnboardingSummary? captured;
+    final router = GoRouter(initialLocation: '/closing', routes: [
+      GoRoute(path: '/closing', builder: (_, _) => const OnboardingClosingPage(cards: ['Chase', 'Amex'])),
+      GoRoute(path: '/reminders', name: 'onboarding-reminders', builder: (_, state) { captured = state.extra as OnboardingSummary; return const Scaffold(body: Text('Reminders')); }),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.ensureVisible(find.text("I'm not sure, let's set it later"));
+    await tester.tap(find.text("I'm not sure, let's set it later"));
+    await tester.pumpAndSettle();
+    expect(find.text('When does your Amex statement close?'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('closing-day-10')));
+    await tester.tap(find.byKey(const ValueKey('closing-day-10')));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(captured?.cards, {'Amex': 10});
+  });
+
   testWidgets('단계 이동과 되돌아가기는 이전 진행률에서 시작한다', (tester) async {
     final router = GoRouter(
       initialLocation: '/cards',

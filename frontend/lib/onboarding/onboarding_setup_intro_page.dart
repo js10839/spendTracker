@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
-import '../auth/member_bootstrap.dart';
 import 'widgets/onboarding_actions.dart';
 import 'widgets/onboarding_setup_illustration.dart';
 
@@ -25,9 +24,9 @@ class OnboardingSetupIntroPage extends StatelessWidget {
             child: IntrinsicHeight(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   AppSpacing.twoXL,
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   AppSpacing.lg,
                 ),
                 child: Column(
@@ -41,7 +40,7 @@ class OnboardingSetupIntroPage extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      "We'll mark your closing dates and paydays,\nso you see your bill coming before it lands.",
+                      "We'll mark your closing dates,\nso you see your bill coming before it lands.",
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyLarge.copyWith(
                         color: AppTokens.textSecondary,
@@ -53,9 +52,6 @@ class OnboardingSetupIntroPage extends StatelessWidget {
                       label: "Let's go",
                       onPressed: () => _startSetup(context),
                       buttonKey: const Key('onboarding-setup-continue'),
-                      secondaryLabel: "I'll do it later",
-                      onSecondaryPressed: () => context.goNamed('home', extra: const GuestHomeAccess()),
-                      secondaryKey: const Key('onboarding-setup-skip'),
                     ),
                     const SizedBox(height: AppSpacing.twoXL),
                     Text(
