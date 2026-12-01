@@ -6,6 +6,7 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import 'widgets/onboarding_actions.dart';
 import 'widgets/onboarding_illustrations.dart';
+import '../navigation/swipe_back.dart';
 
 /// 로그인 또는 회원가입 전에 앱 사용법을 소개한다.
 class OnboardingPage extends StatefulWidget {
@@ -18,10 +19,11 @@ class OnboardingPage extends StatefulWidget {
 class _OnboardingPageState extends State<OnboardingPage> {
   int _page = 0;
   bool _backward = false;
+  int _transitionVersion = 0;
 
   /// 튜토리얼 페이지를 전환한다.
   void _showPage(int page) {
-    setState(() { _backward = page < _page; _page = page; });
+    setState(() { _backward = page < _page; if (_backward) _transitionVersion++; _page = page; });
   }
 
   /// 온보딩 소개를 마치고 카드 캘린더 설정 안내로 이동한다.
@@ -34,7 +36,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   @override
   /// 안전 영역에 맞춰 온보딩의 공통 레이아웃을 표시한다.
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => SwipeBack(
+    onBack: _page > 0 ? () => _showPage(_page - 1) : null,
+    child: Scaffold(
     backgroundColor: AppTokens.background,
     body: SafeArea(
       child: LayoutBuilder(
@@ -50,6 +54,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   AppSpacing.sm,
                 ),
                 child: Column(children: [AnimatedSwitcher(
+                  key: ValueKey(_transitionVersion),
                   duration: _backward || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 450),
                   reverseDuration: _backward || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 450),
                   switchInCurve: Curves.easeInOut,
@@ -71,7 +76,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         ),
       ),
     ),
-  );
+  ));
 
   /// GIF와 소개 문구가 있는 첫 화면을 표시한다.
   Widget _welcome() => Column(
