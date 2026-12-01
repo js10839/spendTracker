@@ -11,16 +11,39 @@ flutter pub get
 flutter run
 ```
 
-For the current scaffold, verify changes with:
+Verify changes with:
 
 ```bash
 flutter analyze
 flutter test
 ```
 
-`lib/main.dart` currently contains only a minimal launch screen. Calendar logic and its FastAPI request adapter are available, but feature screens and Supabase Auth/session handling have not been added yet. App data must go through FastAPI; the mobile app may call Supabase directly only for Auth.
+`lib/main.dart` initializes Supabase Auth and the FastAPI clients when configured, then starts the app router. App data goes through FastAPI. The mobile app calls Supabase directly for Auth.
 
-## Dashboard prototype data
+## Dashboard
+
+Open **Dashboard** from the bottom navigation. Use the calendar selector to
+browse a month, or choose **Past 30 days** to see the 30 days ending today,
+including today. Switching back restores the previously selected calendar month.
+
+In **Past 30 days**, the **Day** chart stacks spending by payment method using
+the colors for Cash and each card. Tap a day to see its net total and the exact
+amount for each method. Credits appear below zero.
+
+**Income vs spending** shows six calendar months. The chart ends at the selected
+month in calendar mode and at the current month in **Past 30 days** mode. Tap any
+month in **Net by month** to view its income, spending, and net amount.
+
+For signed-in members, `DashboardRepository` reads spending from
+`GET /ledgers/{ledger_id}/dashboard`. It combines the daily buckets from each
+calendar month that overlaps the rolling range. Income comes from
+`GET /ledgers/{ledger_id}/income-records` and is grouped by month received.
+
+### Guest preview and test data
+
+The guest dashboard uses local data with a fixed date of August 24, 2026, so
+**Past 30 days** covers July 26 through August 24. It runs without a backend,
+Supabase credentials, or network access.
 
 `lib/dashboard/dashboard_preview_data.dart` provides local August 2026 sample
 transactions and `DashboardPreviewData.monthlySpending`, a map matching the
@@ -28,10 +51,8 @@ dashboard API's `monthly_spending` section. Import it with
 `package:spending_tracker/dashboard/dashboard_preview_data.dart`.
 It contains 2–4 purchases on 29 days, with two empty days, four payment methods
 (including Cash), daily totals, and colored payment-method breakdowns.
-The fixed preview date is August 31, 2026. It reuses Home's card names/colors but
-uses a separate transaction set; Home's existing sample totals are unchanged.
-No backend, Supabase, credentials, or network requests are needed. No dashboard
-screen is connected yet. The real app should use the backend's calculated data.
+The full-month fixture ends August 31, 2026. It reuses Home's card names and
+colors and has its own transaction set.
 
 ## Calendar requests
 

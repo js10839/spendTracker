@@ -185,11 +185,86 @@ void main() {
     );
     expect(find.text('7/26'), findsOneWidget);
 
+    final firstDay = dashboardGuestSummary(
+      dashboardGuestToday,
+      rolling: true,
+    ).daily.first;
+    final dayBar = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.label ==
+              'Jul 26, ${formatHomeMoney(firstDay.cents)}',
+    );
+    await tester.ensureVisible(dayBar);
+    await tester.pumpAndSettle();
+    expect(
+      firstDay.paymentMethods.values.map((method) => method.name),
+      contains('Cash'),
+    );
+    for (final method in firstDay.paymentMethods.values) {
+      final segment = find.descendant(
+        of: dayBar,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color == method.color,
+        ),
+      );
+      expect(segment, findsOneWidget);
+    }
+    await tester.tap(dayBar);
+    await tester.pumpAndSettle();
+    expect(find.text(formatHomeMoney(firstDay.cents)), findsOneWidget);
+    for (final method in firstDay.paymentMethods.values) {
+      expect(find.text(method.name), findsWidgets);
+      expect(find.text(formatHomeMoney(method.cents)), findsOneWidget);
+    }
+
+    await tester.ensureVisible(find.byTooltip('Show calendar month'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Show calendar month'));
     await tester.pumpAndSettle();
     expect(tester.getSize(rollingPill).width, closeTo(collapsed, .1));
     expect(find.text('Jul 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Past 30 days anchors cash flow to the current month', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder selectedCashMonth(String month) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.selected == true &&
+          (widget.properties.label?.startsWith('$month 2026, net ') ?? false),
+    );
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(selectedCashMonth('Jul'), findsOneWidget);
+    expect(find.text(r'−$22.00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Show past 30 days'));
+    await tester.pumpAndSettle();
+    expect(selectedCashMonth('Aug'), findsOneWidget);
+    expect(find.text(r'−$45.00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Show calendar month'));
+    await tester.pumpAndSettle();
+    expect(selectedCashMonth('Jul'), findsOneWidget);
+    expect(find.text(r'−$22.00'), findsOneWidget);
   });
 
   test(
@@ -210,7 +285,7 @@ void main() {
             expect(query['category_start'], '2026-01-31');
             expect(query['category_end'], '2026-03-01');
           }
-          Map<String, Object> day(String date, int amount) => {
+          Map<String, Object> day(String date, int amount, {int cash = 0}) => {
             'date': date,
             'total_cents': amount,
             'payment_methods': [
@@ -218,13 +293,20 @@ void main() {
                 'payment_method_id': 'card',
                 'name': 'Card',
                 'color': '#5AD4FC',
-                'total_cents': amount,
+                'total_cents': amount - cash,
               },
+              if (cash != 0)
+                {
+                  'payment_method_id': 'cash',
+                  'name': 'Cash',
+                  'color': '#FFA052',
+                  'total_cents': cash,
+                },
             ],
           };
           final buckets = switch (month) {
             '2026-01-01' => [day('2026-01-30', 9900), day('2026-01-31', 1000)],
-            '2026-02-01' => [day('2026-02-01', -300)],
+            '2026-02-01' => [day('2026-02-01', -300, cash: 400)],
             _ => [day('2026-03-01', 100), day('2026-03-02', 0)],
           };
           return http.Response(
@@ -253,7 +335,11 @@ void main() {
         unorderedEquals(['2026-01-01', '2026-02-01', '2026-03-01']),
       );
       expect(period.daily.map((day) => day.cents), [1000, -300, 100]);
-      expect(period.paymentMethods.single.cents, 800);
+      expect(period.daily[1].paymentMethods, {
+        'card': (name: 'Card', cents: -700, color: const Color(0xFF5AD4FC)),
+        'cash': (name: 'Cash', cents: 400, color: const Color(0xFFFFA052)),
+      });
+      expect(period.paymentMethods.map((method) => method.cents), [400, 400]);
       expect(period.rollingSpendingCents, 800);
       expect(period.categories.single.cents, -300);
     },

@@ -40,7 +40,7 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final _carousel = PageController(viewportFraction: .895);
   late Future<DashboardSummary> _summary;
-  late Future<DashboardSummary> _period;
+  Future<DashboardSummary>? _period;
   Future<DashboardSummary>? _rollingPeriod;
   bool _showRolling = false;
   bool _rollingToggle = false;
@@ -96,7 +96,7 @@ class _DashboardPageState extends State<DashboardPage> {
     if (_showRolling == _rollingToggle) return;
     setState(() {
       _showRolling = _rollingToggle;
-      if (_showRolling) _rollingPeriod ??= _loadRolling();
+      _refreshCashFlow();
     });
   }
 
@@ -142,12 +142,20 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  void _refreshCashFlow() {
+    final month = _showRolling ? _currentMonth : _month;
+    final period = _showRolling
+        ? (_rollingPeriod ??= _loadRolling())
+        : (_period ??= month == _currentMonth ? _summary : _load(month));
+    _cashFlow = _loadCashFlow(month, period, _income);
+  }
+
   void _refreshData() {
     _summary = _load(_currentMonth);
-    _period = _month == _currentMonth ? _summary : _load(_month);
-    _rollingPeriod = _showRolling ? _loadRolling() : null;
+    _period = null;
+    _rollingPeriod = null;
     _income = _loadIncome();
-    _cashFlow = _loadCashFlow(_month, _period, _income);
+    _refreshCashFlow();
   }
 
   void _reload() {
@@ -163,8 +171,8 @@ class _DashboardPageState extends State<DashboardPage> {
     if (month == _month || month.year < 2 || month.year > 9997) return;
     setState(() {
       _month = month;
-      _period = month == _currentMonth ? _summary : _load(month);
-      _cashFlow = _loadCashFlow(month, _period, _income);
+      _period = null;
+      _refreshCashFlow();
     });
   }
 
@@ -401,11 +409,7 @@ class _DashboardPageState extends State<DashboardPage> {
                             cashFlow: _cashFlow,
                             onRetryCashFlow: () => setState(() {
                               _income = _loadIncome();
-                              _cashFlow = _loadCashFlow(
-                                _month,
-                                _period,
-                                _income,
-                              );
+                              _refreshCashFlow();
                             }),
                           );
                         },

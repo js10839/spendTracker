@@ -131,7 +131,8 @@ class _SpendingCardState extends State<_SpendingCard> {
       weekly.update(start, (sum) => sum + day.cents, ifAbsent: () => day.cents);
     }
     return [
-      for (final week in weekly.entries) (date: week.key, cents: week.value),
+      for (final week in weekly.entries)
+        DashboardBucket(date: week.key, cents: week.value),
     ];
   }
 
@@ -147,6 +148,18 @@ class _SpendingCardState extends State<_SpendingCard> {
       for (final bucket in buckets)
         (name: _dateLabel(bucket.date, _range), amount: bucket.cents),
     ];
+    final showPaymentMethods = widget.rolling && _range == 0;
+    final hasSpending = buckets.any(
+      (bucket) =>
+          bucket.cents != 0 ||
+          (showPaymentMethods &&
+              bucket.paymentMethods.values.any((row) => row.cents != 0)),
+    );
+    final selected = _selected;
+    final selectedMethods =
+        showPaymentMethods && selected != null && selected < buckets.length
+        ? buckets[selected].paymentMethods.values
+        : const <DashboardAmount>[];
 
     return _DashboardCard(
       child: Column(
@@ -185,25 +198,35 @@ class _SpendingCardState extends State<_SpendingCard> {
             duration: dashboardDuration(context, dashboardSpendingDuration),
             switchInCurve: dashboardEaseInOut,
             switchOutCurve: dashboardEaseInOut,
-            child: buckets.every((bucket) => bucket.cents == 0)
-                ? Padding(
+            child: hasSpending
+                ? _SpendingChart(
+                    key: ValueKey(_range),
+                    buckets: buckets,
+                    range: _range,
+                    rolling: widget.rolling,
+                    showPaymentMethods: showPaymentMethods,
+                    selected: _selected,
+                    onSelected: (index) => setState(
+                      () => _selected = _selected == index ? null : index,
+                    ),
+                  )
+                : Padding(
                     key: ValueKey(_range),
                     padding: const EdgeInsets.symmetric(
                       vertical: AppSpacing.twoXL,
                     ),
                     child: Text('No spending for this period', style: _caption),
-                  )
-                : _SpendingChart(
-                    key: ValueKey(_range),
-                    buckets: buckets,
-                    range: _range,
-                    rolling: widget.rolling,
-                    selected: _selected,
-                    onSelected: (index) => setState(
-                      () => _selected = _selected == index ? null : index,
-                    ),
                   ),
           ),
+          for (final method in selectedMethods)
+            Row(
+              spacing: AppSpacing.xs,
+              children: [
+                Icon(Icons.circle, size: 10, color: method.color),
+                Expanded(child: Text(method.name, style: _caption)),
+                Text(formatHomeMoney(method.cents), style: _caption),
+              ],
+            ),
         ],
       ),
     );
@@ -281,6 +304,7 @@ class _SpendingChart extends StatelessWidget {
     required this.buckets,
     required this.range,
     required this.rolling,
+    required this.showPaymentMethods,
     required this.selected,
     required this.onSelected,
   });
@@ -288,19 +312,35 @@ class _SpendingChart extends StatelessWidget {
   final List<DashboardBucket> buckets;
   final int range;
   final bool rolling;
+  final bool showPaymentMethods;
   final int? selected;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final highest = buckets.fold<int>(
-      0,
-      (value, bucket) => math.max(value, bucket.cents),
-    );
-    final lowest = buckets.fold<int>(
-      0,
-      (value, bucket) => math.min(value, bucket.cents),
-    );
+    final bars = [
+      for (final (index, bucket) in buckets.indexed)
+        showPaymentMethods && bucket.paymentMethods.isNotEmpty
+            ? bucket.paymentMethods.values
+            : [
+                (
+                  name: '',
+                  cents: bucket.cents,
+                  color: index == selected
+                      ? AppTokens.brandPurple
+                      : AppTokens.borderStrong,
+                ),
+              ],
+    ];
+    var highest = 0;
+    var lowest = 0;
+    for (final bar in bars) {
+      highest = math.max(highest, _positiveCents(bar));
+      lowest = math.min(
+        lowest,
+        bar.fold(0, (sum, row) => sum + math.min(0, row.cents)),
+      );
+    }
     final high = _axisLimit(highest);
     final low = lowest == 0 ? 0 : -_axisLimit(-lowest);
     const height = 110.0;
@@ -358,24 +398,13 @@ class _SpendingChart extends StatelessWidget {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () => onSelected(index),
-                            child: Align(
+                            child: Stack(
                               alignment: Alignment.topCenter,
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  top: bucket.cents < 0
-                                      ? zero
-                                      : zero - height * bucket.cents / span,
-                                ),
-                                child: Container(
-                                  width: math.min(18, slot * .60),
-                                  height: height * bucket.cents.abs() / span,
-                                  decoration: BoxDecoration(
-                                    color: index == current
-                                        ? AppTokens.brandPurple
-                                        : AppTokens.borderStrong,
-                                    borderRadius: BorderRadius.circular(1),
-                                  ),
-                                ),
+                              children: _barSegments(
+                                bars[index],
+                                zero: zero,
+                                scale: height / span,
+                                width: math.min(18, slot * .60),
                               ),
                             ),
                           ),
@@ -409,7 +438,7 @@ class _SpendingChart extends StatelessWidget {
                         top:
                             (zero -
                                     height *
-                                        math.max(0, buckets[current].cents) /
+                                        _positiveCents(bars[current]) /
                                         span -
                                     44)
                                 .clamp(0.0, height - 44),
@@ -456,6 +485,40 @@ class _SpendingChart extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  int _positiveCents(Iterable<DashboardAmount> bar) =>
+      bar.fold(0, (sum, row) => sum + math.max(0, row.cents));
+
+  List<Widget> _barSegments(
+    Iterable<DashboardAmount> bar, {
+    required double zero,
+    required double scale,
+    required double width,
+  }) {
+    var above = zero;
+    var below = zero;
+    final segments = <Widget>[];
+    for (final row in bar) {
+      if (row.cents == 0) continue;
+      final height = row.cents.abs() * scale;
+      if (row.cents > 0) above -= height;
+      segments.add(
+        Positioned(
+          top: row.cents > 0 ? above : below,
+          width: width,
+          height: height,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: row.color,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+        ),
+      );
+      if (row.cents < 0) below += height;
+    }
+    return segments;
   }
 
   bool _showTick(int index, int count, DateTime date) {

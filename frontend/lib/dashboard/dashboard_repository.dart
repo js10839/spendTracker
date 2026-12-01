@@ -65,7 +65,18 @@ class DashboardSummary {
 }
 
 typedef DashboardAmount = ({String name, int cents, Color color});
-typedef DashboardBucket = ({DateTime date, int cents});
+
+class DashboardBucket {
+  const DashboardBucket({
+    required this.date,
+    required this.cents,
+    this.paymentMethods = const {},
+  });
+
+  final DateTime date;
+  final int cents;
+  final Map<String, DashboardAmount> paymentMethods;
+}
 
 DateTime dashboardRollingStart(DateTime today) =>
     calendarDate(today).subtract(const Duration(days: 29));
@@ -137,21 +148,18 @@ class DashboardRepository {
         ),
     ]);
     final result = responses.last;
-    final days = <Map<String, dynamic>>[];
+    final days = <DashboardBucket>[];
     final methods = <String, DashboardAmount>{};
     for (final response in responses) {
-      for (final value
-          in response['monthly_spending']['buckets'] as List<dynamic>) {
-        final bucket = value as Map<String, dynamic>;
-        final date = parseCalendarDate(bucket['date'] as String);
-        if (date.isBefore(start) || date.isAfter(end)) continue;
+      for (final bucket in _buckets(response['monthly_spending'])) {
+        if (bucket.date.isBefore(start) || bucket.date.isAfter(end)) continue;
         days.add(bucket);
-        for (final method in bucket['payment_methods'] as List<dynamic>) {
-          final id = method['payment_method_id'] as String;
+        for (final MapEntry(key: id, value: method)
+            in bucket.paymentMethods.entries) {
           methods[id] = (
-            name: method['name'] as String,
-            color: _parseColor(method['color'] as String),
-            cents: (methods[id]?.cents ?? 0) + (method['total_cents'] as int),
+            name: method.name,
+            color: method.color,
+            cents: (methods[id]?.cents ?? 0) + method.cents,
           );
         }
       }
@@ -161,11 +169,7 @@ class DashboardRepository {
         final amount = b.cents.compareTo(a.cents);
         return amount == 0 ? a.name.compareTo(b.name) : amount;
       });
-    return _summary(
-      result,
-      daily: _buckets({'buckets': days}),
-      paymentMethods: breakdown,
-    );
+    return _summary(result, daily: days, paymentMethods: breakdown);
   }
 
   DashboardSummary _summary(
@@ -191,11 +195,7 @@ class DashboardRepository {
           paymentMethods ??
           [
             for (final method in monthly['payment_methods'] as List<dynamic>)
-              (
-                name: method['name'] as String,
-                cents: method['total_cents'] as int,
-                color: _parseColor(method['color'] as String),
-              ),
+              _paymentMethodAmount(method),
           ],
       categories: [
         for (final (index, category) in categories.indexed)
@@ -211,11 +211,22 @@ class DashboardRepository {
 
   static List<DashboardBucket> _buckets(Map<String, dynamic> chart) => [
     for (final bucket in chart['buckets'] as List<dynamic>)
-      (
+      DashboardBucket(
         date: parseCalendarDate(bucket['date'] as String),
         cents: bucket['total_cents'] as int,
+        paymentMethods: {
+          for (final method
+              in bucket['payment_methods'] as List<dynamic>? ?? const [])
+            method['payment_method_id'] as String: _paymentMethodAmount(method),
+        },
       ),
   ];
+
+  static DashboardAmount _paymentMethodAmount(Map<String, dynamic> method) => (
+    name: method['name'] as String,
+    cents: method['total_cents'] as int,
+    color: _parseColor(method['color'] as String),
+  );
 
   Future<Map<DateTime, int>> loadReceivedIncome(DateTime today) async {
     final ledgerId = await _ledgerId();

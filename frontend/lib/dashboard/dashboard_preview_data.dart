@@ -142,7 +142,7 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
       : DateTime.utc(month.year, month.month + 1, 0);
   final totals = <int, int>{};
   final categories = <String, int>{};
-  final days = <DateTime, int>{};
+  final days = <DateTime, Map<int, int>>{};
   for (final entry
       in rolling ? _guestRollingPurchases : _guestPurchases(month)) {
     totals.update(
@@ -150,8 +150,8 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
       (value) => value + entry.cents,
       ifAbsent: () => entry.cents,
     );
-    days.update(
-      entry.date,
+    (days[entry.date] ??= {}).update(
+      entry.card,
       (value) => value + entry.cents,
       ifAbsent: () => entry.cents,
     );
@@ -205,11 +205,25 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
         !day.isAfter(end);
         day = day.add(const Duration(days: 1))
       )
-        (date: day, cents: days[day] ?? 0),
+        DashboardBucket(
+          date: day,
+          cents:
+              days[day]?.values.fold<int>(0, (sum, cents) => sum + cents) ?? 0,
+          paymentMethods: {
+            for (final (index, id)
+                in DashboardPreviewData.paymentMethodIds.indexed)
+              if (days[day]?[index + 1] case final cents?)
+                id: (
+                  name: HomePreviewData.cardNames[index + 1],
+                  cents: cents,
+                  color: HomePreviewData.cardColors[index + 1],
+                ),
+          },
+        ),
     ],
     yearly: [
       for (var number = 1; number <= 12; number++)
-        (
+        DashboardBucket(
           date: DateTime.utc(month.year, number),
           cents: month.year == 2026 ? _guestSpending[number] ?? 0 : 0,
         ),
