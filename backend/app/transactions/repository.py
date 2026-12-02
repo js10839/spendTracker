@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import Row, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.category import Category
@@ -109,13 +109,30 @@ def apply_transaction_update(db: Session, transaction: Transaction, payment_meth
     db.flush()
     return created_items
 
-def search_transaction_items(db: Session, ledger_id: UUID, start_date: date, end_date: date, query: str, payment_method_id: UUID | None = None) -> list[tuple[TransactionItem, Transaction, Category]]:
+def search_transaction_items(
+    db: Session,
+    ledger_id: UUID,
+    start_date: date,
+    end_date: date,
+    query: str,
+    payment_method_id: UUID | None = None,
+) -> list[Row]:
     """기간 내 품목·가게·카테고리명 일치 품목을 선택한 카드로 좁혀 찾는다."""
     escaped = query.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
     pattern = f"%{escaped}%"
 
     statement = (
-        select(TransactionItem, Transaction, Category)
+        select(
+            TransactionItem.id.label("item_id"),
+            TransactionItem.name,
+            TransactionItem.amount_cents,
+            Transaction.id.label("transaction_id"),
+            Transaction.merchant,
+            Transaction.transacted_at,
+            Category.id.label("category_id"),
+            Category.name.label("category_name"),
+        )
+        .select_from(TransactionItem)
         .join(Transaction, TransactionItem.transaction_id == Transaction.id)
         .join(Category, TransactionItem.category_id == Category.id)
         .where(
@@ -133,4 +150,4 @@ def search_transaction_items(db: Session, ledger_id: UUID, start_date: date, end
     if payment_method_id is not None:
         statement = statement.where(Transaction.payment_method_id == payment_method_id)
     statement = statement.order_by(Transaction.transacted_at.desc(), TransactionItem.created_at, TransactionItem.id)
-    return [(item, transaction, category) for item, transaction, category in db.execute(statement)]
+    return list(db.execute(statement))
