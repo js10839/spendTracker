@@ -78,6 +78,56 @@ void main() {
     expect(find.byType(OnboardingSetupIntroPage), findsOneWidget);
   });
 
+  testWidgets('전환 도중 뒤로 가면 이전 소개 화면이 겹치지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = onboardingRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byType(AppBackButton).last);
+    await tester.pump();
+    expect(find.text('Know your card bill'), findsOneWidget);
+    expect(find.text('Your card, your cycle'), findsNothing);
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add your first card'), findsOneWidget);
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pump();
+    expect(find.text('Snap, and it’s sorted'), findsOneWidget);
+    expect(find.text('Add your first card'), findsNothing);
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pump();
+    expect(find.text('Your card, your cycle'), findsOneWidget);
+    expect(find.text('Snap, and it’s sorted'), findsNothing);
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pump();
+    expect(find.text('Know your card bill'), findsOneWidget);
+    expect(find.text('Your card, your cycle'), findsNothing);
+  });
+
+  testWidgets('소개 단계는 오른쪽 스와이프로 이전 단계로 돌아간다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = onboardingRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scaffold).first, const Offset(140, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Know your card bill'), findsOneWidget);
+    expect(find.text('Your card, your cycle'), findsNothing);
+  });
+
   // Continue, Back과 Skip이 독립적인 세 단계를 유지하는지 확인한다.
   testWidgets('온보딩 화면 전환과 건너뛰기', (tester) async {
     tester.view.physicalSize = const Size(402, 874);
