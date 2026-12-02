@@ -183,26 +183,26 @@ def search_ledger_transactions(db: Session, ledger_id: UUID, start_date: date, e
     rows = repository.search_transaction_items(db, ledger_id, start_date, end_date, term, payment_method_id)
     items = []
 
-    for item, transaction, category in rows:
+    for row in rows:
         matched_fields = [
             field
             for field, value in (
-                ("item", item.name),
-                ("store", transaction.merchant),
-                ("category", category.name),
+                ("item", row.name),
+                ("store", row.merchant),
+                ("category", row.category_name),
             )
             if value is not None and term.casefold() in value.casefold()
         ]
         items.append(
             TransactionSearchItemRead(
-                item_id=item.id,
-                transaction_id=transaction.id,
-                name=item.name,
-                amount_cents=item.amount_cents,
-                merchant=transaction.merchant,
-                category_id=category.id,
-                category_name=category.name,
-                transacted_at=transaction.transacted_at,
+                item_id=row.item_id,
+                transaction_id=row.transaction_id,
+                name=row.name,
+                amount_cents=row.amount_cents,
+                merchant=row.merchant,
+                category_id=row.category_id,
+                category_name=row.category_name,
+                transacted_at=row.transacted_at,
                 matched_fields=matched_fields,
             )
         )
