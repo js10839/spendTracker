@@ -140,12 +140,16 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
         onHorizontalDragUpdate: (details) => _dragUpdate(details, open),
         onHorizontalDragEnd: (_) => _dragEnd(open),
         onHorizontalDragCancel: () => setState(() => _dragDistance = null),
-        child: ClipRect(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: distance),
+          duration: _dragDistance != null || MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 280),
+          curve: Curves.easeOut,
+          builder: (context, animatedDistance, child) => ClipRect(
           clipper: const _SwipeRowClipper(),
           child: Stack(
             alignment: Alignment.centerRight,
             children: [
-              if (distance > 0)
+              if (animatedDistance > 0 || distance > 0)
                 Positioned.fill(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -153,14 +157,14 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
                   ),
                 ),
               Transform.translate(
-                offset: Offset(hintActive && distance == 0 ? _hintOffset.value : -distance, 0),
+                offset: Offset(hintActive && animatedDistance == 0 ? _hintOffset.value : -animatedDistance, 0),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
                     Positioned(
                       left: -AppSpacing.md, top: -10, right: 0, bottom: -10,
                       child: Container(decoration: BoxDecoration(
-                        color: distance > 0 ? AppTokens.surface : hintActive
+                        color: animatedDistance > 0 ? AppTokens.surface : hintActive
                             ? Color.lerp(AppTokens.surface, AppTokens.background, ((_hint.value - 1100 / 1300) / (200 / 1300)).clamp(0.0, 1.0))
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(AppSpacing.lg),
@@ -171,6 +175,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),

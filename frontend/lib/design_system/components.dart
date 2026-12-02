@@ -423,12 +423,14 @@ class AppSegmentedControl extends StatelessWidget {
     required this.onChanged,
     this.labels = const ['Simple', 'Detail'],
     this.tone = AppSegmentedControlTone.neutral,
+    this.animateSelection = false,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onChanged;
   final List<String> labels;
   final AppSegmentedControlTone tone;
+  final bool animateSelection;
 
   @override
   /// 컬러 헤더에서는 Figma의 반투명 1.2px 테두리와 흰 선택 캡슐을 표시한다.
@@ -448,7 +450,15 @@ class AppSegmentedControl extends StatelessWidget {
             )
           : null,
     ),
-    child: Row(
+    child: animateSelection ? LayoutBuilder(builder: (context, constraints) => Stack(children: [
+      AnimatedAlign(
+        alignment: Alignment(-1 + 2 * selectedIndex / (labels.length - 1), 0),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+        child: Container(width: constraints.maxWidth / labels.length, decoration: BoxDecoration(color: AppTokens.background, borderRadius: BorderRadius.circular(AppRadius.full), boxShadow: [BoxShadow(color: AppComponentColors.shadowPurple.withValues(alpha: 45 / 255), blurRadius: 6, offset: const Offset(0, 2))])),
+      ),
+      Row(children: [for (var i = 0; i < labels.length; i++) Expanded(child: _segment(i))]),
+    ])) : Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < labels.length; i++)
@@ -469,9 +479,9 @@ class AppSegmentedControl extends StatelessWidget {
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: selectedIndex == i ? AppTokens.background : Colors.transparent,
+        color: selectedIndex == i && !animateSelection ? AppTokens.background : Colors.transparent,
         borderRadius: BorderRadius.circular(tone == AppSegmentedControlTone.wallet ? 10 : AppRadius.full),
-        boxShadow: selectedIndex != i
+        boxShadow: selectedIndex != i || animateSelection
             ? null
             : tone != AppSegmentedControlTone.neutral && tone != AppSegmentedControlTone.wallet
             ? [

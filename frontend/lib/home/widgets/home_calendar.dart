@@ -51,9 +51,15 @@ class HomeCalendar extends StatelessWidget {
     selectedDate: selectedDate,
     onDateSelected: onDateSelected,
     isDateEnabled: _isSearchMatch,
-    dayBuilder: (context, date, enabled, selected) => Opacity(
-      opacity: enabled ? 1 : .35,
-      child: _selectionBorder(date, selected, liveState == null ? _dayCell(context, date, enabled, selected) : _liveDayCell(context, date, enabled, selected)),
+    dayBuilder: (context, date, enabled, selected) => AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      child: Opacity(
+        key: ValueKey(view),
+        opacity: enabled ? 1 : .35,
+        child: SizedBox.expand(child: _selectionBorder(date, selected, liveState == null ? _dayCell(context, date, enabled, selected) : _liveDayCell(context, date, enabled, selected))),
+      ),
     ),
   );
 

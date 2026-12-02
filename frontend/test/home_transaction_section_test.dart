@@ -93,6 +93,26 @@ void main() {
     expect(find.byKey(const Key('home-swipe-Edit expense')), findsNothing);
   });
 
+  testWidgets('거래 행은 드래그를 놓은 뒤 열림 위치까지 이동한다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('A', chase, 100)]));
+    final row = find.byKey(const Key('home-merchant-0-A'));
+    final start = tester.getTopLeft(row).dx;
+    final gesture = await tester.startGesture(tester.getCenter(row));
+    await gesture.moveBy(const Offset(-20, 0));
+    await gesture.moveBy(const Offset(-80, 0));
+    await tester.pump();
+    final dragged = tester.getTopLeft(row).dx;
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    final halfway = tester.getTopLeft(row).dx;
+    await tester.pumpAndSettle();
+    final settled = tester.getTopLeft(row).dx;
+    expect(dragged, lessThan(start));
+    expect(halfway, lessThan(dragged));
+    expect(halfway, greaterThan(settled));
+  });
+
   testWidgets('거래 행에서 세로로 밀면 목록이 스크롤된다', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
