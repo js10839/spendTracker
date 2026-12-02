@@ -177,9 +177,9 @@ class HomeTransactionSection extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             if (transaction.id == highlightTransactionId)
-              KeyedSubtree(key: highlightTransactionKey, child: _merchant(transaction, index))
+              KeyedSubtree(key: highlightTransactionKey, child: _merchant(context, transaction, index))
             else
-              _merchant(transaction, index),
+              _merchant(context, transaction, index),
           ],
           if (expandedTransactions.any((index) => index >= 0 && index < transactions.length && transactions[index].items.isNotEmpty)) ...[
             const SizedBox(height: 10),
@@ -304,6 +304,7 @@ class HomeTransactionSection extends StatelessWidget {
 
   /// 가게 행을 누르면 품목과 메모를 펼친다.
   Widget _merchant(
+    BuildContext context,
     HomeTransactionData transaction,
     int index,
   ) {
@@ -373,10 +374,15 @@ class HomeTransactionSection extends StatelessWidget {
           ),
           ]),
         ),
-        if (expanded)
-          for (final item in transaction.items) _item(item),
-        if (expanded && ((note?.trim().isNotEmpty ?? false) || (transaction.items.isNotEmpty && noteEditable)))
-          _merchantNote(transaction, index, note),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (expanded) for (final item in transaction.items) _item(item),
+            if (expanded && ((note?.trim().isNotEmpty ?? false) || (transaction.items.isNotEmpty && noteEditable))) _merchantNote(transaction, index, note),
+          ]),
+        ),
       ],
     );
   }

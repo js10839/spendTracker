@@ -956,9 +956,13 @@ void main() {
     expect(border.top.width, 1.2);
     expect(border.top.color, AppTokens.background.withValues(alpha: 0.55));
 
+    final expectedDayWidth = (tester.getSize(find.byType(AppMonthCalendar)).width - 6 * 4) / 7;
+    expect(tester.getSize(find.byKey(const Key('home-day-4'))).width, closeTo(expectedDayWidth, .01));
+
     await tester.tap(find.text('Simple'));
     await tester.pumpAndSettle();
     final dayFour = find.byKey(const Key('home-day-4'));
+    expect(tester.getSize(dayFour).width, closeTo(expectedDayWidth, .01));
     expect(
       find.descendant(of: dayFour, matching: find.text('\$71')),
       findsNothing,
