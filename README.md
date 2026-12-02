@@ -144,7 +144,7 @@ Operators can retry pending requests from `backend/` with `uv run python -m app.
 ## Receipt parsing API
 
 `POST /receipts/parse` accepts a `multipart/form-data` image in the `file` field
-and does not require a login or access token. Set
+for guests and signed-in members. Set
 `OPENAI_API_KEY` in `backend/.env`; optionally set `OPENAI_RECEIPT_MODEL`.
 Supported formats are JPEG, PNG, WEBP, and MPO, up to 10 MiB and 32 million pixels.
 
@@ -152,6 +152,8 @@ Supported formats are JPEG, PNG, WEBP, and MPO, up to 10 MiB and 32 million pixe
 curl http://127.0.0.1:8000/receipts/parse \
   -F "file=@/path/to/receipt.jpg"
 ```
+
+Member requests send `Authorization: Bearer <access_token>`. Each successful result with at least one item uses one scan, including results requiring review. A failed parse uses zero. After a successful member scan, refresh `GET /users/me` and render `receipt_quota.remaining` and `receipt_quota.limit`. The free allowance is 15 per calendar month and `receipt_quota.resets_at` is the first instant of the next month in UTC. Exhausting the member allowance returns HTTP 429 with detail `Monthly receipt scan limit reached`. Requests without an Authorization header use the guest path.
 
 The response contains `receipt` (merchant, location, date, currency, items, tax,
 tip, total) and `validation` (status, calculated_total, receipt_total, difference,

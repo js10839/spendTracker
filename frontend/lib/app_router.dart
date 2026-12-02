@@ -21,11 +21,15 @@ import 'onboarding/onboarding_summary.dart';
 import 'onboarding/onboarding_setup_intro_page.dart';
 import 'onboarding/onboarding_motion.dart';
 import 'splash/splash_page.dart';
+import 'navigation/swipe_back.dart';
+
+final swipeBackRouteObserver = SwipeBackRouteObserver();
 
 /// 앱의 화면 경로를 한곳에서 관리한다.
 // TODO: 공유 딥링크가 추가되면 인증 전 목적지를 보관하고 bootstrap 성공 후 유효한 경로로 복원한다.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
+  observers: [swipeBackRouteObserver],
   routes: [
     GoRoute(path: '/wallet', name: 'wallet', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => WalletPage(isMember: state.extra == true)),
     GoRoute(path: '/profile', name: 'profile', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => ProfilePage(isMember: state.extra == true)),
