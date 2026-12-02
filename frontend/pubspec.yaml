@@ -76,6 +76,7 @@ flutter:
     - assets/icons/unread_dot.svg
     - assets/icons/google.svg
     - assets/icons/gmail.svg
+    - assets/icons/mail_send.svg
     - assets/icons/apple.svg
     - assets/icons/notification_document.svg
     - assets/home/
