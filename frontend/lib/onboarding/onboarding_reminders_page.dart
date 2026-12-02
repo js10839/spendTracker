@@ -40,9 +40,9 @@ class OnboardingRemindersPage extends StatelessWidget {
             child: IntrinsicHeight(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   AppSpacing.fourXL,
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   AppSpacing.lg,
                 ),
                 child: Column(

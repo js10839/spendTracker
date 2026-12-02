@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.db.models.category import Category
 from app.db.models.payment_method import PaymentMethod
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
@@ -37,10 +36,10 @@ def test_create_grouped_transaction_commits_stored_total(monkeypatch) -> None:
     transaction, item = _saved_group(ledger_id, payment_method_id, category_id)
     db = Mock()
     find_payment = Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id))
-    find_category = Mock(return_value=Category(id=category_id, name="Food"))
+    find_category_names = Mock(return_value={category_id: "Food"})
     add_group = Mock(return_value=(transaction, [item]))
     monkeypatch.setattr(repository, "find_user_payment_method", find_payment)
-    monkeypatch.setattr(repository, "find_global_category", find_category)
+    monkeypatch.setattr(repository, "find_global_category_names", find_category_names)
     monkeypatch.setattr(repository, "add_grouped_manual_transaction", add_group)
 
     result = service.create_grouped_manual_transaction(db, ledger_id, user_id, data)
@@ -48,7 +47,7 @@ def test_create_grouped_transaction_commits_stored_total(monkeypatch) -> None:
     assert result.total_cents == 1599
     assert result.items[0].id == item.id
     find_payment.assert_called_once_with(db, payment_method_id=payment_method_id, user_id=user_id)
-    find_category.assert_called_once_with(db, category_id=category_id)
+    find_category_names.assert_called_once_with(db, {category_id})
     assert add_group.call_args.kwargs["items"] == [("Sandwich", category_id, 1299)]
     assert add_group.call_args.kwargs["total_cents"] == 1599
     db.commit.assert_called_once_with()
@@ -64,7 +63,7 @@ def test_create_refund_item_normalizes_amount_and_total(monkeypatch) -> None:
     db = Mock()
     add_group = Mock(return_value=(transaction, [item]))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id, name="Refund")))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={category_id: "Refund"}))
     monkeypatch.setattr(repository, "add_grouped_manual_transaction", add_group)
 
     result = service.create_grouped_manual_transaction(db, ledger_id, user_id, data)
@@ -82,12 +81,14 @@ def test_create_transaction_keeps_zero_and_negative_non_refund_items(monkeypatch
     items = [TransactionItem(id=uuid4(), transaction_id=transaction.id, name=item.name, category_id=category_id, amount_cents=item.amount_cents) for item in data.items]
     db = Mock()
     add_group = Mock(return_value=(transaction, items))
+    find_category_names = Mock(return_value={category_id: "Food"})
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id, name="Food")))
+    monkeypatch.setattr(repository, "find_global_category_names", find_category_names)
     monkeypatch.setattr(repository, "add_grouped_manual_transaction", add_group)
 
     result = service.create_grouped_manual_transaction(db, ledger_id, user_id, data)
 
+    find_category_names.assert_called_once_with(db, {category_id})
     assert add_group.call_args.kwargs["items"] == [("Free item", category_id, 0), ("Discount", category_id, -250)]
     assert add_group.call_args.kwargs["total_cents"] == -250
     assert result.total_cents == -250
@@ -112,16 +113,21 @@ def test_create_grouped_transaction_rejects_other_users_payment_method(monkeypat
 def test_create_grouped_transaction_rejects_unknown_category(monkeypatch) -> None:
     """공통 카테고리에 없는 품목은 저장하지 않는다."""
     db = Mock()
-    data = _create_data(uuid4(), uuid4())
+    known_id, unknown_id = uuid4(), uuid4()
+    data = _create_data(uuid4(), known_id)
+    data.items.append(data.items[0].model_copy(update={"category_id": unknown_id}))
     add_group = Mock()
+    find_category_names = Mock(return_value={known_id: "Food"})
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=data.payment_method_id)))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=None))
+    monkeypatch.setattr(repository, "find_global_category_names", find_category_names)
     monkeypatch.setattr(repository, "add_grouped_manual_transaction", add_group)
 
     with pytest.raises(HTTPException) as raised:
         service.create_grouped_manual_transaction(db, uuid4(), uuid4(), data)
 
     assert raised.value.status_code == 404
+    assert raised.value.detail == "Category not found"
+    find_category_names.assert_called_once_with(db, {known_id, unknown_id})
     add_group.assert_not_called()
     db.commit.assert_not_called()
 
@@ -131,7 +137,7 @@ def test_create_grouped_transaction_rolls_back_on_write_failure(monkeypatch) -> 
     db = Mock()
     data = _create_data(uuid4(), uuid4())
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=data.payment_method_id)))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=data.items[0].category_id)))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={data.items[0].category_id: "Food"}))
     monkeypatch.setattr(repository, "add_grouped_manual_transaction", Mock(side_effect=RuntimeError("DB error")))
 
     with pytest.raises(RuntimeError, match="DB error"):
@@ -183,7 +189,7 @@ def test_update_transaction_keeps_existing_item_id_for_receipt_source(monkeypatc
     monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
     monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id)))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={category_id: "Food"}))
     monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
 
     result = service.update_transaction_group(db, ledger_id, transaction.id, user_id, data)
@@ -207,7 +213,7 @@ def test_update_refund_item_recalculates_negative_total(monkeypatch) -> None:
     monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
     monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id, name="Refund")))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={category_id: "Refund"}))
     monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
 
     service.update_transaction_group(db, ledger_id, transaction.id, user_id, data)
@@ -282,13 +288,14 @@ def test_update_transaction_rejects_unknown_category(monkeypatch) -> None:
     monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id)))
     monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=None))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={}))
     monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
 
     with pytest.raises(HTTPException) as raised:
         service.update_transaction_group(db, ledger_id, transaction.id, uuid4(), data)
 
     assert raised.value.status_code == 404
+    assert raised.value.detail == "Category not found"
     apply_update.assert_not_called()
     db.commit.assert_not_called()
 
@@ -302,7 +309,7 @@ def test_update_transaction_rolls_back_on_write_failure(monkeypatch) -> None:
     monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id)))
     monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id)))
+    monkeypatch.setattr(repository, "find_global_category_names", Mock(return_value={category_id: "Food"}))
     monkeypatch.setattr(repository, "apply_transaction_update", Mock(side_effect=RuntimeError("DB error")))
 
     with pytest.raises(RuntimeError, match="DB error"):
@@ -361,21 +368,24 @@ def test_update_transaction_adds_item_without_replacing_existing_id(monkeypatch)
     """새 품목만 새 ID를 받고 기존 품목 ID는 유지한다."""
     user_id, ledger_id, payment_method_id, category_id = (uuid4() for _ in range(4))
     transaction, item = _saved_group(ledger_id, payment_method_id, category_id)
-    created = TransactionItem(id=uuid4(), transaction_id=transaction.id, category_id=category_id, name="Apples", amount_cents=500)
+    grocery_id = uuid4()
+    created = TransactionItem(id=uuid4(), transaction_id=transaction.id, category_id=grocery_id, name="Apples", amount_cents=500)
     data = _update_data(payment_method_id, item.id, category_id)
-    data.items.append(type(data.items[0]).model_validate({"name": "Apples", "category_id": category_id, "amount_cents": 500}))
+    data.items.append(type(data.items[0]).model_validate({"name": "Apples", "category_id": grocery_id, "amount_cents": 500}))
     db = Mock()
     apply_update = Mock(return_value=[created])
+    find_category_names = Mock(return_value={category_id: "Food", grocery_id: "Grocery"})
     monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
     monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
     monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "find_global_category", Mock(return_value=Category(id=category_id)))
+    monkeypatch.setattr(repository, "find_global_category_names", find_category_names)
     monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
 
     result = service.update_transaction_group(db, ledger_id, transaction.id, user_id, data)
 
     assert [saved.id for saved in result.items] == [item.id, created.id]
-    assert apply_update.call_args.kwargs["item_creations"] == [("Apples", category_id, 500)]
+    find_category_names.assert_called_once_with(db, {category_id, grocery_id})
+    assert apply_update.call_args.kwargs["item_creations"] == [("Apples", grocery_id, 500)]
     assert apply_update.call_args.kwargs["total_cents"] == 3500
     db.commit.assert_called_once_with()
 

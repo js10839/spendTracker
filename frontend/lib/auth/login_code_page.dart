@@ -152,7 +152,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Open email app', style: AppTypography.heading2),
           const SizedBox(height: AppSpacing.lg),
-          for (final label in ['Gmail', 'Mail']) ListTile(contentPadding: EdgeInsets.zero, horizontalTitleGap: AppSpacing.md, leading: label == 'Gmail' ? Container(width: 40, height: 40, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: SvgPicture.asset('assets/icons/gmail.svg', width: 20, height: 20)) : null, title: Text(label, style: AppTypography.bodyLargeStrong), trailing: const Icon(Icons.chevron_right, color: AppTokens.textSecondary), onTap: () => Navigator.pop(sheetContext, label)),
+          for (final label in ['Gmail', 'Mail']) ListTile(contentPadding: EdgeInsets.zero, horizontalTitleGap: AppSpacing.md, leading: Container(width: 40, height: 40, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: SvgPicture.asset(label == 'Gmail' ? 'assets/icons/gmail.svg' : 'assets/icons/mail_send.svg', width: 20, height: 20)), title: Text(label, style: AppTypography.bodyLargeStrong), trailing: const Icon(Icons.chevron_right, color: AppTokens.textSecondary), onTap: () => Navigator.pop(sheetContext, label)),
           const SizedBox(height: AppSpacing.lg),
           AppButton(label: 'Cancel', variant: AppButtonVariant.surface, onPressed: () => Navigator.pop(sheetContext)),
         ]),
@@ -222,7 +222,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
                   Text.rich(TextSpan(style: AppTypography.bodyLarge.copyWith(color: AppTokens.textSecondary), children: [
                     const TextSpan(text: 'We sent a 6-digit code to '),
                     TextSpan(text: widget.email, style: AppTypography.bodyLarge.copyWith(color: AppTokens.textPrimary, fontWeight: FontWeight.w500)),
-                    const TextSpan(text: '.\nEnter it below.'),
+                    const TextSpan(text: '.'),
                   ]), textAlign: TextAlign.center),
                   const SizedBox(height: AppSpacing.lg),
                   AnimatedBuilder(animation: _shake, builder: (context, child) => Transform.translate(

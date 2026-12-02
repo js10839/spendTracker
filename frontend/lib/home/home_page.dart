@@ -153,7 +153,7 @@ class _HomePageState extends State<HomePage> {
         if (confirmed == true) await controller.refresh();
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('Unable to check upcoming income.'), action: SnackBarAction(label: 'Retry', onPressed: _showDuePaychecks)));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to check upcoming income.'), action: SnackBarAction(label: 'Retry', onPressed: _showDuePaychecks)));
     }
   }
 
@@ -474,9 +474,9 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       controller: _calendarScroll,
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        AppSpacing.xl,
         14,
-        AppSpacing.lg,
+        AppSpacing.xl,
         AppSpacing.twoXL,
       ),
       children: [
@@ -599,6 +599,8 @@ class _HomePageState extends State<HomePage> {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
+        padding: EdgeInsets.zero,
         backgroundColor: Colors.transparent,
         elevation: 0,
         duration: const Duration(seconds: 4),
@@ -609,7 +611,7 @@ class _HomePageState extends State<HomePage> {
       ));
       if (widget.isMember) await controller!.refresh();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('Unable to delete this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _deleteTransaction(transaction))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to delete this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _deleteTransaction(transaction))));
     } finally {
       _deletingTransaction = false;
     }
@@ -626,7 +628,7 @@ class _HomePageState extends State<HomePage> {
         setState(() => _deletedPreviewTransactions.remove((date, transaction.id)));
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: const Text('Unable to restore this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _undoDeleteTransaction(transaction, date))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to restore this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _undoDeleteTransaction(transaction, date))));
     }
   }
 
@@ -637,7 +639,7 @@ class _HomePageState extends State<HomePage> {
     final transactions = widget.isMember ? memberHomeTransactions(state!.selectedDay, state.paymentMethods, _categories) : _activePreviewTransactions(date, _card);
     final index = transactions.indexWhere((transaction) => transaction.id == transactionId);
     if (index < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to find this transaction.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to find this transaction.')));
       return;
     }
     setState(() {

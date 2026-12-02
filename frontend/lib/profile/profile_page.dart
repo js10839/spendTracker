@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_service.dart';
+import '../data/users/user_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
@@ -22,6 +23,27 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   bool _signingOut = false;
   bool _openingNotifications = false;
+  ReceiptQuota? _quota;
+  bool _quotaLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isMember) _loadQuota();
+  }
+
+  /// 현재 회원의 사용량만 조회하고 실패하면 재시도를 제공한다.
+  Future<void> _loadQuota() async {
+    setState(() => _quotaLoading = true);
+    try {
+      final repository = UserRepository.instance;
+      if (repository is! ReceiptQuotaRepository) throw StateError('Receipt quota is unavailable');
+      final quota = await (repository as ReceiptQuotaRepository).getReceiptQuota();
+      if (mounted) setState(() { _quota = quota; _quotaLoading = false; });
+    } catch (_) {
+      if (mounted) setState(() { _quota = null; _quotaLoading = false; });
+    }
+  }
 
   /// 회원의 알림 동의 상태에 따라 설정 시트 또는 내역을 연다.
   Future<void> _openNotifications() async {
@@ -51,14 +73,14 @@ class _ProfilePageState extends State<ProfilePage> {
       final allowed = await reminders.enable();
       if (!mounted) return;
       if (!allowed) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enable notifications in your device settings.')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Enable notifications in your device settings.')));
         return;
       }
       try { await reminders.sync(); } catch (_) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to schedule reminders. Please try again later.')));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to schedule reminders. Please try again later.')));
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to enable notifications. Please try again.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to enable notifications. Please try again.')));
     } finally {
       if (mounted) setState(() => _openingNotifications = false);
     }
@@ -80,7 +102,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       if (mounted) context.go('/onboarding');
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to log out. Please try again.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to log out. Please try again.')));
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -102,7 +124,14 @@ class _ProfilePageState extends State<ProfilePage> {
   );
 
   /// API 연결 전에는 안내만 보여주고 실제 변경은 수행하지 않는다.
-  void _unavailable() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Coming soon')));
+  void _unavailable() => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Coming soon')));
+
+  /// 아직 준비 중인 프로필 기능은 공통 토스트로 안내한다.
+  void _showComingSoon() {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), padding: EdgeInsets.zero, backgroundColor: Colors.transparent, elevation: 0, duration: const Duration(seconds: 3), content: AppToast(message: 'Coming soon', actionLabel: 'Close', onAction: messenger.hideCurrentSnackBar)));
+  }
 
   /// 관련 페이지를 현재 프로필 위에 연다.
   void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
@@ -112,7 +141,7 @@ class _ProfilePageState extends State<ProfilePage> {
     value: SystemUiOverlayStyle.dark,
     child: Scaffold(
       backgroundColor: AppTokens.background,
-      body: SafeArea(bottom: false, child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
+      body: SafeArea(bottom: false, child: ListView(padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 4, AppSpacing.xl, 16), children: [
         _header(),
         const SizedBox(height: AppSpacing.lg),
         if (widget.isMember) _scans() else _guestCard(),
@@ -123,13 +152,11 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 14),
         ],
         Row(children: [
-          if (widget.isMember) ...[Expanded(child: _ProfileTile(icon: Icons.auto_awesome_outlined, title: 'Go Pro', onTap: () => _open(const _ProPage()))), const SizedBox(width: 10)],
-          Expanded(child: _ProfileTile(icon: Icons.lock_outline, title: 'Privacy', onTap: _unavailable)),
+          if (widget.isMember) ...[Expanded(child: _ProfileTile(icon: Icons.auto_awesome_outlined, title: 'Go Pro', onTap: _showComingSoon)), const SizedBox(width: 10)],
+          Expanded(child: _ProfileTile(icon: Icons.lock_outline, title: 'Privacy', onTap: _showComingSoon)),
           const SizedBox(width: 10),
-          Expanded(child: _ProfileTile(icon: Icons.description_outlined, title: 'Terms', onTap: _unavailable)),
+          Expanded(child: _ProfileTile(icon: Icons.description_outlined, title: 'Terms', onTap: _showComingSoon)),
         ]),
-        const SizedBox(height: AppSpacing.lg),
-        _ProfileNotice(icon: Icons.shield_outlined, title: widget.isMember ? 'AI receipt notice' : 'AI Receipt Processing', subtitle: widget.isMember ? 'What we send to AI' : 'See what data we share with AI', onTap: _unavailable),
         if (widget.isMember) ...[const SizedBox(height: 14), _account()],
       ])),
       bottomNavigationBar: AppBottomNavigation(
@@ -153,13 +180,22 @@ class _ProfilePageState extends State<ProfilePage> {
     IconButton(onPressed: widget.isMember && !_openingNotifications ? _openNotifications : null, style: IconButton.styleFrom(backgroundColor: AppTokens.surface, fixedSize: const Size(44, 44)), icon: const Icon(Icons.notifications_none, size: 20)),
   ]);
 
-  /// 실제 영수증 사용량이 연결되기 전 초기화 주기를 안내한다.
-  Widget _scans() => _Surface(radius: AppRadius.xl, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    // TODO: 사용량 API의 remaining, limit, resets_at을 받아 잔여량과 진행 바를 표시한다.
-    Text('Receipt scans left', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textPrimary.withValues(alpha: .70))),
-    const SizedBox(height: 10),
-    Text('Resets on the 1st of each month', style: AppTypography.bodyMedium),
-  ]));
+  /// 서버의 잔여 횟수와 기기 시간 기준 초기화 날짜를 표시한다.
+  Widget _scans() {
+    final quota = _quota;
+    if (_quotaLoading) return const _Surface(radius: AppRadius.xl, child: Center(child: CircularProgressIndicator()));
+    if (quota == null) return _Surface(radius: AppRadius.xl, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Unable to load receipt scans.', style: AppTypography.bodyMedium), TextButton(onPressed: _loadQuota, child: const Text('Try again'))]));
+    final local = quota.resetsAt.toLocal();
+    final month = const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][local.month - 1];
+    final progress = quota.limit <= 0 ? 0.0 : (quota.remaining / quota.limit).clamp(0.0, 1.0);
+    return _Surface(radius: AppRadius.xl, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Expanded(child: Text('Receipt scans left', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textPrimary.withValues(alpha: .70)))), const SizedBox(width: 8), Flexible(child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppTokens.background, borderRadius: BorderRadius.circular(AppRadius.full)), child: Text('Resets $month ${local.day} · no rollover', style: AppTypography.caption)))]),
+      const SizedBox(height: 10),
+      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [Text('${quota.remaining}', style: AppTypography.displayLarge), const SizedBox(width: 6), Text('/ ${quota.limit}', style: AppTypography.heading2.copyWith(color: AppTokens.textPrimary.withValues(alpha: .55)))]),
+      const SizedBox(height: 10),
+      ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: progress, minHeight: 8, backgroundColor: AppTokens.background, valueColor: const AlwaysStoppedAnimation(AppTokens.brandPurple))),
+    ]));
+  }
 
   /// 게스트의 임시 가입 안내를 표시한다.
   Widget _guestCard() => _Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -234,7 +270,7 @@ class _NotificationsPageState extends State<_NotificationsPage> {
     child: Scaffold(
       backgroundColor: AppTokens.background,
       body: SafeArea(child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 6, AppSpacing.lg, AppSpacing.lg),
+        padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 6, AppSpacing.xl, AppSpacing.lg),
         child: Column(children: [
           Row(children: [
             SizedBox(width: 69, child: Align(alignment: Alignment.centerLeft, child: AppBackButton(onPressed: () => Navigator.pop(context)))),
@@ -292,27 +328,11 @@ class _ProfileTile extends StatelessWidget {
 
 /// 아이콘과 두 줄 설명이 있는 프로필 안내 행이다.
 class _ProfileNotice extends StatelessWidget {
-  const _ProfileNotice({required this.icon, required this.title, required this.subtitle, this.onTap});
+  const _ProfileNotice({required this.icon, required this.title, required this.subtitle});
   final IconData icon;
   final String title, subtitle;
-  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => _Surface(child: InkWell(onTap: onTap, child: Row(children: [CircleAvatar(radius: 20, backgroundColor: AppTokens.background, child: Icon(icon, color: AppTokens.textPrimary, size: 20)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppTypography.bodyLargeStrong), Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))])), if (onTap != null) const Icon(Icons.chevron_right, size: 16)])));
-}
-
-/// Pro 기능 비교를 임시 데이터로 표시한다.
-class _ProPage extends StatelessWidget {
-  const _ProPage();
-  @override
-  Widget build(BuildContext context) => Scaffold(backgroundColor: AppTokens.background, appBar: AppBar(backgroundColor: AppTokens.background), body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [Text('PRO', style: AppTypography.captionEyebrow.copyWith(color: AppTokens.textAccent)), const SizedBox(height: 12), Text('dadali Pro', style: AppTypography.heading1), const SizedBox(height: 12), Text('Unlock more cards and scans to track every billing cycle.', style: AppTypography.bodyLarge), const SizedBox(height: 20), _Surface(child: Column(children: [const _ComparisonRow('','Free','Pro'), const _ComparisonRow('Cards','2','Unlimited'), const _ComparisonRow('Receipt scans','10 / mo','50 / mo'), const _ComparisonRow('Scan past receipts','—','✓'), const _ComparisonRow('Calendar feed','—','✓'), const _ComparisonRow('Custom AI icons','—','✓')])), const SizedBox(height: 20), Text('\$—.99 / month · Price TBD', style: AppTypography.heading3), const SizedBox(height: 12), AppButton(label: 'Start Pro', onPressed: null), const SizedBox(height: 8), Text('Cancel anytime · Secure checkout on the web', style: AppTypography.caption.copyWith(color: AppTokens.textSecondary))])));
-}
-
-/// Pro 비교표의 세 열을 정렬한다.
-class _ComparisonRow extends StatelessWidget {
-  const _ComparisonRow(this.label, this.free, this.pro);
-  final String label, free, pro;
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 13), child: Row(children: [Expanded(flex: 2, child: Text(label, style: AppTypography.bodyLarge)), Expanded(child: Text(free, textAlign: TextAlign.center, style: AppTypography.bodyMedium)), Expanded(child: Text(pro, textAlign: TextAlign.center, style: AppTypography.bodyMediumStrong))]));
+  Widget build(BuildContext context) => _Surface(child: Row(children: [CircleAvatar(radius: 20, backgroundColor: AppTokens.background, child: Icon(icon, color: AppTokens.textPrimary, size: 20)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: AppTypography.bodyLargeStrong), Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))]))]));
 }
 
 /// 서버 연결 전 복구 요청 입력 상태만 유지한다.

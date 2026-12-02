@@ -6,6 +6,24 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
+import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/core/api_client.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+/// 사용량 응답과 일시적인 조회 실패를 제어한다.
+class _QuotaUsers implements UserRepository, ReceiptQuotaRepository {
+  bool fail = false;
+  ReceiptQuota quota = ReceiptQuota(remaining: 7, limit: 10, resetsAt: DateTime.utc(2026, 9, 1));
+  @override
+  Future<ReceiptQuota> getReceiptQuota() async { if (fail) throw Exception('offline'); return quota; }
+  @override
+  Future<UserBootstrapResult> bootstrap() => throw UnimplementedError();
+  @override
+  Future<void> completeOnboarding(String nickname) => throw UnimplementedError();
+  @override
+  Future<String> getNicknameSuggestion() => throw UnimplementedError();
+}
 
 /// 실제 인증 서버 없이 로그아웃의 성공과 실패를 제어한다.
 class _Auth implements AuthService, SignOutService {
@@ -32,6 +50,55 @@ class _Auth implements AuthService, SignOutService {
 }
 
 void main() {
+  testWidgets('프로필 토스트는 작은 화면에서도 좌우 여백을 유지하고 자동으로 닫힌다', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));
+    await tester.scrollUntilVisible(find.text('Privacy'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Privacy'));
+    await tester.pumpAndSettle();
+    final toast = find.text('Coming soon');
+    expect(toast, findsOneWidget);
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snack.margin, const EdgeInsets.symmetric(horizontal: 20, vertical: 12));
+    expect(snack.duration, const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(toast, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  test('사용자 API의 영수증 잔여량을 읽는다', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/users/me');
+      expect(request.headers['authorization'], 'Bearer test-token');
+      return http.Response('{"receipt_quota":{"remaining":7,"limit":15,"resets_at":"2026-09-01T00:00:00Z"}}', 200);
+    });
+    final repository = ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client));
+    final quota = await repository.getReceiptQuota();
+    expect(quota.remaining, 7);
+    expect(quota.limit, 15);
+    expect(quota.resetsAt, DateTime.utc(2026, 9, 1));
+  });
+  testWidgets('영수증 사용량은 서버 값과 현지 초기화 날짜를 표시하고 실패 시 재시도한다', (tester) async {
+    final old = UserRepository.instance;
+    final users = _QuotaUsers()..fail = true;
+    UserRepository.instance = users;
+    addTearDown(() => UserRepository.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load receipt scans.'), findsOneWidget);
+    users.fail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    final local = users.quota.resetsAt.toLocal();
+    final month = const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][local.month - 1];
+    expect(find.text('Resets $month ${local.day} · no rollover'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('/ 10'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, .7);
+  });
   testWidgets('계정 이메일은 행의 오른쪽 끝에 정렬된다', (tester) async {
     final old = AuthService.instance;
     AuthService.instance = _Auth();

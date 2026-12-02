@@ -57,6 +57,7 @@ void main() {
     final state = CalendarState(selectedDate: month, period: CalendarPeriod.fromJson(json));
     for (final view in [0, 1]) {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: month, selectedDate: month, card: 0, view: view, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
+      await tester.pumpAndSettle();
       expect(find.text('+\$10.00'), findsOneWidget);
       expect(find.text('+\$2400.00'), findsNothing);
       expect(tester.takeException(), isNull);

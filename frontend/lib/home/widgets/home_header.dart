@@ -73,9 +73,9 @@ class HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
+      AppSpacing.xl,
       AppSpacing.xs,
-      AppSpacing.lg,
+      AppSpacing.xl,
       18,
     ),
     child: Column(
@@ -112,6 +112,7 @@ class HomeHeader extends StatelessWidget {
                   ),
                   AppSegmentedControl(
                     selectedIndex: view,
+                    animateSelection: true,
                     tone: _lightHeader ? AppSegmentedControlTone.onLightColor : AppSegmentedControlTone.onColor,
                     onChanged: onViewChanged,
                   ),
@@ -145,7 +146,14 @@ class HomeHeader extends StatelessWidget {
             _filterButton(),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: showSearch ? _searchField(context) : _monthSwitcher(),
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(showSearch),
+                tween: Tween(begin: 0, end: 1),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+                builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+                child: showSearch ? _searchField(context) : _monthSwitcher(),
+              ),
             ),
             const SizedBox(width: AppSpacing.sm),
             if (showSearch)
