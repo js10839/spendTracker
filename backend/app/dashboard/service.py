@@ -1,32 +1,16 @@
 """Validate dashboard selections and coordinate SQL reads/holiday cache writes."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
+from app.bank_calendar.service import get_year_holidays
 from app.dashboard import repository
 from app.dashboard.repository import find_card
 from app.dashboard.schema import DashboardRead
-from app.integrations.bankday import BankdayUnavailable, fetch_bank_holidays
-
-
-def ensure_bank_year(connection: Connection, year: int) -> None:
-    """Use the existing stale-cache/unadjusted policy with dashboard-owned SQL."""
-    cached = repository.find_bank_year(connection, year)
-    now = datetime.now(UTC)
-    if cached and (
-        year < now.year
-        or now - cached["fetched_at"].replace(tzinfo=UTC) < timedelta(days=30)
-    ):
-        return
-    try:
-        holidays = fetch_bank_holidays(year)
-    except BankdayUnavailable:
-        return
-    repository.upsert_bank_year(connection, year, holidays, now)
 
 
 def _validate_date(value: date) -> None:
@@ -81,7 +65,7 @@ def _read_dashboard(
         raise HTTPException(422, "Dashboard supports USD transactions only")
     for holiday_year in repository.paycheck_years(connection, ledger_id, as_of):
         if 1 <= holiday_year <= 9999:
-            ensure_bank_year(connection, holiday_year)
+            get_year_holidays(connection, holiday_year)
     return DashboardRead.model_validate(
         {
             "as_of": as_of,

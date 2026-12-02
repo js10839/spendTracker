@@ -1,5 +1,5 @@
-from datetime import UTC, date, datetime, timedelta
-from unittest.mock import Mock
+from datetime import date
+from unittest.mock import Mock, call
 from uuid import uuid4
 
 import pytest
@@ -10,65 +10,38 @@ from app.auth.dependencies import get_active_user_id
 from app.dashboard import router, service
 from app.db.models.ledger import Ledger
 from app.db.session import get_db
-from app.integrations.bankday import BankdayUnavailable
 from app.ledgers.dependencies import get_user_ledger
 from app.main import app
 
 
-def test_fresh_holiday_cache_skips_provider(monkeypatch):
-    year = datetime.now(UTC).year
-    monkeypatch.setattr(
-        service.repository,
-        "find_bank_year",
-        Mock(
-            return_value={
-                "year": year,
-                "fetched_at": datetime.now(UTC),
-            }
-        ),
-    )
-    fetch = Mock()
-    monkeypatch.setattr(service, "fetch_bank_holidays", fetch)
-    service.ensure_bank_year(Mock(), year)
-    fetch.assert_not_called()
-
-
-def test_stale_holiday_cache_is_refreshed(monkeypatch):
-    year = datetime.now(UTC).year
-    monkeypatch.setattr(
-        service.repository,
-        "find_bank_year",
-        Mock(
-            return_value={
-                "year": year,
-                "fetched_at": datetime.now(UTC) - timedelta(days=31),
-            }
-        ),
-    )
-    holidays = {date(year, 1, 1)}
-    monkeypatch.setattr(service, "fetch_bank_holidays", Mock(return_value=holidays))
-    upsert = Mock()
-    monkeypatch.setattr(service.repository, "upsert_bank_year", upsert)
+def test_dashboard_loads_shared_holidays_before_reading_payday(monkeypatch):
     connection = Mock()
-    service.ensure_bank_year(connection, year)
-    assert upsert.call_args.args[:3] == (connection, year, holidays)
-
-
-@pytest.mark.parametrize(
-    "cached", [None, {"year": 2026, "fetched_at": datetime(2000, 1, 1, tzinfo=UTC)}]
-)
-def test_unavailable_holidays_preserve_cache_or_unadjusted_fallback(
-    monkeypatch, cached
-):
-    year = datetime.now(UTC).year
-    monkeypatch.setattr(service.repository, "find_bank_year", Mock(return_value=cached))
+    ledger_id = uuid4()
+    as_of = date(2026, 12, 31)
+    calls = Mock()
+    calls.get_year_holidays.return_value = (set(), False)
+    calls.read_payday.return_value = None
     monkeypatch.setattr(
-        service, "fetch_bank_holidays", Mock(side_effect=BankdayUnavailable("offline"))
+        service.repository,
+        "read_spending",
+        Mock(return_value={"unsupported_currency": False}),
     )
-    upsert = Mock()
-    monkeypatch.setattr(service.repository, "upsert_bank_year", upsert)
-    service.ensure_bank_year(Mock(), year)
-    upsert.assert_not_called()
+    monkeypatch.setattr(
+        service.repository, "paycheck_years", Mock(return_value=[0, 2026, 2027, 10000])
+    )
+    monkeypatch.setattr(service, "get_year_holidays", calls.get_year_holidays)
+    monkeypatch.setattr(service.repository, "read_payday", calls.read_payday)
+    monkeypatch.setattr(service.DashboardRead, "model_validate", Mock())
+
+    service._read_dashboard(
+        connection, ledger_id=ledger_id, user_id=uuid4(), as_of=as_of
+    )
+
+    assert calls.mock_calls == [
+        call.get_year_holidays(connection, 2026),
+        call.get_year_holidays(connection, 2027),
+        call.read_payday(connection, ledger_id, as_of),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -124,7 +97,7 @@ def test_mixed_currency_is_rejected_before_cache_writes(monkeypatch):
         Mock(return_value={"unsupported_currency": True}),
     )
     cache = Mock()
-    monkeypatch.setattr(service, "ensure_bank_year", cache)
+    monkeypatch.setattr(service, "get_year_holidays", cache)
     with pytest.raises(HTTPException) as error:
         service._read_dashboard(
             Mock(), ledger_id=uuid4(), user_id=uuid4(), as_of=date(2026, 11, 13)

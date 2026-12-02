@@ -79,9 +79,10 @@ silent removal changes the accounting totals.
 `router.py` handles request/dependency wiring, `service.py` validates inputs and
 manages the holiday-cache transaction, and `repository.py` contains bound raw
 PostgreSQL statements. SQL performs selection, periods, aggregation, category
-ranking, zero filling, recurrence, and JSON construction. Dashboard-owned period
-SQL and holiday helpers follow calendar behavior without importing its repository
-or service, so this feature can merge independently of the calendar SQL refactor.
+ranking, zero filling, recurrence, and JSON construction. Dashboard's billing
+period SQL follows Calendar's closing-day rules. Before calculating the next
+payday, Dashboard calls `get_year_holidays()` from the shared `app.bank_calendar`
+service used by Calendar and Income.
 
 Tests live here to keep the feature within this folder. The pytest testpaths entry
 includes them in the normal backend test run and CI. Run just this feature with:

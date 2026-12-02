@@ -184,7 +184,9 @@ class Samples:
 def samples(dashboard_engine, monkeypatch, request):
     # The shared bank cache is preseeded with deterministic holidays. No Bankday
     # HTTP requests or writes to the public cache during SQL tests.
-    monkeypatch.setattr(service, "ensure_bank_year", lambda conn, year: None)
+    monkeypatch.setattr(
+        service, "get_year_holidays", lambda conn, year: (None, False)
+    )
     with dashboard_engine.connect() as conn:
         transaction = conn.begin()
         conn.execute(text("SET LOCAL search_path TO test2"))
