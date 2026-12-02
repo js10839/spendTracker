@@ -77,9 +77,9 @@ class _OnboardingReadyPageState extends State<OnboardingReadyPage> {
             child: IntrinsicHeight(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   6,
-                  AppSpacing.lg,
+                  AppSpacing.xl,
                   AppSpacing.lg,
                 ),
                 child: Column(

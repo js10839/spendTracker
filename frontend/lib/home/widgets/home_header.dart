@@ -73,9 +73,9 @@ class HomeHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
+      AppSpacing.xl,
       AppSpacing.xs,
-      AppSpacing.lg,
+      AppSpacing.xl,
       18,
     ),
     child: Column(
