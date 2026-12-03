@@ -16,7 +16,7 @@ export 'page_indicator.dart';
 export 'message_dialog.dart';
 export 'swipe_actions.dart';
 
-enum AppButtonVariant { primary, secondary, social, outline, surface, disabled, danger, wallet, dialogSurface }
+enum AppButtonVariant { primary, secondary, social, outline, surface, disabled, danger, wallet, dialogSurface, white }
 
 enum AppButtonLabelStyle { standard, regular }
 
@@ -72,6 +72,7 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.danger => AppTokens.statusDanger,
       AppButtonVariant.wallet => AppTokens.brandPurple,
       AppButtonVariant.dialogSurface => AppTokens.surface,
+      AppButtonVariant.white => AppTokens.background,
     };
     final textColor = switch (variant) {
       AppButtonVariant.social => AppTokens.textPrimary,
@@ -82,6 +83,7 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.danger => AppTokens.textInverse,
       AppButtonVariant.wallet => AppTokens.textInverse,
       AppButtonVariant.dialogSurface => AppTokens.textPrimary,
+      AppButtonVariant.white => AppTokens.textPrimary,
       _ => AppTokens.textPrimary,
     };
     return SizedBox(
@@ -141,6 +143,7 @@ class AppInput extends StatelessWidget {
     required this.hintText,
     this.keyboardType,
     this.onChanged,
+    this.onSubmitted,
     this.inputStyle = AppInputStyle.standard,
     this.hasError = false,
     this.inputFormatters,
@@ -151,6 +154,7 @@ class AppInput extends StatelessWidget {
   final String hintText;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final AppInputStyle inputStyle;
   final bool hasError;
   final List<TextInputFormatter>? inputFormatters;
@@ -170,6 +174,7 @@ class AppInput extends StatelessWidget {
           autofocus: autofocus,
           keyboardType: keyboardType,
           onChanged: onChanged,
+          onSubmitted: onSubmitted,
           inputFormatters: inputFormatters,
           style: email ? AppTypography.labelButton : wallet ? AppTypography.bodyLargeStrong : AppTypography.bodyLarge,
           decoration: InputDecoration(

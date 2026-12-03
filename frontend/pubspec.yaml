@@ -68,6 +68,7 @@ flutter:
   assets:
     - assets/branding/
     - assets/icons/back.svg
+    - assets/icons/alert.svg
     - assets/icons/card.svg
     - assets/icons/document.svg
     - assets/icons/notification_card.svg

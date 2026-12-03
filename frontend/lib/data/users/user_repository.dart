@@ -12,6 +12,24 @@ abstract class ReceiptQuotaRepository {
   Future<ReceiptQuota> getReceiptQuota();
 }
 
+/// 프로필 표시와 닉네임 변경에 필요한 회원 정보다.
+class MemberProfile {
+  const MemberProfile({required this.nickname, required this.quota});
+  final String? nickname;
+  final ReceiptQuota quota;
+}
+
+/// 회원 프로필 조회와 닉네임 변경 계약이다.
+abstract class MemberProfileRepository {
+  Future<MemberProfile> getProfile();
+  Future<String> updateNickname(String nickname);
+}
+
+/// 인증된 사용자 계정 삭제 요청을 화면에서 분리한다.
+abstract class AccountDeletionRepository {
+  Future<void> deleteAccount();
+}
+
 /// 서버가 반환한 사용자와 가입 정보 입력 필요 여부다.
 class UserBootstrapResult {
   const UserBootstrapResult({required this.userId, required this.onboardingRequired});
@@ -48,9 +66,15 @@ class UnconfiguredUserRepository implements UserRepository {
 }
 
 /// FastAPI의 사용자 초기화 API를 호출한다.
-class ApiUserRepository implements UserRepository, ReceiptQuotaRepository {
+class ApiUserRepository implements UserRepository, ReceiptQuotaRepository, AccountDeletionRepository, MemberProfileRepository {
   const ApiUserRepository(this.api);
   final ApiClient api;
+
+  /// 서버에서 계정 삭제를 완료할 때까지 기다린다.
+  @override
+  Future<void> deleteAccount() async {
+    await api.shared.deleteJson(['users', 'me']);
+  }
 
   /// 인증된 사용자의 서버 기준 잔여량을 조회한다.
   @override
@@ -59,6 +83,25 @@ class ApiUserRepository implements UserRepository, ReceiptQuotaRepository {
     final quota = body['receipt_quota'];
     if (quota is! Map<String, dynamic> || quota['remaining'] is! int || quota['limit'] is! int || quota['resets_at'] is! String) throw const FormatException('Invalid receipt quota');
     return ReceiptQuota(remaining: quota['remaining'] as int, limit: quota['limit'] as int, resetsAt: DateTime.parse(quota['resets_at'] as String));
+  }
+
+  /// 한 번의 요청으로 이름과 영수증 사용량을 함께 읽는다.
+  @override
+  Future<MemberProfile> getProfile() async {
+    final body = await api.get('/users/me');
+    final nickname = body['nickname'];
+    final quota = body['receipt_quota'];
+    if (nickname != null && nickname is! String) throw const FormatException('Invalid nickname');
+    if (quota is! Map<String, dynamic> || quota['remaining'] is! int || quota['limit'] is! int || quota['resets_at'] is! String) throw const FormatException('Invalid receipt quota');
+    return MemberProfile(nickname: nickname as String?, quota: ReceiptQuota(remaining: quota['remaining'] as int, limit: quota['limit'] as int, resetsAt: DateTime.parse(quota['resets_at'] as String)));
+  }
+
+  /// 서버가 저장해 반환한 이름을 사용한다.
+  @override
+  Future<String> updateNickname(String nickname) async {
+    final body = await api.shared.patchJson(['users', 'me'], body: {'nickname': nickname});
+    if (body is! Map<String, dynamic> || body['nickname'] is! String || (body['nickname'] as String).trim().isEmpty) throw const FormatException('Invalid nickname');
+    return body['nickname'] as String;
   }
 
   @override
