@@ -61,6 +61,7 @@ class _HomePageState extends State<HomePage> {
   bool _showSearch = false;
   int _searchCategory = 0;
   bool _expanded = false;
+  bool _waitingForDayExpansion = false;
   final Set<int> _expandedTransactions = {};
   final Set<(DateTime, String)> _deletedPreviewTransactions = {};
   bool _filterOpen = false;
@@ -455,7 +456,12 @@ class _HomePageState extends State<HomePage> {
     }
     final previous = adjacent(state?.previousPeriod, -1);
     final next = adjacent(state?.nextPeriod, 1);
-    return ListView(
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (notification) {
+        if (notification.dragDetails != null) _waitingForDayExpansion = false;
+        return false;
+      },
+      child: ListView(
       controller: _calendarScroll,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.xl,
@@ -502,13 +508,15 @@ class _HomePageState extends State<HomePage> {
           _daySection(state),
         ],
       ],
-    );
+    ));
   }
 
   /// 검색 결과와 일반 달력이 같은 날짜별 거래 위젯을 사용한다.
   Widget _daySection(CalendarState? state) => KeyedSubtree(
             key: _daySummaryAnchor,
-            child: HomeTransactionSection(
+            child: NotificationListener<SizeChangedLayoutNotification>(
+              onNotification: (_) { if (_waitingForDayExpansion) _followDayExpansion(); return false; },
+              child: SizeChangedLayoutNotifier(child: HomeTransactionSection(
               selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
               // 같은 거래 위젯에 회원의 서버 데이터 또는 게스트의 예시 데이터만 전달한다.
               transactions: widget.isMember ? memberHomeTransactions(state!.selectedDay, state.paymentMethods, _categories) : _activePreviewTransactions(_selectedDate, _card),
@@ -524,7 +532,13 @@ class _HomePageState extends State<HomePage> {
                 setState(() => _expanded = true);
                 _scrollToDaySummary();
               },
-              onCollapse: () => setState(() => _expanded = false),
+              onExpandedLayoutComplete: () {
+                if (!_waitingForDayExpansion) return;
+                _followDayExpansion();
+                // 마지막 레이아웃 보정이 끝난 뒤 추적을 종료한다.
+                WidgetsBinding.instance.addPostFrameCallback((_) { _waitingForDayExpansion = false; });
+              },
+              onCollapse: () => setState(() { _expanded = false; _waitingForDayExpansion = false; _expandedTransactions.clear(); }),
               onCollapseAll: () => setState(_expandedTransactions.clear),
               onToggleTransaction: (index) => setState(() {
                 if (!_expandedTransactions.remove(index)) {
@@ -535,6 +549,7 @@ class _HomePageState extends State<HomePage> {
               onDeleteTransaction: _confirmDeleteTransaction,
               showSwipeHint: _showSwipeHint && _expanded,
               onSwipeHintFinished: _finishSwipeHint,
+            )),
             ),
           );
 
@@ -648,15 +663,21 @@ class _HomePageState extends State<HomePage> {
 
   /// 펼친 날짜 카드의 첫 거래가 탐색바 뒤에 가려지지 않게 스크롤한다.
   void _scrollToDaySummary() {
+    _waitingForDayExpansion = true;
+    _followDayExpansion();
+  }
+
+  /// 펼쳐지는 카드가 화면 아래에 가려지는 만큼 스크롤을 따라간다.
+  void _followDayExpansion() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final anchor = _daySummaryAnchor.currentContext;
-      if (!mounted || anchor == null) return;
-      Scrollable.ensureVisible(
-        anchor,
-        alignment: .3,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
+      if (!mounted || !_waitingForDayExpansion || !_calendarScroll.hasClients) return;
+      final card = _daySummaryAnchor.currentContext?.findRenderObject();
+      final viewport = _calendarScroll.position.context.storageContext.findRenderObject();
+      if (card is! RenderBox || viewport is! RenderBox || !card.hasSize || !viewport.hasSize) return;
+      final cardBottom = card.localToGlobal(Offset(0, card.size.height)).dy;
+      final viewportBottom = viewport.localToGlobal(Offset(0, viewport.size.height)).dy;
+      final offset = cardBottom - viewportBottom + AppSpacing.sm;
+      if (offset > 0) _calendarScroll.jumpTo((_calendarScroll.offset + offset).clamp(0.0, _calendarScroll.position.maxScrollExtent));
     });
   }
 

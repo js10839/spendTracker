@@ -42,18 +42,22 @@ class AppSwipeActions extends StatefulWidget {
   const AppSwipeActions({
     super.key,
     required this.itemId,
-    required this.child,
+    this.child,
+    this.childBuilder,
     required this.actions,
     this.revealExtent = 110,
     this.showHint = false,
     this.onHintFinished,
-  });
+    this.actionsAlignment = Alignment.centerRight,
+  }) : assert(child != null || childBuilder != null);
   final Object itemId;
-  final Widget child;
+  final Widget? child;
+  final Widget Function(BuildContext context, double reveal)? childBuilder;
   final List<Widget> actions;
   final double revealExtent;
   final bool showHint;
   final VoidCallback? onHintFinished;
+  final Alignment actionsAlignment;
 
   @override
   State<AppSwipeActions> createState() => _AppSwipeActionsState();
@@ -151,10 +155,11 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
             children: [
               if (animatedDistance > 0 || distance > 0)
                 Positioned.fill(
-                  child: Row(
+                  child: Align(alignment: widget.actionsAlignment, child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: widget.actions,
-                  ),
+                  )),
                 ),
               Transform.translate(
                 offset: Offset(hintActive && animatedDistance == 0 ? _hintOffset.value : -animatedDistance, 0),
@@ -170,7 +175,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
                         borderRadius: BorderRadius.circular(AppSpacing.lg),
                       )),
                     ),
-                    widget.child,
+                    widget.childBuilder?.call(context, (animatedDistance / widget.revealExtent).clamp(0.0, 1.0)) ?? widget.child!,
                   ],
                 ),
               ),
