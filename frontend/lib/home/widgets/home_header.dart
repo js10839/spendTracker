@@ -141,9 +141,12 @@ class HomeHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Row(
+        LayoutBuilder(builder: (context, constraints) => Row(
           children: [
-            _filterButton(),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _filterMaxWidth(context, constraints.maxWidth)),
+              child: _filterButton(),
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: TweenAnimationBuilder<double>(
@@ -175,10 +178,18 @@ class HomeHeader extends StatelessWidget {
             else
               Opacity(opacity: searchEnabled ? 1 : .5, child: IgnorePointer(ignoring: !searchEnabled, child: _headerCircle('imgIconSearch.svg', onOpenSearch))),
           ],
-        ),
+        )),
       ],
     ),
   );
+
+  /// 기간 글자와 양쪽 화살표의 공간을 확보한 뒤 필터 폭을 제한한다.
+  double _filterMaxWidth(BuildContext context, double width) {
+    final label = TextPainter(text: TextSpan(text: _monthLabel, style: AppTypography.bodyLarge), textDirection: Directionality.of(context), textScaler: MediaQuery.textScalerOf(context))..layout();
+    final reserved = showSearch ? 110.0 : label.width + 56 + 4;
+    final trailing = showSearch ? 52.0 : 40.0;
+    return (width - reserved - trailing - 2 * AppSpacing.sm).clamp(46.0, width);
+  }
 
   /// 필터 버튼의 위치를 시트가 열린 동안 강조 표시와 연결한다.
   Widget _filterButton() => CompositedTransformTarget(
@@ -198,14 +209,16 @@ class HomeHeader extends StatelessWidget {
       child: SizedBox(
         height: 40,
         child: Padding(
-          padding: const EdgeInsets.only(left: AppSpacing.lg, right: 14),
+          padding: const EdgeInsets.only(left: AppSpacing.md, right: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              Flexible(child: Text(
                 liveFilterName ?? HomePreviewData.cardNames[card],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodyLarge.copyWith(color: _lightHeader ? AppTokens.textInverse : AppTokens.textPrimary),
-              ),
+              )),
               const SizedBox(width: 6),
               SvgPicture.asset(
                 'assets/home/imgIconFilter.svg',
@@ -242,7 +255,8 @@ class HomeHeader extends StatelessWidget {
       children: [
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 34),
+          constraints: const BoxConstraints(minWidth: 28),
+          style: IconButton.styleFrom(minimumSize: const Size(28, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
           icon: SvgPicture.asset(
             active
                 ? 'assets/home/imgMonthPickerPrev.svg'
@@ -270,7 +284,8 @@ class HomeHeader extends StatelessWidget {
         ),
         IconButton(
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 34),
+          constraints: const BoxConstraints(minWidth: 28),
+          style: IconButton.styleFrom(minimumSize: const Size(28, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
           icon: SvgPicture.asset(
             active
                 ? 'assets/home/imgMonthPickerNext.svg'

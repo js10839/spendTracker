@@ -138,6 +138,23 @@ void main() {
     expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
   });
 
+  testWidgets('일별 거래 카드는 300ms 동안 접히고 다시 펼쳐진다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 200)]));
+    final card = find.byType(HomeTransactionSection);
+    final expandedHeight = tester.getSize(card).height;
+    await tester.tap(find.byKey(const Key('home-day-detail-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    final halfway = tester.getSize(card).height;
+    await tester.pumpAndSettle();
+    final collapsedHeight = tester.getSize(card).height;
+    expect(halfway, lessThan(expandedHeight));
+    expect(halfway, greaterThan(collapsedHeight));
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(card).height, closeTo(expandedHeight, .1));
+  });
+
   testWidgets('품목 없는 거래는 펼쳤을 때 메모가 표시된다', (tester) async {
     await tester.pumpWidget(_fixture([transaction('Empty', chase, 100, memo: 'Saved note')]));
     final row = find.byKey(const Key('home-merchant-0-Empty'));
@@ -166,10 +183,33 @@ void main() {
     expect(find.text('Saved note'), findsOneWidget);
   });
 
-  testWidgets('같은 결제수단 거래는 비율 바의 한 구간으로 합친다', (tester) async {
-    await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 100), transaction('C', chase, 200)]));
-    final bar = find.byKey(const Key('home-day-method-bar'));
-    final expanded = tester.widgetList<Expanded>(find.descendant(of: bar, matching: find.byType(Expanded))).toList();
-    expect(expanded.map((item) => item.flex), [300, 100]);
+  testWidgets('펼친 거래를 스와이프하면 품목과 메모도 함께 이동한다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('Item', null, 100)], memo: 'Saved note')]));
+    final row = find.byKey(const Key('home-merchant-0-Store'));
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(row).right - tester.getRect(find.descendant(of: row, matching: find.text('\$1.00'))).right, closeTo(36, .1));
+    final item = find.text('Item');
+    final note = find.text('Saved note');
+    final rowX = tester.getTopLeft(row).dx;
+    final itemX = tester.getTopLeft(item).dx;
+    final noteX = tester.getTopLeft(note).dx;
+    final amount = find.byKey(const Key('home-item-amount-Item'));
+    final amountRight = tester.getTopRight(amount).dx;
+    await tester.drag(item, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row).dx - rowX, closeTo(-110, .1));
+    expect(tester.getTopLeft(item).dx - itemX, closeTo(-110, .1));
+    expect(tester.getTopLeft(note).dx - noteX, closeTo(-110, .1));
+    expect(tester.getTopRight(amount).dx - amountRight, closeTo(-106, .1));
+    expect(tester.getTopLeft(find.byKey(const Key('home-swipe-Delete expense'))).dy, closeTo(tester.getTopLeft(row).dy, 3));
+    await tester.drag(row, const Offset(115, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopRight(amount).dx, closeTo(amountRight, .1));
+  });
+
+  testWidgets('펼친 카드에는 결제수단 비율 바가 없다', (tester) async {
+    await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 100)]));
+    expect(find.byKey(const Key('home-day-method-bar')), findsNothing);
   });
 }

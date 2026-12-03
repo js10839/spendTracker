@@ -386,9 +386,31 @@ void main() {
     final expandedCardBottom = tester
         .getBottomRight(find.byKey(const Key('home-day-summary')))
         .dy;
-    expect(find.text('Mon, Aug 10'), findsOneWidget);
+    expect(find.text('Aug 10'), findsOneWidget);
     expect(expandedCardBottom, lessThanOrEqualTo(navTop));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('일별 카드가 펼쳐지는 동안 달력 스크롤이 함께 이동한다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    final list = tester.widget<ListView>(find.byType(ListView).first);
+    final controller = list.controller!;
+    await tester.ensureVisible(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    final before = controller.offset;
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.offset, greaterThan(before));
+    await tester.pumpAndSettle();
   });
 
   // 날짜 카드의 첫 전개는 가게·메모만, 가게 전개는 품목·카테고리까지 보여준다.
@@ -406,7 +428,7 @@ void main() {
     await tester.pumpAndSettle();
     final detail = find.byKey(const Key('home-day-summary'));
     expect(
-      find.descendant(of: detail, matching: find.text('Mon, Aug 24')),
+      find.descendant(of: detail, matching: find.text('Aug 24')),
       findsOneWidget,
     );
     expect(
@@ -435,7 +457,7 @@ void main() {
     expect((decoration.border as Border).top.color, AppTokens.borderSubtle);
     expect(
       tester.widget<Container>(detail).padding,
-      const EdgeInsets.fromLTRB(20, 18, 20, 12),
+      const EdgeInsets.all(20),
     );
     expect(tester.widget<Container>(detail).clipBehavior, Clip.antiAlias);
     expect(
@@ -460,7 +482,7 @@ void main() {
     expect(tester.getSize(dayChevron).width, closeTo(15.1667, 0.01));
     expect(tester.getSize(dayChevron).height, closeTo(8.66667, 0.01));
     expect(
-      tester.getTopLeft(find.byKey(const Key('home-day-method-bar'))).dy -
+      tester.getTopLeft(find.byKey(const Key('home-day-divider-0-Target'))).dy -
           tester
               .getBottomRight(find.byKey(const Key('home-day-detail-toggle')))
               .dy,
@@ -475,10 +497,7 @@ void main() {
               .dy,
       10,
     );
-    expect(
-      tester.getSize(find.byKey(const Key('home-day-method-bar'))).height,
-      8,
-    );
+    expect(find.byKey(const Key('home-day-method-bar')), findsNothing);
     expect(
       tester.getSize(find.byKey(const Key('home-merchant-icon-0-Target'))),
       const Size(34, 34),
@@ -499,7 +518,7 @@ void main() {
                 find.byKey(const Key('home-item-amount-Groceries')),
               )
               .dx,
-      21,
+      57,
     );
     expect(
       tester
@@ -520,6 +539,14 @@ void main() {
     expect(find.text('Harvest bowl'), findsNothing);
     expect(find.byKey(const Key('home-day-expand-all')), findsNothing);
     expect(find.text('Expand All'), findsNothing);
+    final dayToggle = find.byKey(const Key('home-day-detail-toggle'));
+    await tester.ensureVisible(dayToggle);
+    await tester.tap(dayToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    expect(find.text('Target'), findsOneWidget);
+    expect(find.text('Groceries'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -535,7 +562,7 @@ void main() {
     await tester.tap(find.byKey(const Key('home-day-4')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tue, Aug 4'), findsOneWidget);
+    expect(find.text('Aug 4'), findsOneWidget);
     expect(find.text('Expense'), findsNWidgets(2));
     expect(find.byKey(const Key('home-day-divider-0-Expense')), findsOneWidget);
     expect(find.byKey(const Key('home-day-divider-1-Expense')), findsOneWidget);
@@ -553,7 +580,7 @@ void main() {
       tester.getSize(find.byKey(const Key('home-merchant-chevron-0'))),
       const Size(12, 7),
     );
-    expect(find.byKey(const Key('home-day-collapse-all')), findsOneWidget);
+    expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
     final addNote = tester.widget<Text>(find.text('+ Add note'));
     expect(addNote.style!.fontSize, 14);
     expect(addNote.style!.fontWeight, FontWeight.w600);
@@ -578,7 +605,7 @@ void main() {
       const Offset(0, -180),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-day-collapse-all')));
+    await tester.tap(find.byKey(const Key('home-merchant-1-Expense')));
     await tester.pumpAndSettle();
     expect(find.descendant(of: first, matching: item), findsNothing);
     expect(find.descendant(of: second, matching: item), findsNothing);
@@ -615,7 +642,7 @@ void main() {
                 find.byKey(const Key('home-item-amount-Home supplies')),
               )
               .dx,
-      21,
+      57,
     );
     expect(tester.takeException(), isNull);
   });

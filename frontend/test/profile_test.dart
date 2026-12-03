@@ -12,17 +12,33 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 /// 사용량 응답과 일시적인 조회 실패를 제어한다.
-class _QuotaUsers implements UserRepository, ReceiptQuotaRepository {
+class _QuotaUsers implements UserRepository, ReceiptQuotaRepository, AccountDeletionRepository {
   bool fail = false;
+  bool deleteFail = false;
+  int deleteCalls = 0;
   ReceiptQuota quota = ReceiptQuota(remaining: 7, limit: 10, resetsAt: DateTime.utc(2026, 9, 1));
   @override
   Future<ReceiptQuota> getReceiptQuota() async { if (fail) throw Exception('offline'); return quota; }
+  @override
+  Future<void> deleteAccount() async { deleteCalls++; if (deleteFail) throw Exception('offline'); }
   @override
   Future<UserBootstrapResult> bootstrap() => throw UnimplementedError();
   @override
   Future<void> completeOnboarding(String nickname) => throw UnimplementedError();
   @override
   Future<String> getNicknameSuggestion() => throw UnimplementedError();
+}
+
+/// 닉네임 저장 결과와 실패를 제어한다.
+class _ProfileUsers extends _QuotaUsers implements MemberProfileRepository {
+  String? nickname = 'Mellow Otter';
+  int reads = 0;
+  int writes = 0;
+  bool saveFails = false;
+  @override
+  Future<MemberProfile> getProfile() async { reads++; return MemberProfile(nickname: nickname, quota: quota); }
+  @override
+  Future<String> updateNickname(String value) async { writes++; if (saveFails) throw Exception('offline'); return nickname = value; }
 }
 
 /// 실제 인증 서버 없이 로그아웃의 성공과 실패를 제어한다.
@@ -50,6 +66,29 @@ class _Auth implements AuthService, SignOutService {
 }
 
 void main() {
+  testWidgets('회원 이름은 한 번 조회하고 수정 성공만 반영한다', (tester) async {
+    final old = UserRepository.instance;
+    final users = _ProfileUsers();
+    UserRepository.instance = users;
+    addTearDown(() => UserRepository.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(users.reads, 1);
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  New Name  ');
+    users.saveFails = true;
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(find.text('  New Name  '), findsOneWidget);
+    expect(users.nickname, 'Mellow Otter');
+    users.saveFails = false;
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    expect(find.text('New Name'), findsOneWidget);
+    expect(users.writes, 2);
+    expect(find.text('7'), findsOneWidget);
+  });
   testWidgets('프로필 토스트는 작은 화면에서도 좌우 여백을 유지하고 자동으로 닫힌다', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
@@ -81,6 +120,34 @@ void main() {
     expect(quota.limit, 15);
     expect(quota.resetsAt, DateTime.utc(2026, 9, 1));
   });
+  test('프로필 조회와 이름 변경은 같은 사용자 API 계약을 사용한다', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.method == 'PATCH') {
+        expect(request.body, '{"nickname":"New Name"}');
+        return http.Response('{"nickname":"New Name"}', 200);
+      }
+      return http.Response('{"nickname":"Old Name","receipt_quota":{"remaining":7,"limit":15,"resets_at":"2026-09-01T00:00:00Z"}}', 200);
+    });
+    final repository = ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client));
+    final profile = await repository.getProfile();
+    expect(profile.nickname, 'Old Name');
+    expect(profile.quota.remaining, 7);
+    expect(await repository.updateNickname('New Name'), 'New Name');
+    expect(requests.map((r) => r.method), ['GET', 'PATCH']);
+    expect(requests.every((r) => r.url.path == '/users/me' && r.headers['authorization'] == 'Bearer test-token'), isTrue);
+  });
+  test('계정 삭제 요청은 인증 토큰을 사용하고 204 응답을 처리한다', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/users/me');
+      expect(request.headers['authorization'], 'Bearer test-token');
+      return http.Response('', 204);
+    });
+    await ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client)).deleteAccount();
+  });
+
   testWidgets('영수증 사용량은 서버 값과 현지 초기화 날짜를 표시하고 실패 시 재시도한다', (tester) async {
     final old = UserRepository.instance;
     final users = _QuotaUsers()..fail = true;
@@ -165,8 +232,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel('뒤로 가기'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));
-    final button = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.notifications_none));
-    expect(button.onPressed, isNull);
+    expect(find.byIcon(Icons.notifications_none), findsNothing);
+    expect(find.text('15 free AI receipt scans every month'), findsOneWidget);
   });
 
 }
