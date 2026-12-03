@@ -9,9 +9,11 @@ import '../calendar/calendar_access.dart';
 import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../data/transactions/transaction_search.dart';
+import '../data/transactions/transaction_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import 'home_format.dart';
+import 'manual_entry_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
@@ -375,7 +377,24 @@ class _HomePageState extends State<HomePage> {
       scanLimit: HomePreviewData.scanLimit,
     );
     if (!mounted || action == null) return;
-    // TODO: 각 입력 화면이 구현되면 선택한 action에 해당하는 경로를 연결한다.
+    if (action == HomeAddAction.enterManually) {
+      final saved = await Navigator.of(context).push<Object?>(MaterialPageRoute(
+        builder: (_) => ManualEntryPage(
+          date: DateTime.now(),
+          methods: widget.isMember ? _calendarState!.paymentMethods : null,
+          categories: widget.isMember ? _categories : null,
+          onSave: (transaction) async {
+            final access = CalendarAccess.instance;
+            final controller = _calendarController;
+            if (access == null || controller == null) throw StateError('Sign in to save spending');
+            await TransactionRepository(access.ledgers.api).createManual(controller.ledgerId, transaction);
+          },
+        ),
+      ));
+      if (!mounted || saved == null) return;
+      await _calendarController?.refresh();
+    }
+    // TODO: 영수증 스캔 및 수입 입력 화면을 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

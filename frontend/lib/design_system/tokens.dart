@@ -50,6 +50,30 @@ abstract final class AppPalette {
   static const accentMagenta = Color(0xFFCF5BFC);
 }
 
+/// 카드사별 기본 배경색과 그 위에 표시할 라벨 색상.
+/// 사용자가 지정한 카드 색상이 있으면 해당 값을 우선 사용한다.
+abstract final class AppCardBrandColors {
+  static const chase = Color(0xFF117ACA);
+  static const bankOfAmerica = Color(0xFFE31837);
+  static const capitalOne = Color(0xFF004977);
+  static const discover = Color(0xFFFF6000);
+  static const amex = Color(0xFF4FB3EA);
+  static const wellsFargo = Color(0xFFFFCD41);
+  static const mastercard = Color(0xFFF79E1B);
+  static const usBank = Color(0xFF0C2074);
+  static const citi = Color(0xFF00A3A1);
+
+  static const chaseLabel = AppPalette.neutral0;
+  static const bankOfAmericaLabel = AppPalette.neutral0;
+  static const capitalOneLabel = AppPalette.neutral0;
+  static const discoverLabel = AppPalette.neutral950;
+  static const amexLabel = AppPalette.neutral950;
+  static const wellsFargoLabel = AppPalette.neutral950;
+  static const mastercardLabel = AppPalette.neutral950;
+  static const usBankLabel = AppPalette.neutral0;
+  static const citiLabel = AppPalette.neutral950;
+}
+
 /// Figma의 의미별 색상 17개와 화면용 별칭을 기본 색상에 연결한다.
 abstract final class AppTokens {
   static const background = AppPalette.neutral0;
