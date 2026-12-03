@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -172,7 +173,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('receipt-item-category-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Food').last);
+    await tester.tap(find.byKey(const Key('category-grocery')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('receipt-save')));
     await tester.pumpAndSettle();
@@ -192,6 +193,44 @@ void main() {
     expect(cancelled, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    '마우스 휠로 폼을 스크롤하고 저장 버튼은 고정한다',
+    (tester) async {
+      setSize(tester, const Size(402, 568));
+      await openEntry(tester, (_) async {});
+      final list = find.byKey(const Key('receipt-entry-scroll'));
+      final controller = tester.widget<ListView>(list).controller!;
+      final saveRect = tester.getRect(find.byKey(const Key('receipt-save')));
+      expect(controller.position.maxScrollExtent, greaterThan(0));
+
+      final position = tester.getCenter(
+        find.byKey(const Key('receipt-item-name-0')),
+      );
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: position,
+          scrollDelta: const Offset(0, 160),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.offset, greaterThan(0));
+      expect(tester.getRect(find.byKey(const Key('receipt-save'))), saveRect);
+
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          kind: PointerDeviceKind.mouse,
+          position: tester.getCenter(list),
+          scrollDelta: const Offset(0, -160),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.offset, 0);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}),
+  );
 
   testWidgets('금액 숫자 입력과 삭제 시 소수 두 자리를 자동 유지한다', (tester) async {
     setSize(tester, const Size(402, 874));

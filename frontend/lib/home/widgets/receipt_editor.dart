@@ -9,6 +9,7 @@ import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../home_format.dart';
+import 'category_sheet.dart';
 import 'home_note_sheet.dart';
 import 'payment_method_sheet.dart';
 
@@ -55,6 +56,8 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
   bool _saving = false;
   bool _failed = false;
   bool _paymentOpen = false;
+  _ItemDraft? _categoryItem;
+  double _categoryWidth = 0;
   final _formScroll = ScrollController();
   double _paymentWidth = 0;
   final _paymentAnchor = GlobalKey();
@@ -197,6 +200,65 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       if (mounted && picked != null) setState(() => _method = picked);
     } finally {
       if (mounted) setState(() => _paymentOpen = false);
+    }
+  }
+  // 카테고리 시트
+  Future<void> _pickCategory(_ItemDraft item) async {
+    if (_categoryItem != null) return;
+    FocusScope.of(context).unfocus();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final box =
+        item.categoryAnchor.currentContext!.findRenderObject()! as RenderBox;
+    // 시트가 선택 중인 품목을 덮지 않도록 가능한 범위에서 폼을 올린다.
+    final fieldBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final sheetTop = MediaQuery.sizeOf(context).height - 523;
+    // 목표 스크롤 위치 = 현재 스크롤 위치 + 가려지는 높이 + 여백 12
+    if (_formScroll.hasClients && fieldBottom > sheetTop - 12) {
+      final offset = (_formScroll.offset + fieldBottom - sheetTop + 12).clamp(
+        _formScroll.position.minScrollExtent,
+        _formScroll.position.maxScrollExtent,
+      );
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _formScroll.jumpTo(offset);
+      } else {
+        unawaited(
+          _formScroll.animateTo(
+            offset,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+      if (!mounted) return;
+    }
+    setState(() {
+      _categoryItem = item;
+      _categoryWidth = box.size.width;
+    });
+    try {
+      final picked = await CategorySheet.show(
+        context,
+        itemName: item.name.text,
+        selected:
+            item.category ??
+            ItemCategory.fromLabel(widget.categories[item.categoryId]),
+      );
+      if (mounted && picked != null) {
+        setState(() {
+          item.category = picked;
+          // 기존에 전달된 실제 ID만 사용한다. 미리보기 목록에는 DB ID가 없다.
+          item.categoryId = null;
+          for (final entry in widget.categories.entries) {
+            if (ItemCategory.fromLabel(entry.value) == picked) {
+              item.categoryId = entry.key;
+              break;
+            }
+          }
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _categoryItem = null);
     }
   }
 
@@ -554,6 +616,31 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             ],
           ),
         ),
+        if (_categoryItem case final item?) ...[
+          const Positioned.fill(
+            child: ColoredBox(
+              key: Key('receipt-category-dim'),
+              color: Color(0x73000000),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            child: CompositedTransformFollower(
+              link: item.categoryLink,
+              showWhenUnlinked: false,
+              child: IgnorePointer(
+                child: SizedBox(
+                  width: _categoryWidth,
+                  child: _categoryChip(
+                    item,
+                    key: const Key('receipt-category-highlight'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
         if (_paymentOpen) ...[
           const Positioned.fill(
             child: ColoredBox(
@@ -582,35 +669,60 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     ),
   );
 
-  Widget _categoryInput(_ItemDraft item, {Key? key}) => PopupMenuButton<String>(
-    key: key,
-    initialValue: widget.categories.containsKey(item.categoryId)
-        ? item.categoryId
-        : null,
-    tooltip: 'Choose category',
-    enabled: widget.categories.isNotEmpty,
-    borderRadius: BorderRadius.circular(10),
-    color: AppTokens.background,
-    itemBuilder: (_) => [
-      for (final entry in widget.categories.entries)
-        PopupMenuItem(
-          value: entry.key,
-          child: Text(entry.value, style: AppTypography.bodyMediumStrong),
-        ),
-    ],
-    onSelected: (value) => setState(() => item.categoryId = value),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Text(
-        widget.categories[item.categoryId] ?? '+ Choose category',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: AppTypography.bodyMediumStrong.copyWith(
-          color: AppPalette.neutral600,
+  Widget _categoryInput(_ItemDraft item, {Key? key}) =>
+      CompositedTransformTarget(
+        key: item.categoryAnchor,
+        link: item.categoryLink,
+        child: _categoryChip(item, key: key),
+      );
+
+  Widget _categoryChip(_ItemDraft item, {Key? key}) {
+    final category =
+        item.category ??
+        ItemCategory.fromLabel(widget.categories[item.categoryId]);
+    final label = item.category?.label ?? widget.categories[item.categoryId];
+    return Material(
+      color: label != null || identical(_categoryItem, item)
+          ? AppTokens.surface
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: key,
+        onTap: () => _pickCategory(item),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (category != null) ...[
+                AppIcon(category.icon, size: 16, color: AppPalette.neutral600),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label ?? '+ Choose category',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.bodyMediumStrong.copyWith(
+                    color: AppPalette.neutral600,
+                  ),
+                ),
+              ),
+              if (label != null) ...[
+                const SizedBox(width: 6),
+                const AppIcon(
+                  AppIconData.chevronDown,
+                  size: 16,
+                  color: AppTokens.textSecondary,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _paymentField({Key? key}) => _selector(
     _method?.name ?? '+ Add card',
@@ -863,6 +975,9 @@ class _ItemDraft {
   final String? id;
   final TextEditingController name, amount;
   String? categoryId;
+  ItemCategory? category;
+  final categoryAnchor = GlobalKey();
+  final categoryLink = LayerLink();
   void dispose() {
     name.dispose();
     amount.dispose();
