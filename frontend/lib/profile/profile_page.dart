@@ -159,7 +159,13 @@ class _ProfilePageState extends State<ProfilePage> {
         ]),
         if (widget.isMember) ...[const SizedBox(height: 14), _account()],
       ])),
-      bottomNavigationBar: AppBottomNavigation(selectedIndex: 4, onSelected: (index) { if (index == 0) context.pop(); if (index == 3) context.pop(const MainTabSwitch(3)); }),
+      bottomNavigationBar: AppBottomNavigation(
+        selectedIndex: 4,
+        onSelected: (index) {
+          if (index == 0) context.pop();
+          if (index == 1 || index == 3) context.pop(MainTabSwitch(index));
+        },
+      ),
     ),
   );
 

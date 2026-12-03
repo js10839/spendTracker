@@ -140,13 +140,18 @@ class _WalletPageState extends State<WalletPage> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowSpacing: AppSpacing.sm,
                       children: [
                         Text('Wallet', style: AppTypography.heading2),
-                        AppChip(
-                          label: 'Free · ${_methods!.where((item) => item.type == 'credit').length} / 2 credit cards',
-                          tone: AppChipTone.status,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: AppChip(
+                            label: 'Free · ${_methods!.where((item) => item.type == 'credit').length} / 2 credit cards',
+                            tone: AppChipTone.status,
+                          ),
                         ),
                       ],
                     ),
@@ -279,7 +284,9 @@ class _WalletPageState extends State<WalletPage> {
           selectedIndex: 3,
           onSelected: (index) {
             if (index == 0) context.pop(_changed);
-            if (index == 4) context.pop(MainTabSwitch(4, walletChanged: _changed));
+            if (index == 1 || index == 4) {
+              context.pop(MainTabSwitch(index, walletChanged: _changed));
+            }
           },
           onAdd: () {
             /* TODO: 지출·수입 입력 화면을 연결한다. */
