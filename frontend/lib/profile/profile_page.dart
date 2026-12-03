@@ -52,18 +52,20 @@ class _ProfilePageState extends State<ProfilePage> {
       final profile = repository is MemberProfileRepository ? await (repository as MemberProfileRepository).getProfile() : null;
       if (profile == null && repository is! ReceiptQuotaRepository) throw StateError('Receipt quota is unavailable');
       final quota = profile?.quota ?? await (repository as ReceiptQuotaRepository).getReceiptQuota();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _quota = quota;
           _nickname = profile?.nickname;
           _quotaLoading = false;
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _quota = null;
           _quotaLoading = false;
         });
+      }
     }
   }
 
@@ -161,7 +163,7 @@ class _ProfilePageState extends State<ProfilePage> {
       try {
         await reminders.sync();
       } catch (_) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               behavior: SnackBarBehavior.floating,
@@ -174,9 +176,10 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           );
+        }
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             behavior: SnackBarBehavior.floating,
@@ -187,6 +190,7 @@ class _ProfilePageState extends State<ProfilePage> {
             content: Text('Unable to enable notifications. Please try again.'),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _openingNotifications = false);
     }
@@ -216,7 +220,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       if (mounted) context.go('/onboarding');
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             behavior: SnackBarBehavior.floating,
@@ -227,6 +231,7 @@ class _ProfilePageState extends State<ProfilePage> {
             content: Text('Unable to log out. Please try again.'),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => _signingOut = false);
     }
@@ -348,14 +353,16 @@ class _ProfilePageState extends State<ProfilePage> {
                             try {
                               final auth = AuthService.instance;
                               final userId = auth.currentUserId;
-                              if (auth is! SignOutService)
+                              if (auth is! SignOutService) {
                                 throw StateError('Sign out is unavailable');
+                              }
                               if (!deleted) {
                                 final repository = UserRepository.instance;
-                                if (repository is! AccountDeletionRepository)
+                                if (repository is! AccountDeletionRepository) {
                                   throw StateError(
                                     'Account deletion is unavailable',
                                   );
+                                }
                                 await (repository as AccountDeletionRepository)
                                     .deleteAccount();
                                 deleted = true;
@@ -372,15 +379,17 @@ class _ProfilePageState extends State<ProfilePage> {
                               }
                               if (mounted) this.context.go('/onboarding');
                             } catch (_) {
-                              if (sheetContext.mounted)
+                              if (sheetContext.mounted) {
                                 updateSheet(
                                   () => error = deleted
                                       ? 'Account deleted. Please try again to sign out.'
                                       : 'Unable to delete your account. Please try again.',
                                 );
+                              }
                             } finally {
-                              if (sheetContext.mounted)
+                              if (sheetContext.mounted) {
                                 updateSheet(() => _deletingAccount = false);
+                              }
                             }
                           },
                   ),
@@ -401,18 +410,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-
-  /// API 연결 전에는 안내만 보여주고 실제 변경은 수행하지 않는다.
-  void _unavailable() => ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      behavior: SnackBarBehavior.floating,
-      margin: EdgeInsets.symmetric(
-        horizontal: AppSpacing.xl,
-        vertical: AppSpacing.md,
-      ),
-      content: Text('Coming soon'),
-    ),
-  );
 
   /// 아직 준비 중인 프로필 기능은 공통 토스트로 안내한다.
   void _showComingSoon() {
@@ -635,12 +632,13 @@ class _ProfilePageState extends State<ProfilePage> {
   /// 서버의 잔여 횟수와 기기 시간 기준 초기화 날짜를 표시한다.
   Widget _scans() {
     final quota = _quota;
-    if (_quotaLoading)
+    if (_quotaLoading) {
       return const _Surface(
         radius: AppRadius.xl,
         child: Center(child: CircularProgressIndicator()),
       );
-    if (quota == null)
+    }
+    if (quota == null) {
       return _Surface(
         radius: AppRadius.xl,
         child: Column(
@@ -654,6 +652,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
       );
+    }
     final local = quota.resetsAt.toLocal();
     final month = const [
       'Jan',
@@ -870,8 +869,9 @@ class _NotificationsPageState extends State<_NotificationsPage> {
       userId,
       DateTime.now(),
     );
-    if (mounted && AuthService.instance.currentUserId == userId)
+    if (mounted && AuthService.instance.currentUserId == userId) {
       setState(() => _entries = entries);
+    }
   }
 
   /// 표시 가능한 알림을 읽음으로 표시한다.
@@ -893,9 +893,10 @@ class _NotificationsPageState extends State<_NotificationsPage> {
   /// 알림 시간을 당일 시각 또는 날짜로 표시한다.
   String _meta(BuildContext context, Map<String, dynamic> entry, bool today) {
     final date = DateTime.parse(entry['scheduledAt'] as String).toLocal();
-    if (today)
+    if (today) {
       return MaterialLocalizations.of(context)
           .formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    }
     const months = [
       'Jan',
       'Feb',
