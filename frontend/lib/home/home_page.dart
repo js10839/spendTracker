@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../calendar/calendar_access.dart';
+import '../dashboard/dashboard_motion.dart';
 import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../calendar/calendar_dates.dart';
@@ -29,9 +30,11 @@ import '../notifications/card_reminders.dart';
 import '../auth/auth_service.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.isMember = false});
+  const HomePage({super.key, this.isMember = false, this.onDashboard, this.onProfile});
 
   final bool isMember;
+  final Future<Object?> Function(bool fromHome)? onDashboard;
+  final Future<Object?> Function()? onProfile;
 
   @override
   /// 날짜와 카드별 보기 상태를 유지한다.
@@ -231,13 +234,23 @@ class _HomePageState extends State<HomePage> {
   /// 홈을 유지한 채 탭을 전환해 중복 화면과 지갑 갱신 누락을 막는다.
   Future<void> _openMainTab(int index) async {
     var destination = index;
-    while (destination == 3 || destination == 4) {
+    var fromHome = true;
+    while (destination == 1 || destination == 3 || destination == 4) {
       if (!mounted) return;
-      final result = await context.push<Object?>(destination == 3 ? '/wallet' : '/profile', extra: widget.isMember);
+      final result = await switch (destination) {
+        1 => widget.onDashboard?.call(fromHome),
+        3 => context.push<Object?>('/wallet', extra: widget.isMember),
+        _ => widget.onProfile?.call() ??
+            context.push<Object?>('/profile', extra: widget.isMember),
+      };
       if (!mounted) return;
-      final walletChanged = destination == 3 && (result == true || (result is MainTabSwitch && result.walletChanged));
-      if (walletChanged && widget.isMember) await _calendarController?.refresh();
+      final walletChanged = destination == 3 &&
+          (result == true || (result is MainTabSwitch && result.walletChanged));
+      if (walletChanged && widget.isMember) {
+        await _calendarController?.refresh();
+      }
       destination = result is MainTabSwitch ? result.index : -1;
+      fromHome = false;
     }
   }
 
@@ -344,7 +357,7 @@ class _HomePageState extends State<HomePage> {
               bottom: false,
               child: Column(
                 children: [
-                  header,
+                  Hero(tag: dashboardHeaderHero, curve: dashboardEaseInOut, flightShuttleBuilder: dashboardSurfaceFlight, child: Material(color: color, child: header)),
                   Expanded(
                     child: Container(
                       key: const Key('home-calendar-sheet'),
@@ -361,17 +374,21 @@ class _HomePageState extends State<HomePage> {
                     clipBehavior: Clip.none,
                     alignment: Alignment.topCenter,
                     children: [
-                          AppBottomNavigation(selectedIndex: 0, onSelected: _openMainTab, onAdd: () { /* TODO: 지출 입력 화면을 연결한다. */ }),
-                          if (_showAddTooltip &&
-                              !_showSearch &&
-                              keyboardInset == 0)
-                            Positioned(
-                              bottom: 56 + MediaQuery.paddingOf(context).bottom,
-                              child: const IgnorePointer(child: AppCalloutTooltip(
-                                key: Key('home-add-tooltip'),
-                                message: "Enter today's spending",
-                              )),
+                      AppBottomNavigation(
+                        selectedIndex: 0,
+                        onSelected: _openMainTab,
+                        onAdd: () { /* TODO: 지출 입력 화면을 연결한다. */ },
+                      ),
+                      if (_showAddTooltip && !_showSearch && keyboardInset == 0)
+                        Positioned(
+                          bottom: 56 + MediaQuery.paddingOf(context).bottom,
+                          child: const IgnorePointer(
+                            child: AppCalloutTooltip(
+                              key: Key('home-add-tooltip'),
+                              message: "Enter today's spending",
                             ),
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -513,10 +530,16 @@ class _HomePageState extends State<HomePage> {
 
   /// 검색 결과와 일반 달력이 같은 날짜별 거래 위젯을 사용한다.
   Widget _daySection(CalendarState? state) => KeyedSubtree(
-            key: _daySummaryAnchor,
-            child: NotificationListener<SizeChangedLayoutNotification>(
-              onNotification: (_) { if (_waitingForDayExpansion) _followDayExpansion(); return false; },
-              child: SizeChangedLayoutNotifier(child: HomeTransactionSection(
+    key: _daySummaryAnchor,
+    child: NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) { if (_waitingForDayExpansion) _followDayExpansion(); return false; },
+      child: SizeChangedLayoutNotifier(
+        child: Hero(
+          tag: dashboardCardHero,
+          curve: dashboardEaseInOut, flightShuttleBuilder: dashboardSurfaceFlight,
+          child: Material(
+            type: MaterialType.transparency,
+            child: HomeTransactionSection(
               selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
               // 같은 거래 위젯에 회원의 서버 데이터 또는 게스트의 예시 데이터만 전달한다.
               transactions: widget.isMember ? memberHomeTransactions(state!.selectedDay, state.paymentMethods, _categories) : _activePreviewTransactions(_selectedDate, _card),
@@ -549,9 +572,12 @@ class _HomePageState extends State<HomePage> {
               onDeleteTransaction: _confirmDeleteTransaction,
               showSwipeHint: _showSwipeHint && _expanded,
               onSwipeHintFinished: _finishSwipeHint,
-            )),
             ),
-          );
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// 삭제되지 않은 예시 거래를 원래 ID 그대로 반환한다.
   List<HomeTransactionData> _activePreviewTransactions(DateTime date, int card) => previewHomeTransactions(date, card).where((transaction) => !_deletedPreviewTransactions.contains((DateUtils.dateOnly(date), transaction.id))).toList();

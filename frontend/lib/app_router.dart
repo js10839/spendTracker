@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'home/home_page.dart';
+import 'dashboard/dashboard_page.dart';
+import 'dashboard/dashboard_motion.dart';
+import 'navigation/main_tab_switch.dart';
 import 'profile/profile_page.dart';
 import 'wallet/wallet_page.dart';
 import 'auth/login_email_page.dart';
@@ -32,7 +35,15 @@ final GoRouter appRouter = GoRouter(
   observers: [swipeBackRouteObserver],
   routes: [
     GoRoute(path: '/wallet', name: 'wallet', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => WalletPage(isMember: state.extra == true)),
-    GoRoute(path: '/profile', name: 'profile', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => ProfilePage(isMember: state.extra == true)),
+    GoRoute(
+      path: '/profile',
+      name: 'profile',
+      redirect: (_, state) =>
+          state.extra is bool ? null : _homeRedirect(state.extra),
+      builder: (context, state) => ProfilePage(
+        isMember: state.extra == true || state.extra is MemberHomeAccess,
+      ),
+    ),
     GoRoute(
       path: '/splash',
       name: 'splash',
@@ -49,20 +60,62 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/',
       name: 'home',
-      redirect: (context, state) {
-        final auth = AuthService.instance;
-        final access = state.extra is OnboardingHomeTransition ? (state.extra as OnboardingHomeTransition).access : state.extra;
-        if (access is MemberHomeAccess && access.matches(auth)) {
-          return null;
-        }
-        if (access is GuestHomeAccess && auth.currentUserId == null) {
-          return null;
-        }
-        return '/splash';
+      redirect: (_, state) => _homeRedirect(_homeAccess(state.extra)),
+      pageBuilder: (context, state) {
+        final access = _homeAccess(state.extra);
+        final child = HomePage(
+          isMember: access is MemberHomeAccess,
+          onDashboard: (fromHome) => context.push<Object?>(
+            '/dashboard',
+            extra: (access: access, fromHome: fromHome),
+          ),
+          onProfile: () => context.push<Object?>('/profile', extra: access),
+        );
+        return state.extra is OnboardingHomeTransition
+            ? onboardingFadePage(context, state, child)
+            : MaterialPage<void>(key: state.pageKey, child: child);
       },
-      pageBuilder: (context, state) => state.extra is OnboardingHomeTransition
-          ? onboardingFadePage(context, state, HomePage(isMember: AuthService.instance.currentUserId != null))
-          : MaterialPage<void>(key: state.pageKey, child: HomePage(isMember: AuthService.instance.currentUserId != null)),
+    ),
+    GoRoute(
+      path: '/dashboard',
+      name: 'dashboard',
+      redirect: (_, state) => _homeRedirect(_dashboardAccess(state.extra)),
+      pageBuilder: (context, state) {
+        final entry = state.extra;
+        final access = _dashboardAccess(entry);
+        final fromHome =
+            entry is ({Object? access, bool fromHome}) && entry.fromHome;
+        return CustomTransitionPage<Object?>(
+          key: state.pageKey,
+          transitionDuration: dashboardDuration(
+            context,
+            fromHome ? dashboardHomeDuration : dashboardFadeDuration,
+          ),
+          reverseTransitionDuration: dashboardDuration(
+            context,
+            dashboardHomeDuration,
+          ),
+          transitionsBuilder: (_, animation, _, child) => dashboardFade(
+            animation,
+            child,
+            curve: fromHome || animation.status == AnimationStatus.reverse
+                ? dashboardEaseInOut
+                : dashboardEaseOut,
+          ),
+          child: DashboardPage(
+            isMember: access is MemberHomeAccess,
+            onHome: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/', extra: access);
+              }
+            },
+            onWallet: () => context.pop(const MainTabSwitch(3)),
+            onProfile: () => context.pop(const MainTabSwitch(4)),
+          ),
+        );
+      },
     ),
     // TODO: 로그아웃 및 앱 사용 중 세션 무효화 시 온보딩으로 이동한다.
     GoRoute(
@@ -70,14 +123,32 @@ final GoRouter appRouter = GoRouter(
       name: 'signup',
       redirect: (context, state) {
         final access = state.extra;
-        return access is MemberHomeAccess && access.onboardingRequired && access.matchesSession(AuthService.instance) ? null : '/splash';
+        return access is MemberHomeAccess &&
+                access.onboardingRequired &&
+                access.matchesSession(AuthService.instance)
+            ? null
+            : '/splash';
       },
       pageBuilder: (context, state) => onboardingFadePage(context, state, const SignupPage()),
     ),
     GoRoute(
       path: '/login',
       name: 'login-email',
-      pageBuilder: (context, state) => onboardingFadePage(context, state, const LoginEmailPage()),
+      pageBuilder: (context, state) {
+        const child = LoginEmailPage();
+        if (state.extra != dashboardDetailOrigin) {
+          return onboardingFadePage(context, state, child);
+        }
+        final duration = dashboardDuration(context, dashboardFadeDuration);
+        return CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionDuration: duration,
+          reverseTransitionDuration: duration,
+          transitionsBuilder: (_, animation, _, child) =>
+              dashboardFade(animation, child),
+          child: child,
+        );
+      },
     ),
     GoRoute(
       path: '/login/code',
@@ -155,3 +226,16 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+
+String? _homeRedirect(Object? access) {
+  final auth = AuthService.instance;
+  if (access is MemberHomeAccess && access.matches(auth)) return null;
+  if (access is GuestHomeAccess && auth.currentUserId == null) return null;
+  return '/splash';
+}
+
+Object? _dashboardAccess(Object? entry) =>
+    entry is ({Object? access, bool fromHome}) ? entry.access : entry;
+
+Object? _homeAccess(Object? entry) =>
+    entry is OnboardingHomeTransition ? entry.access : entry;

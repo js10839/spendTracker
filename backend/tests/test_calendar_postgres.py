@@ -1,6 +1,7 @@
 """실제 PostgreSQL에서 실행별 스키마와 테스트별 트랜잭션으로 달력을 검증한다."""
 
 import os
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
@@ -36,7 +37,7 @@ from app.main import app
 
 
 @pytest.fixture(scope="module")
-def calendar_engine():
+def calendar_db_url():
     url = os.environ.get("CALENDAR_TEST_DB_URL")
     if not url and os.environ.get("CALENDAR_TEST_USE_CONFIGURED_DB") == "1":
         url = settings.db_url
@@ -44,6 +45,11 @@ def calendar_engine():
         pytest.skip(
             "Set CALENDAR_TEST_DB_URL to run PostgreSQL calendar integration tests"
         )
+    return url
+
+
+@contextmanager
+def isolated_calendar_engine(url):
     engine = create_engine(url, connect_args={"connect_timeout": 10})
     schema = f"calendar_test_{uuid4().hex}"
     auth_schema = f"{schema}_auth"
@@ -62,6 +68,12 @@ def calendar_engine():
             conn.execute(DropSchema(schema, cascade=True))
             conn.execute(DropSchema(auth_schema, cascade=True))
         engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def calendar_engine(calendar_db_url):
+    with isolated_calendar_engine(calendar_db_url) as engine:
+        yield engine
 
 
 @pytest.fixture
@@ -85,6 +97,10 @@ def db(calendar_engine, monkeypatch):
 
 @pytest.fixture
 def data(db):
+    return seed_calendar_data(db)
+
+
+def seed_calendar_data(db):
     # 각 테스트에서 독립적인 사용자·가계부·결제수단을 생성한다.
     user, other, ledger, other_ledger, card, second, cash, foreign, category = (
         uuid4() for _ in range(9)
@@ -923,7 +939,7 @@ def test_constant_query_count_and_explain(db, data):
     )
 
 
-def test_dart_adapter_over_http_to_postgres(db, data):
+def test_dart_adapter_over_http_to_postgres(calendar_db_url, monkeypatch):
     """Optional real transport test without requiring a Supabase Auth session."""
     import socket
     import subprocess
@@ -938,10 +954,27 @@ def test_dart_adapter_over_http_to_postgres(db, data):
         pytest.skip(
             "Set CALENDAR_TEST_DART to a Dart executable for the cross-stack smoke test"
         )
-    transaction(db, data, "2026-11-06", amount=130, item_count=1)
-    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
-        app.dependency_overrides[get_db] = lambda: session
-        app.dependency_overrides[get_current_user_id] = lambda: data["user"]
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: set())
+    with isolated_calendar_engine(calendar_db_url) as engine:
+        # Commit the seed so requests on separate connections can see it.
+        with engine.begin() as conn:
+            data = seed_calendar_data(conn)
+            transaction(conn, data, "2026-11-06", amount=130, item_count=1)
+
+        schema = engine.get_execution_options()["schema_translate_map"][None]
+
+        def request_db():
+            with Session(engine) as session:
+                session.execute(
+                    text("SELECT set_config('search_path', :schema, true)"),
+                    {"schema": schema},
+                )
+                yield session
+
+        monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+        monkeypatch.setitem(
+            app.dependency_overrides, get_current_user_id, lambda: data["user"]
+        )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="error", access_log=False)
         )
@@ -977,4 +1010,3 @@ def test_dart_adapter_over_http_to_postgres(db, data):
             finally:
                 server.should_exit = True
                 thread.join(timeout=10)
-                app.dependency_overrides.clear()

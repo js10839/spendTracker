@@ -507,7 +507,7 @@ class _ProfilePageState extends State<ProfilePage> {
         selectedIndex: 4,
         onSelected: (index) {
           if (index == 0) context.pop();
-          if (index == 3) context.pop(const MainTabSwitch(3));
+          if (index == 1 || index == 3) context.pop(MainTabSwitch(index));
         },
       ),
     ),
