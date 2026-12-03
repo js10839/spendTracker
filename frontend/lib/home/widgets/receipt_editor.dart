@@ -582,18 +582,34 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     ),
   );
 
-  Widget _categoryInput(_ItemDraft item, {Key? key}) => DropdownButton<String>(
+  Widget _categoryInput(_ItemDraft item, {Key? key}) => PopupMenuButton<String>(
     key: key,
-    value: widget.categories.containsKey(item.categoryId)
+    initialValue: widget.categories.containsKey(item.categoryId)
         ? item.categoryId
         : null,
-    hint: const Text('Choose category'),
-    isExpanded: true,
-    items: [
+    tooltip: 'Choose category',
+    enabled: widget.categories.isNotEmpty,
+    borderRadius: BorderRadius.circular(10),
+    color: AppTokens.background,
+    itemBuilder: (_) => [
       for (final entry in widget.categories.entries)
-        DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        PopupMenuItem(
+          value: entry.key,
+          child: Text(entry.value, style: AppTypography.bodyMediumStrong),
+        ),
     ],
-    onChanged: (value) => setState(() => item.categoryId = value),
+    onSelected: (value) => setState(() => item.categoryId = value),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Text(
+        widget.categories[item.categoryId] ?? '+ Choose category',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.bodyMediumStrong.copyWith(
+          color: AppPalette.neutral600,
+        ),
+      ),
+    ),
   );
 
   Widget _paymentField({Key? key}) => _selector(
