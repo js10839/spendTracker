@@ -72,6 +72,7 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey _filterAnchorKey = GlobalKey();
   final GlobalKey _monthAnchorKey = GlobalKey();
   double _monthControlWidth = 0;
+  double _filterControlWidth = 0;
   final Map<(DateTime, String), String> _merchantNotes = {
     (DateTime(2026, 8, 24), '0'): HomePreviewData.initialNote,
   };
@@ -398,9 +399,9 @@ class _HomePageState extends State<HomePage> {
                   link: _filterLink,
                   showWhenUnlinked: false,
                   child: IgnorePointer(
-                    child: header.filterPill(
+                    child: SizedBox(width: _filterControlWidth, child: header.filterPill(
                       key: const Key('home-filter-highlight'),
-                    ),
+                    )),
                   ),
                 ),
               if (_monthPickerOpen)
@@ -694,7 +695,7 @@ class _HomePageState extends State<HomePage> {
     final filterBottom = filterBox
         .localToGlobal(Offset(0, filterBox.size.height))
         .dy;
-    setState(() => _filterOpen = true);
+    setState(() { _filterControlWidth = filterBox.size.width; _filterOpen = true; });
     final selected = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
