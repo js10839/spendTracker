@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/auth_service.dart';
+import '../auth/member_bootstrap.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import 'widgets/onboarding_actions.dart';
@@ -12,6 +14,15 @@ class OnboardingSetupIntroPage extends StatelessWidget {
 
   /// 카드 선택 단계로 이동한다.
   void _startSetup(BuildContext context) => context.goNamed('onboarding-cards');
+
+  /// 카드 설정을 건너뛰고 회원은 기존 완료 화면에서 초기화한다.
+  void _skipSetup(BuildContext context) {
+    if (AuthService.instance.currentUserId == null) {
+      context.goNamed('home', extra: const GuestHomeAccess());
+    } else {
+      context.goNamed('onboarding-ready');
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -52,6 +63,9 @@ class OnboardingSetupIntroPage extends StatelessWidget {
                       label: "Let's go",
                       onPressed: () => _startSetup(context),
                       buttonKey: const Key('onboarding-setup-continue'),
+                      secondaryLabel: "I'll do it later",
+                      onSecondaryPressed: () => _skipSetup(context),
+                      secondaryKey: const Key('onboarding-setup-skip'),
                     ),
                     const SizedBox(height: AppSpacing.twoXL),
                     Text(

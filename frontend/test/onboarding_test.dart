@@ -7,6 +7,7 @@ import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/main.dart';
 import 'package:spending_tracker/onboarding/onboarding_page.dart';
 import 'package:spending_tracker/auth/login_email_page.dart';
+import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/onboarding/onboarding_setup_intro_page.dart';
 
 /// 인증 화면 연결 전 온보딩과 임시 홈 경로를 확인한다.
@@ -177,7 +178,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Set up your card calendar\nin a minute'), findsOneWidget);
     expect(find.byType(SvgPicture), findsNWidgets(28));
-    expect(find.text("I'll do it later"), findsNothing);
+    expect(find.text("I'll do it later"), findsOneWidget);
     expect(
       find.text('By continuing, you agree to the Terms and Privacy Policy'),
       findsOneWidget,
@@ -216,6 +217,11 @@ void main() {
     await tester.ensureVisible(find.text("Let's go"));
     await tester.pump();
     expect(find.text("Let's go"), findsOneWidget);
+    await tester.ensureVisible(find.text("I'll do it later"));
+    await tester.tap(find.text("I'll do it later"));
+    await tester.pumpAndSettle();
+    expect(find.text('Home preview'), findsOneWidget);
+    expect(router.routerDelegate.currentConfiguration.extra, isA<GuestHomeAccess>());
     expect(tester.takeException(), isNull);
   });
 

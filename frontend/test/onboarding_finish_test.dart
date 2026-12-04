@@ -5,6 +5,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/onboarding/onboarding_ready_page.dart';
+import 'package:spending_tracker/onboarding/onboarding_setup_intro_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_motion.dart';
 import 'package:spending_tracker/onboarding/onboarding_reminders_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_setting_up_page.dart';
@@ -45,7 +46,7 @@ class ReadyUsers implements UserRepository {
 }
 
 void main() {
-  testWidgets('회원 초기화가 실패하면 완료 화면에서 재시도해 홈으로 이동한다', (tester) async {
+  testWidgets('회원이 카드 설정을 건너뛰면 완료 화면에서 초기화 후 홈으로 이동한다', (tester) async {
     final previousAuth = AuthService.instance;
     final previousUsers = UserRepository.instance;
     final users = ReadyUsers();
@@ -53,14 +54,20 @@ void main() {
     UserRepository.instance = users;
     addTearDown(() { AuthService.instance = previousAuth; UserRepository.instance = previousUsers; });
     Object? access;
-    final router = GoRouter(initialLocation: '/ready', routes: [
-      GoRoute(path: '/ready', builder: (_, _) => const OnboardingReadyPage()),
+    final router = GoRouter(initialLocation: '/setup', routes: [
+      GoRoute(path: '/setup', builder: (_, _) => const OnboardingSetupIntroPage()),
+      GoRoute(path: '/ready', name: 'onboarding-ready', builder: (_, _) => const OnboardingReadyPage()),
       GoRoute(path: '/home', name: 'home', builder: (_, state) { access = state.extra; return const Scaffold(body: Text('Home')); }),
       GoRoute(path: '/login', name: 'login-email', builder: (_, _) => const Scaffold(body: Text('Login'))),
       GoRoute(path: '/signup', name: 'signup', builder: (_, _) => const Scaffold(body: Text('Signup'))),
     ]);
     addTearDown(router.dispose);
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.ensureVisible(find.text("I'll do it later"));
+    await tester.tap(find.text("I'll do it later"));
+    await tester.pump();
+    expect(find.byType(OnboardingReadyPage), findsOneWidget);
+    expect(find.text('Home'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1999));
     expect(find.text('Try again'), findsNothing);
     await tester.pump(const Duration(milliseconds: 1));
