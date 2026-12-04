@@ -11,7 +11,6 @@ from app.transactions.repository import (
     find_global_category_names,
     find_ledger_transaction,
     find_restorable_transaction,
-    list_ledger_transactions,
     list_transaction_items,
 )
 
@@ -62,40 +61,6 @@ def test_add_grouped_transaction_flushes_parent_and_items_without_commit() -> No
     db.add_all.assert_called_once_with(items)
     assert db.flush.call_count == 2
     db.commit.assert_not_called()
-
-
-def test_list_ledger_transactions_filters_ledger_dates_and_deleted_rows() -> None:
-    """기간 조회는 가계부와 양끝 날짜, 삭제 여부로 결제를 제한한다."""
-    ledger_id = uuid4()
-    transaction = Transaction(id=uuid4(), ledger_id=ledger_id)
-    db = Mock()
-    db.scalars.return_value = [transaction]
-
-    result = list_ledger_transactions(db, ledger_id, date(2026, 10, 1), date(2026, 10, 31))
-
-    assert result == [transaction]
-    statement = db.scalars.call_args.kwargs["statement"]
-    sql = str(statement)
-    assert "transactions.ledger_id =" in sql
-    assert "transactions.deleted_at IS NULL" in sql
-    assert "transactions.transacted_at >= " in sql
-    assert "transactions.transacted_at <= " in sql
-    assert "transactions.transacted_at DESC" in sql
-    assert set(statement.compile().params.values()) == {ledger_id, date(2026, 10, 1), date(2026, 10, 31)}
-    db.commit.assert_not_called()
-
-
-def test_list_ledger_transactions_filters_selected_payment_method() -> None:
-    """선택한 카드의 거래만 조회하도록 결제수단 조건을 추가한다."""
-    ledger_id, payment_method_id = uuid4(), uuid4()
-    db = Mock()
-    db.scalars.return_value = []
-
-    assert list_ledger_transactions(db, ledger_id, date(2026, 10, 1), date(2026, 10, 31), payment_method_id) == []
-
-    statement = db.scalars.call_args.kwargs["statement"]
-    assert "transactions.payment_method_id =" in str(statement)
-    assert payment_method_id in statement.compile().params.values()
 
 
 def test_list_transaction_items_uses_parent_ids() -> None:

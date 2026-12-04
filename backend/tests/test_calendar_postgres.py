@@ -703,6 +703,26 @@ def wallet_client(db, data, monkeypatch):
         yield client
 
 
+def test_transaction_list_filters_ledger_dates_deletion_and_payment_method(db, data, wallet_client):
+    """거래 목록은 지정 기간의 활성 거래만 반환하고 카드 선택 시 결과를 좁힌다."""
+    first = transaction(db, data, "2026-11-01", item_count=1)
+    other_card = transaction(db, data, "2026-11-15", method=data["second"], item_count=1)
+    last = transaction(db, data, "2026-11-30", item_count=1)
+    transaction(db, data, "2026-10-31", item_count=1)
+    transaction(db, data, "2026-12-01", item_count=1)
+    transaction(db, data, "2026-11-16", deleted=True, item_count=1)
+    transaction(db, data, "2026-11-17", method=data["foreign"], ledger=data["other_ledger"], item_count=1)
+
+    path = f"/ledgers/{data['ledger']}/transactions"
+    params = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
+    all_methods = wallet_client.get(path, params=params)
+    selected_card = wallet_client.get(path, params={**params, "payment_method_id": str(data["card"])})
+
+    assert all_methods.status_code == selected_card.status_code == 200
+    assert [entry["id"] for entry in all_methods.json()] == [str(last), str(other_card), str(first)]
+    assert [entry["id"] for entry in selected_card.json()] == [str(last), str(first)]
+
+
 def test_undo_delete_restores_transaction_items_and_calendar_total(db, data, wallet_client):
     """삭제와 Undo 전후에 동일 거래·품목이 목록과 달력 합계에 함께 반영되는지 확인한다."""
     day = "2026-11-06"
