@@ -118,19 +118,32 @@ class _SpendingCard extends StatefulWidget {
 class _SpendingCardState extends State<_SpendingCard> {
   int _range = 0;
   int? _selected;
+  List<String>? _dailyMethodOrder;
+  List<String>? _yearlyMethodOrder;
+
+  @override
+  void didUpdateWidget(covariant _SpendingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.daily != oldWidget.daily) _dailyMethodOrder = null;
+    if (widget.yearly != oldWidget.yearly) _yearlyMethodOrder = null;
+  }
 
   List<DashboardBucket> _weeks() {
-    final weekly = <DateTime, int>{};
+    final weekly = <DateTime, List<DashboardBucket>>{};
     for (final day in widget.daily) {
       final sunday = day.date.subtract(Duration(days: day.date.weekday % 7));
       final start = sunday.isBefore(widget.daily.first.date)
           ? widget.daily.first.date
           : sunday;
-      weekly.update(start, (sum) => sum + day.cents, ifAbsent: () => day.cents);
+      (weekly[start] ??= []).add(day);
     }
     return [
-      for (final week in weekly.entries)
-        DashboardBucket(date: week.key, cents: week.value),
+      for (final MapEntry(key: date, value: days) in weekly.entries)
+        DashboardBucket(
+          date: date,
+          cents: days.fold(0, (sum, day) => sum + day.cents),
+          paymentMethods: sumDashboardPaymentMethods(days),
+        ),
     ];
   }
 
@@ -142,18 +155,18 @@ class _SpendingCardState extends State<_SpendingCard> {
       2 => widget.yearly,
       _ => widget.daily,
     };
+    final methodOrder = range == 2
+        ? (_yearlyMethodOrder ??= _rankPaymentMethods(widget.yearly))
+        : (_dailyMethodOrder ??= _rankPaymentMethods(widget.daily));
 
-    final showPaymentMethods = widget.rolling;
     final hasSpending = buckets.any(
       (bucket) =>
           bucket.cents != 0 ||
-          (showPaymentMethods &&
-              bucket.paymentMethods.values.any((row) => row.cents != 0)),
+          bucket.paymentMethods.values.any((row) => row.cents != 0),
     );
     final selected = _selected;
-    final selectedMethods =
-        showPaymentMethods && selected != null && selected < buckets.length
-        ? buckets[selected].paymentMethods.values
+    final selectedMethods = selected != null && selected < buckets.length
+        ? _orderedPaymentMethods(buckets[selected], methodOrder)
         : const <DashboardAmount>[];
 
     return _DashboardCard(
@@ -197,9 +210,9 @@ class _SpendingCardState extends State<_SpendingCard> {
                 ? _SpendingChart(
                     key: ValueKey(range),
                     buckets: buckets,
+                    methodOrder: methodOrder,
                     range: range,
                     rolling: widget.rolling,
-                    showPaymentMethods: showPaymentMethods,
                     selected: _selected,
                     onSelected: (index) => setState(
                       () => _selected = _selected == index ? null : index,
@@ -233,6 +246,27 @@ class _SpendingCardState extends State<_SpendingCard> {
         ],
       ),
     );
+  }
+}
+
+List<String> _rankPaymentMethods(List<DashboardBucket> buckets) {
+  final ranked = sumDashboardPaymentMethods(buckets).entries.toList()
+    ..sort((a, b) {
+      final byAmount = b.value.cents.compareTo(a.value.cents);
+      if (byAmount != 0) return byAmount;
+      final byName = a.value.name.compareTo(b.value.name);
+      return byName == 0 ? a.key.compareTo(b.key) : byName;
+    });
+  return [for (final method in ranked) method.key];
+}
+
+Iterable<DashboardAmount> _orderedPaymentMethods(
+  DashboardBucket bucket,
+  List<String> methodOrder,
+) sync* {
+  for (final id in methodOrder) {
+    final method = bucket.paymentMethods[id];
+    if (method != null && method.cents != 0) yield method;
   }
 }
 
@@ -322,35 +356,27 @@ class _SpendingChart extends StatelessWidget {
   const _SpendingChart({
     super.key,
     required this.buckets,
+    required this.methodOrder,
     required this.range,
     required this.rolling,
-    required this.showPaymentMethods,
     required this.selected,
     required this.onSelected,
   });
 
   final List<DashboardBucket> buckets;
+  final List<String> methodOrder;
   final int range;
   final bool rolling;
-  final bool showPaymentMethods;
   final int? selected;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final bars = [
-      for (final (index, bucket) in buckets.indexed)
-        showPaymentMethods && bucket.paymentMethods.isNotEmpty
-            ? bucket.paymentMethods.values
-            : [
-                (
-                  name: '',
-                  cents: bucket.cents,
-                  color: index == selected
-                      ? AppTokens.brandPurple
-                      : AppTokens.borderStrong,
-                ),
-              ],
+      for (final bucket in buckets)
+        bucket.paymentMethods.isNotEmpty
+            ? _orderedPaymentMethods(bucket, methodOrder).toList()
+            : [(name: '', cents: bucket.cents, color: AppPalette.accentSky)],
     ];
     var highest = 0;
     var lowest = 0;
@@ -425,6 +451,7 @@ class _SpendingChart extends StatelessWidget {
                                 zero: zero,
                                 scale: height / span,
                                 width: math.min(18, slot * .60),
+                                dimmed: current != null && current != index,
                               ),
                             ),
                           ),
@@ -515,6 +542,7 @@ class _SpendingChart extends StatelessWidget {
     required double zero,
     required double scale,
     required double width,
+    required bool dimmed,
   }) {
     var above = zero;
     var below = zero;
@@ -530,7 +558,7 @@ class _SpendingChart extends StatelessWidget {
           height: height,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: row.color,
+              color: dimmed ? AppTokens.borderStrong : row.color,
               borderRadius: BorderRadius.circular(1),
             ),
           ),

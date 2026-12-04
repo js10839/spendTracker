@@ -78,6 +78,23 @@ class DashboardBucket {
   final Map<String, DashboardAmount> paymentMethods;
 }
 
+Map<String, DashboardAmount> sumDashboardPaymentMethods(
+  Iterable<DashboardBucket> buckets,
+) {
+  final methods = <String, DashboardAmount>{};
+  for (final bucket in buckets) {
+    for (final MapEntry(key: id, value: method)
+        in bucket.paymentMethods.entries) {
+      methods[id] = (
+        name: method.name,
+        color: method.color,
+        cents: (methods[id]?.cents ?? 0) + method.cents,
+      );
+    }
+  }
+  return methods;
+}
+
 DateTime dashboardRollingStart(DateTime today) =>
     calendarDate(today).subtract(const Duration(days: 29));
 
@@ -148,22 +165,12 @@ class DashboardRepository {
         ),
     ]);
     final result = responses.last;
-    final days = <DashboardBucket>[];
-    final methods = <String, DashboardAmount>{};
-    for (final response in responses) {
-      for (final bucket in _buckets(response['monthly_spending'])) {
-        if (bucket.date.isBefore(start) || bucket.date.isAfter(end)) continue;
-        days.add(bucket);
-        for (final MapEntry(key: id, value: method)
-            in bucket.paymentMethods.entries) {
-          methods[id] = (
-            name: method.name,
-            color: method.color,
-            cents: (methods[id]?.cents ?? 0) + method.cents,
-          );
-        }
-      }
-    }
+    final days = [
+      for (final response in responses)
+        for (final bucket in _buckets(response['monthly_spending']))
+          if (!bucket.date.isBefore(start) && !bucket.date.isAfter(end)) bucket,
+    ];
+    final methods = sumDashboardPaymentMethods(days);
     final breakdown = methods.values.where((entry) => entry.cents != 0).toList()
       ..sort((a, b) {
         final amount = b.cents.compareTo(a.cents);

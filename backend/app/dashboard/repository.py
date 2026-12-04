@@ -168,9 +168,7 @@ daily_methods AS (
 ),
 days AS (
     SELECT d.day::date AS date, COALESCE(sum(m.total_cents), 0)::bigint AS total_cents,
-           COALESCE(jsonb_agg(jsonb_build_object(
-               'payment_method_id', m.payment_method_id, 'name', m.name,
-               'color', m.color, 'total_cents', m.total_cents)
+           COALESCE(jsonb_agg(to_jsonb(m) - 'date'
                ORDER BY m.name, m.payment_method_id)
                FILTER (WHERE m.payment_method_id IS NOT NULL), '[]'::jsonb) AS payment_methods
     FROM params p CROSS JOIN generate_series(p.month_start::timestamp,
@@ -178,13 +176,24 @@ days AS (
     LEFT JOIN daily_methods m ON m.date = d.day::date
     GROUP BY d.day
 ),
+year_methods AS (
+    SELECT date_trunc('month', t.transacted_at)::date AS date,
+           m.id AS payment_method_id, m.name, m.color,
+           sum(t.total_cents)::bigint AS total_cents
+    FROM spending t JOIN payment_methods m ON m.id = t.payment_method_id
+    CROSS JOIN params p
+    WHERE t.transacted_at >= p.year_start
+      AND t.transacted_at < (p.year_start + INTERVAL '1 year')::date
+      AND (p.selected_card IS NULL OR t.payment_method_id = p.selected_card)
+    GROUP BY date_trunc('month', t.transacted_at)::date, m.id, m.name, m.color
+),
 months AS (
-    SELECT d.day::date AS date, COALESCE(sum(t.total_cents), 0)::bigint AS total_cents
+    SELECT d.day::date AS date, COALESCE(sum(m.total_cents), 0)::bigint AS total_cents,
+           COALESCE(jsonb_agg(to_jsonb(m) - 'date' ORDER BY m.name, m.payment_method_id)
+               FILTER (WHERE m.payment_method_id IS NOT NULL), '[]'::jsonb) AS payment_methods
     FROM params p CROSS JOIN generate_series(p.year_start::timestamp,
         p.year_start::timestamp + INTERVAL '11 months', INTERVAL '1 month') d(day)
-    LEFT JOIN spending t ON t.transacted_at >= d.day::date
-        AND t.transacted_at < (d.day + INTERVAL '1 month')::date
-        AND (p.selected_card IS NULL OR t.payment_method_id = p.selected_card)
+    LEFT JOIN year_methods m ON m.date = d.day::date
     GROUP BY d.day
 ),
 statements AS (

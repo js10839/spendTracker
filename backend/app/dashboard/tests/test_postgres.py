@@ -25,6 +25,7 @@ def test_empty_ledger_returns_zero_buckets_and_all_cards(samples):
     assert all(b.total_cents == 0 for b in result.monthly_spending.buckets)
     assert all(b.payment_methods == [] for b in result.monthly_spending.buckets)
     assert all(b.total_cents == 0 for b in result.yearly_spending.buckets)
+    assert all(b.payment_methods == [] for b in result.yearly_spending.buckets)
     assert len(result.card_statements) == 2
     assert all(
         c.total_cents == 0 and not c.top_categories for c in result.card_statements
@@ -131,6 +132,10 @@ def test_selected_card_filters_charts_and_pie_but_not_global_summaries(samples):
         (samples.id("card"), 100)
     ]
     assert sum(b.total_cents for b in result.yearly_spending.buckets) == 100
+    assert [
+        (m.payment_method_id, m.total_cents)
+        for m in result.yearly_spending.buckets[10].payment_methods
+    ] == [(samples.id("card"), 100)]
     assert result.category_breakdown.total_cents == 100
     assert result.spending_30_days.total_cents == 600
     assert len(result.card_statements) == 2
@@ -151,7 +156,7 @@ def test_selected_card_filters_charts_and_pie_but_not_global_summaries(samples):
     assert error.value.status_code == 404
 
 
-def test_monthly_stacks_group_by_method_and_reconcile_daily_totals(samples):
+def test_spending_stacks_group_by_method_and_reconcile_bucket_totals(samples):
     samples.tx("first", "2026-11-13", 1000, items=(("Food", 600), ("Travel", 400)))
     samples.tx("second_purchase", "2026-11-13", 200)
     samples.tx("refund", "2026-11-13", -300)
@@ -159,12 +164,14 @@ def test_monthly_stacks_group_by_method_and_reconcile_daily_totals(samples):
     samples.tx("cash", "2026-11-13", 500, method="cash")
     samples.tx("earlier_day", "2026-11-12", 50, method="cash")
     samples.tx("outside_month", "2026-10-31", 9000)
+    samples.tx("outside_month_refund", "2026-10-31", -400, method="cash")
     samples.tx("future", "2026-11-14", 9000)
     samples.tx("deleted", "2026-11-13", 9000, deleted=True)
     samples.tx(
         "other_ledger", "2026-11-13", 9000, method="foreign", ledger="other_ledger"
     )
-    chart = samples.read().monthly_spending
+    result = samples.read()
+    chart = result.monthly_spending
     assert (chart.start_date, chart.end_date) == (date(2026, 11, 1), date(2026, 11, 30))
     assert len(chart.buckets) == 30
     day = chart.buckets[12]
@@ -184,6 +191,24 @@ def test_monthly_stacks_group_by_method_and_reconcile_daily_totals(samples):
         for b in chart.buckets
     )
     assert "total_cents" not in chart.model_dump()
+
+    october, november, december = result.yearly_spending.buckets[9:]
+    assert october.total_cents == 8600
+    assert [(m.name, m.total_cents) for m in october.payment_methods] == [
+        ("card", 9000),
+        ("cash", -400),
+    ]
+    assert november.total_cents == 1850
+    assert [(m.name, m.color, m.total_cents) for m in november.payment_methods] == [
+        ("card", "#3366FF", 900),
+        ("cash", "#3366FF", 550),
+        ("second", "#3366FF", 400),
+    ]
+    assert december.payment_methods == []
+    assert all(
+        b.total_cents == sum(m.total_cents for m in b.payment_methods)
+        for b in result.yearly_spending.buckets
+    )
 
 
 def test_month_year_and_category_windows_can_be_selected_independently(samples):

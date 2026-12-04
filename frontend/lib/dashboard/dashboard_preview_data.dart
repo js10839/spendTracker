@@ -133,6 +133,38 @@ final _guestRollingPurchases = [
   ..._guestPurchases(DateTime.utc(2026, 8)),
 ];
 
+DashboardBucket _guestBucket(DateTime date, Map<int, int> totals) =>
+    DashboardBucket(
+      date: date,
+      cents: totals.values.fold(0, (sum, cents) => sum + cents),
+      paymentMethods: {
+        for (final (index, id) in DashboardPreviewData.paymentMethodIds.indexed)
+          if (totals[index + 1] case final cents?)
+            id: (
+              name: HomePreviewData.cardNames[index + 1],
+              cents: cents,
+              color: HomePreviewData.cardColors[index + 1],
+            ),
+      },
+    );
+
+DashboardBucket _guestMonthBucket(DateTime month) {
+  final totals = <int, int>{};
+  for (final purchase in _guestPurchases(month)) {
+    totals.update(
+      purchase.card,
+      (cents) => cents + purchase.cents,
+      ifAbsent: () => purchase.cents,
+    );
+  }
+  return _guestBucket(month, totals);
+}
+
+final _guestYearlyBuckets = List<DashboardBucket>.unmodifiable([
+  for (var number = 1; number <= 12; number++)
+    _guestMonthBucket(DateTime.utc(2026, number)),
+]);
+
 DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
   final start = rolling
       ? _guestRollingStart
@@ -205,29 +237,14 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
         !day.isAfter(end);
         day = day.add(const Duration(days: 1))
       )
-        DashboardBucket(
-          date: day,
-          cents:
-              days[day]?.values.fold<int>(0, (sum, cents) => sum + cents) ?? 0,
-          paymentMethods: {
-            for (final (index, id)
-                in DashboardPreviewData.paymentMethodIds.indexed)
-              if (days[day]?[index + 1] case final cents?)
-                id: (
-                  name: HomePreviewData.cardNames[index + 1],
-                  cents: cents,
-                  color: HomePreviewData.cardColors[index + 1],
-                ),
-          },
-        ),
+        _guestBucket(day, days[day] ?? const {}),
     ],
-    yearly: [
-      for (var number = 1; number <= 12; number++)
-        DashboardBucket(
-          date: DateTime.utc(month.year, number),
-          cents: month.year == 2026 ? _guestSpending[number] ?? 0 : 0,
-        ),
-    ],
+    yearly: month.year == 2026
+        ? _guestYearlyBuckets
+        : [
+            for (var number = 1; number <= 12; number++)
+              DashboardBucket(date: DateTime.utc(month.year, number), cents: 0),
+          ],
     paymentMethods: [
       for (final entry in sortedMethods)
         (
