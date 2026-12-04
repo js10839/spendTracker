@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+RecurringIncomeFrequency = Literal["weekly", "biweekly", "monthly"]
+
 
 class IncomeRecordCreate(BaseModel):
     """수입 유형에 따라 필요한 입력값을 검증한다."""
@@ -14,7 +16,8 @@ class IncomeRecordCreate(BaseModel):
     memo: str | None = None
     from_name: str | None = Field(default=None, min_length=1)
     applied_to: UUID | None = None
-    frequency: Literal["never", "biweekly", "monthly"] = "never"
+    frequency: Literal["never", RecurringIncomeFrequency] = "never"
+    expected_date: date | None = Field(default=None, description="Original payday for this occurrence of a recurring paycheck")
 
     @model_validator(mode="after")
     def validate_type_fields(self) -> Self:
@@ -31,6 +34,8 @@ class IncomeRecordCreate(BaseModel):
 
         if self.income_type != "paycheck" and self.frequency != "never":
             raise ValueError("Only Paycheck can repeat")
+        if self.expected_date is not None and self.frequency == "never":
+            raise ValueError("Expected date requires a recurring Paycheck")
         return self
 
 class IncomeRecordRead(BaseModel):
@@ -54,7 +59,7 @@ class IncomePlanCreate(BaseModel):
     income_type: Literal["paycheck", "cashback", "other"]
     expected_amount_cents: int = Field(gt=0)
     expected_date: date
-    frequency: Literal["once", "biweekly", "monthly"] = "once"
+    frequency: Literal["once", RecurringIncomeFrequency] = "once"
     memo: str | None = None
     from_name: str | None = Field(default=None, min_length=1)
     applied_to: UUID | None = None
@@ -114,7 +119,7 @@ class IncomePlanUpdate(BaseModel):
 
     expected_amount_cents: int = Field(gt=0)
     expected_date: date
-    frequency: Literal["once", "biweekly", "monthly"]
+    frequency: Literal["once", RecurringIncomeFrequency]
     memo: str | None = None
     from_name: str | None = Field(default=None, min_length=1)
     applied_to: UUID | None = None

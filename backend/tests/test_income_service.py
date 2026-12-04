@@ -23,11 +23,12 @@ def test_calculate_next_expected_date(reference_date, frequency, expected) -> No
     assert service.calculate_next_expected_date(reference_date, frequency) == expected
 
 
-def test_create_recurring_paycheck_saves_source_and_record(monkeypatch) -> None:
+@pytest.mark.parametrize(("frequency", "next_expected_date"), [("monthly", date(2026, 2, 28)), ("weekly", date(2026, 2, 7))])
+def test_create_recurring_paycheck_saves_source_and_record(monkeypatch, frequency, next_expected_date) -> None:
     """반복 Paycheck는 규칙과 실제 수입을 같은 트랜잭션에 저장한다."""
     db = Mock()
     ledger_id, user_id, source_id = uuid4(), uuid4(), uuid4()
-    data = IncomeRecordCreate(income_type="paycheck", amount_cents=250000, received_at=date(2026, 1, 31), from_name="Company", frequency="monthly")
+    data = IncomeRecordCreate(income_type="paycheck", amount_cents=250000, received_at=date(2026, 1, 31), from_name="Company", frequency=frequency)
     source = IncomeSource(id=source_id)
     record = IncomeRecord(id=uuid4(), ledger_id=ledger_id, income_source_id=source_id)
     add_source = Mock(return_value=source)
@@ -37,7 +38,7 @@ def test_create_recurring_paycheck_saves_source_and_record(monkeypatch) -> None:
 
     assert service.create_income_record(db, ledger_id, user_id, data) is record
 
-    add_source.assert_called_once_with(db, ledger_id=ledger_id, from_name="Company", expected_amount_cents=250000, frequency="monthly", reference_date=date(2026, 1, 31), next_expected_date=date(2026, 2, 28))
+    add_source.assert_called_once_with(db, ledger_id=ledger_id, from_name="Company", expected_amount_cents=250000, frequency=frequency, reference_date=date(2026, 1, 31), next_expected_date=next_expected_date)
     add_record.assert_called_once_with(db, ledger_id=ledger_id, income_source_id=source_id, payment_method_id=None, income_type="paycheck", from_name="Company", amount_cents=250000, received_at=date(2026, 1, 31), memo=None)
     db.commit.assert_called_once_with()
     db.rollback.assert_not_called()

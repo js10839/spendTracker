@@ -703,6 +703,83 @@ def wallet_client(db, data, monkeypatch):
         yield client
 
 
+def test_direct_paycheck_uses_scheduled_date_for_recurrence(data, wallet_client, monkeypatch):
+    """목요일에 받은 금요일 급여는 목요일에 표시하고 금요일 주기로 반복한다."""
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: {date(2027, 1, 1)} if year == 2027 else set())
+    ledger_path = f"/ledgers/{data['ledger']}"
+    records = f"{ledger_path}/income-records"
+
+    response = wallet_client.post(records, json={
+        "income_type": "paycheck",
+        "amount_cents": 120000,
+        "received_at": "2026-12-24",
+        "expected_date": "2026-12-25",
+        "frequency": "weekly",
+        "from_name": "Employer",
+    })
+    assert response.status_code == 201
+    record = response.json()
+    assert record["received_at"] == "2026-12-24"
+
+    response = wallet_client.get(f"{ledger_path}/income-plans")
+    assert response.status_code == 200
+    [plan] = response.json()
+    assert plan["id"] == record["income_source_id"]
+    assert plan["reference_date"] == "2026-12-25"
+    assert plan["next_expected_date"] == "2027-01-01"
+    assert plan["adjusted_expected_date"] == "2026-12-31"
+
+    response = wallet_client.get(f"{ledger_path}/income-calendar", params={"start_date": "2026-12-24", "end_date": "2026-12-25"})
+    assert response.status_code == 200
+    [entry] = response.json()
+    assert entry["status"] == "received"
+    assert entry["display_date"] == "2026-12-24"
+
+    # 직접 입력한 기록은 기존 예정 회차를 확정한 이력이 아니다.
+    undo = wallet_client.post(f"{records}/{record['id']}/undo-confirmation")
+    assert undo.status_code == 404
+
+
+def test_weekly_paycheck_plan_keeps_unadjusted_weekly_dates(data, wallet_client, monkeypatch):
+    """주간 급여의 월말 표시일, 확정 후 다음 회차, Undo를 API로 확인한다."""
+    holidays = {2026: {date(2026, 12, 25)}, 2027: {date(2027, 1, 1)}}
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: holidays.get(year, set()))
+    ledger_path = f"/ledgers/{data['ledger']}"
+    plans = f"{ledger_path}/income-plans"
+    payload = {"expected_amount_cents": 120000, "expected_date": "2026-12-20", "frequency": "weekly", "from_name": "Employer"}
+
+    created = wallet_client.post(plans, json={"income_type": "paycheck", **payload})
+    assert created.status_code == 201
+    assert created.json()["frequency"] == "weekly"
+    assert created.json()["adjusted_expected_date"] == "2026-12-18"
+    plan_path = f"{plans}/{created.json()['id']}"
+
+    updated = wallet_client.put(plan_path, json={**payload, "expected_date": "2026-12-27"})
+    assert updated.status_code == 200
+    assert updated.json()["reference_date"] == "2026-12-27"
+
+    # 일요일인 기준일을 유지하면 연초 휴일로 앞당겨진 회차도 12월에 보인다.
+    expected = [("2026-12-27", "2026-12-24"), ("2027-01-03", "2026-12-31")]
+    income = wallet_client.get(f"{ledger_path}/income-calendar", params={"start_date": "2026-12-24", "end_date": "2026-12-31"})
+    assert income.status_code == 200
+    assert [(entry["expected_date"], entry["display_date"]) for entry in income.json()] == expected
+    calendar = wallet_client.get(f"{ledger_path}/calendar", params={"anchor_date": "2026-12-01"})
+    assert calendar.status_code == 200
+    assert [(entry["expected_date"], day["date"]) for day in calendar.json()["days"] for entry in day["income"]] == expected
+
+    receipt = wallet_client.post(f"{plan_path}/confirm", json={"expected_date": "2026-12-27", "received_at": "2026-12-24"})
+    assert receipt.status_code == 201
+    advanced = wallet_client.get(plans)
+    assert advanced.status_code == 200
+    assert advanced.json()[0]["next_expected_date"] == "2027-01-03"
+    assert advanced.json()[0]["adjusted_expected_date"] == "2026-12-31"
+
+    undone = wallet_client.post(f"{ledger_path}/income-records/{receipt.json()['id']}/undo-confirmation")
+    assert undone.status_code == 200
+    assert undone.json()["next_expected_date"] == "2026-12-27"
+    assert undone.json()["adjusted_expected_date"] == "2026-12-24"
+
+
 def test_transaction_list_filters_ledger_dates_deletion_and_payment_method(db, data, wallet_client):
     """거래 목록은 지정 기간의 활성 거래만 반환하고 카드 선택 시 결과를 좁힌다."""
     first = transaction(db, data, "2026-11-01", item_count=1)
