@@ -46,8 +46,9 @@ separate-currency product decision before they can be summed.
   by name then ID; use ID to identify a series and its stored color for display.
   Includes cash-like methods in All mode; card selection restricts the breakdown.
   No monthly total is added.
-- `yearly_spending`: twelve buckets, dated on each month's first day.
-  Both include zeros; future buckets are zero. Card selection applies to both.
+- `yearly_spending`: twelve buckets, dated on each month's first day, with the same
+  signed payment-method totals and colors as the daily buckets. Empty and future
+  months have a zero total and an empty list. Card selection applies to both charts.
 - `payment_method_breakdown`: replaces `monthly_cash_spending`. Selected calendar
   month's `start_date`, `end_date`, overall `total_cents`, and `payment_methods`:
   each has `payment_method_id`, `name`, `color`, and `total_cents`. Includes every

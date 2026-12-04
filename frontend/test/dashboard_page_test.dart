@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
@@ -15,6 +16,7 @@ import 'package:spending_tracker/home/home_format.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
 import 'package:spending_tracker/design_system/page_indicator.dart';
+import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/main.dart';
 
 void main() {
@@ -165,6 +167,155 @@ void main() {
     await tester.pump(const Duration(milliseconds: 125));
     expect(find.text(r'+$657.80'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Day, Week and Month keep the selected bar in color', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder bar(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          (widget.properties.label?.startsWith('$label, ') ?? false),
+    );
+    Set<Color?> colors(Finder bar) => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: bar, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => (box.decoration as BoxDecoration).color)
+        .toSet();
+
+    for (final (range, firstLabel, secondLabel) in [
+      ('Day', 'Aug 1', 'Aug 2'),
+      ('Week', 'Aug 1', 'Aug 2'),
+      ('Month', 'Mar', 'Apr'),
+    ]) {
+      final rangeButton = find.text(range);
+      await tester.tap(rangeButton);
+      await tester.pumpAndSettle();
+      final first = bar(firstLabel);
+      final second = bar(secondLabel);
+      final firstColors = colors(first);
+      final secondColors = colors(second);
+      expect(firstColors.length, greaterThan(1));
+      expect(secondColors.length, greaterThan(1));
+      expect(firstColors, isNot(contains(AppTokens.borderStrong)));
+      expect(secondColors, isNot(contains(AppTokens.borderStrong)));
+
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(first).properties.selected, isTrue);
+      final firstTotal = tester
+          .widget<Semantics>(first)
+          .properties
+          .label!
+          .substring(firstLabel.length + 2);
+      expect(find.text(firstTotal), findsWidgets);
+      expect(colors(first), firstColors);
+      expect(colors(second), {AppTokens.borderStrong});
+
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(first).properties.selected, isFalse);
+      expect(colors(first), firstColors);
+      expect(colors(second), secondColors);
+    }
+  });
+
+  testWidgets('Spending stacks use one net-spending order per date range', (
+    tester,
+  ) async {
+    const alpha = AppPalette.accentSky;
+    const zed = AppPalette.accentOrange;
+    DashboardBucket bucket(int month, int day, int alphaCents, int zedCents) =>
+        DashboardBucket(
+          date: DateTime.utc(2026, month, day),
+          cents: alphaCents + zedCents,
+          paymentMethods: {
+            'alpha': (name: 'Alpha', cents: alphaCents, color: alpha),
+            'zed': (name: 'Zed', cents: zedCents, color: zed),
+          },
+        );
+    final aug2 = bucket(8, 2, 900, 100);
+    final aug3 = bucket(8, 3, -800, 400);
+    final aug9 = bucket(8, 9, 350, 200);
+    final yearly = [bucket(8, 1, 450, 700), bucket(9, 1, 1000, 50)];
+
+    Future<void> show(
+      List<DashboardBucket> daily, {
+      required bool rolling,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DashboardAnalytics(
+                summary: DashboardSummary(
+                  monthlySpendingCents: 0,
+                  rollingSpendingCents: 0,
+                  statements: const [],
+                  daily: daily,
+                  yearly: yearly,
+                  paymentMethods: const [],
+                  categories: const [],
+                ),
+                rolling: rolling,
+                cashFlow: Future.value(null),
+                onRetryCashFlow: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectStack(String label, List<Color> order) {
+      final bar = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            (widget.properties.label?.startsWith('$label, ') ?? false),
+      );
+      expect(bar, findsOneWidget);
+      final segments = find.descendant(
+        of: bar,
+        matching: find.byType(DecoratedBox),
+      );
+      expect(
+        tester.widgetList<DecoratedBox>(segments).map(
+          (segment) => (segment.decoration as BoxDecoration).color,
+        ),
+        order,
+      );
+    }
+
+    await show([aug2, aug3, aug9], rolling: false);
+    expectStack('Aug 2', [zed, alpha]);
+    expectStack('Aug 9', [zed, alpha]);
+
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    expectStack('Aug 2', [zed, alpha]);
+    expectStack('Aug 9', [zed, alpha]);
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expectStack('Aug', [alpha, zed]);
+    expectStack('Sep', [alpha, zed]);
+
+    await show([bucket(7, 26, 1000, 100), aug2, aug3], rolling: true);
+    expectStack('Jul 26', [alpha, zed]);
+    expectStack('Aug 2', [alpha, zed]);
   });
 
   testWidgets('Period pills resize and restore the applied month', (
@@ -393,7 +544,9 @@ void main() {
           {"spending_30_days":{"total_cents":54000},
            "payment_method_breakdown":{"total_cents":5678,"payment_methods":[]},
            "monthly_spending":{"buckets":[{"date":"2026-08-24","total_cents":5678}]},
-           "yearly_spending":{"buckets":[{"date":"2026-08-01","total_cents":5678}]},
+           "yearly_spending":{"buckets":[{"date":"2026-08-01","total_cents":5678,
+             "payment_methods":[{"payment_method_id":"cash","name":"Cash","color":"#FFA052",
+               "total_cents":5678}]}]},
            "category_breakdown":{"categories":[{"name":"Refund","amount_cents":-500}]},
            "card_statements":[{"name":"Amex","color":"#5AD4FC","total_cents":9620,
              "start_date":"2026-08-16","end_date":"2026-09-15",
@@ -409,6 +562,11 @@ void main() {
       expect(dashboard.statements.single.totalCents, 9620);
       expect(dashboard.statements.single.end, DateTime.utc(2026, 9, 15));
       expect(dashboard.daily.single.cents, 5678);
+      expect(dashboard.yearly.single.paymentMethods['cash'], (
+        name: 'Cash',
+        cents: 5678,
+        color: const Color(0xFFFFA052),
+      ));
       expect(dashboard.categories.single.cents, -500);
     },
   );
