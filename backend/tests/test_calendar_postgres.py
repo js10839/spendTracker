@@ -1,17 +1,21 @@
 """실제 PostgreSQL에서 실행별 스키마와 테스트별 트랜잭션으로 달력을 검증한다."""
 
 import os
-from datetime import UTC, date, datetime
-from uuid import uuid4
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import Mock
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert, text
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.auth.dependencies import get_current_user_id
-from app.calendar import repository, service
+from app.bank_calendar.service import get_year_holidays
+from app.calendar import repository
 from app.calendar.service import _read_calendar as read_calendar
 from app.core.config import settings
 from app.db.base import Base
@@ -29,11 +33,14 @@ from app.db.models import (
 )
 from app.db.models.user import auth_users
 from app.db.session import get_db
+from app.income import service as income_service
+from app.integrations import bankday
 from app.main import app
+from app.transactions import service as transaction_service
 
 
 @pytest.fixture(scope="module")
-def calendar_engine():
+def calendar_db_url():
     url = os.environ.get("CALENDAR_TEST_DB_URL")
     if not url and os.environ.get("CALENDAR_TEST_USE_CONFIGURED_DB") == "1":
         url = settings.db_url
@@ -41,6 +48,11 @@ def calendar_engine():
         pytest.skip(
             "Set CALENDAR_TEST_DB_URL to run PostgreSQL calendar integration tests"
         )
+    return url
+
+
+@contextmanager
+def isolated_calendar_engine(url):
     engine = create_engine(url, connect_args={"connect_timeout": 10})
     schema = f"calendar_test_{uuid4().hex}"
     auth_schema = f"{schema}_auth"
@@ -61,10 +73,16 @@ def calendar_engine():
         engine.dispose()
 
 
+@pytest.fixture(scope="module")
+def calendar_engine(calendar_db_url):
+    with isolated_calendar_engine(calendar_db_url) as engine:
+        yield engine
+
+
 @pytest.fixture
 def db(calendar_engine, monkeypatch):
     # Bankday is deterministic here; API cache failure is tested separately.
-    monkeypatch.setattr(service, "fetch_bank_holidays", lambda year: set())
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: set())
     with calendar_engine.connect() as conn:
         transaction = conn.begin()
         # Raw SQL does not honor SQLAlchemy's schema_translate_map. Keep its
@@ -82,6 +100,10 @@ def db(calendar_engine, monkeypatch):
 
 @pytest.fixture
 def data(db):
+    return seed_calendar_data(db)
+
+
+def seed_calendar_data(db):
     # 각 테스트에서 독립적인 사용자·가계부·결제수단을 생성한다.
     user, other, ledger, other_ledger, card, second, cash, foreign, category = (
         uuid4() for _ in range(9)
@@ -398,7 +420,7 @@ def test_income_filter_matches_type_card_and_status(db, data, monkeypatch, selec
             },
         )
     holiday_fetch = Mock(return_value=set())
-    monkeypatch.setattr(service, "fetch_bank_holidays", holiday_fetch)
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", holiday_fetch)
     result = read_calendar(
         db,
         data["ledger"],
@@ -523,9 +545,48 @@ def test_missing_wallet_metadata_does_not_drop_transaction(db, data):
     assert day.dots[0].color is None
 
 
+def test_cache_age_uses_elapsed_time_in_non_utc_database(db, monkeypatch):
+    """뉴욕 시간대로 반환된 갱신 시각도 실제 30일 경과 여부로 판단한다."""
+    now = datetime.now(UTC)
+    holiday = date(now.year, 1, 1)
+    db.execute(text("SET LOCAL TIME ZONE 'America/New_York'"))
+    db.execute(insert(BankCalendarYear.__table__).values(
+        year=now.year, holidays=[holiday.isoformat()], fetched_at=now - timedelta(days=30) + timedelta(hours=1),
+    ))
+
+    def unexpected_fetch(year):
+        """아직 한 시간 남은 캐시를 다시 요청하면 실패시킨다."""
+        pytest.fail(f"Unexpected Bankday request for {year}")
+
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", unexpected_fetch)
+    assert get_year_holidays(db, now.year) == ({holiday}, False)
+
+
+def test_income_and_calendar_share_holiday_cache(db, data, monkeypatch):
+    """수입에서 저장한 휴일을 통합 달력이 재호출 없이 급여일 조정에 사용한다."""
+    calls = []
+    holiday = date(2026, 11, 2)
+
+    def fetch(year):
+        """이웃 연도 요청을 허용하면서 같은 연도 중복 호출을 기록한다."""
+        calls.append(year)
+        return {holiday} if year == holiday.year else set()
+
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", fetch)
+    plan(db, data, holiday.isoformat())
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        entries = income_service.list_income_calendar(session, data["ledger"], date(2026, 10, 1), holiday)
+    assert any(entry.display_date == date(2026, 10, 30) for entry in entries)
+    assert calls.count(holiday.year) == 1
+
+    result = read_calendar(db, data["ledger"], data["user"], date(2026, 10, 1))
+    assert result.days[29].income
+    assert calls.count(holiday.year) == 1
+
+
 def test_recurring_income_holiday_boundary_and_deleted_records(db, data, monkeypatch):
     monkeypatch.setattr(
-        service,
+        bankday,
         "fetch_bank_holidays",
         lambda year: {date(2026, 11, 2)} if year == 2026 else set(),
     )
@@ -578,7 +639,7 @@ def test_monthly_reference_day_survives_february_and_year_shift(db, data, monkey
         for entry in day.income
     )
     monkeypatch.setattr(
-        service,
+        bankday,
         "fetch_bank_holidays",
         lambda year: {date(2027, 1, 1)} if year == 2027 else set(),
     )
@@ -625,6 +686,334 @@ def test_api_uses_real_authorization_and_raw_sql_response(db, data):
             app.dependency_overrides.clear()
 
 
+@pytest.fixture
+def wallet_client(db, data, monkeypatch):
+    """순차 HTTP 요청마다 별도 세션을 열고 테스트의 외부 트랜잭션은 유지한다."""
+
+    def request_db():
+        """서비스가 커밋한 변경을 다음 요청에서 다시 읽을 수 있게 한다."""
+        with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+    monkeypatch.setitem(
+        app.dependency_overrides, get_current_user_id, lambda: data["user"]
+    )
+    with TestClient(app) as client:
+        yield client
+
+
+def test_transaction_list_filters_ledger_dates_deletion_and_payment_method(db, data, wallet_client):
+    """거래 목록은 지정 기간의 활성 거래만 반환하고 카드 선택 시 결과를 좁힌다."""
+    first = transaction(db, data, "2026-11-01", item_count=1)
+    other_card = transaction(db, data, "2026-11-15", method=data["second"], item_count=1)
+    last = transaction(db, data, "2026-11-30", item_count=1)
+    transaction(db, data, "2026-10-31", item_count=1)
+    transaction(db, data, "2026-12-01", item_count=1)
+    transaction(db, data, "2026-11-16", deleted=True, item_count=1)
+    transaction(db, data, "2026-11-17", method=data["foreign"], ledger=data["other_ledger"], item_count=1)
+
+    path = f"/ledgers/{data['ledger']}/transactions"
+    params = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
+    all_methods = wallet_client.get(path, params=params)
+    selected_card = wallet_client.get(path, params={**params, "payment_method_id": str(data["card"])})
+
+    assert all_methods.status_code == selected_card.status_code == 200
+    assert [entry["id"] for entry in all_methods.json()] == [str(last), str(other_card), str(first)]
+    assert [entry["id"] for entry in selected_card.json()] == [str(last), str(first)]
+
+
+def test_transaction_search_treats_special_characters_as_literals(db, data, wallet_client):
+    """품목·가게·카테고리의 특수문자를 검색어에 입력한 그대로 찾는다."""
+    day = date(2026, 11, 15)
+    term = r"50%_off\promo/eu"
+    label = f"Sale {term} today"
+    matching_category = seed_insert(db, Category.__table__, {"name": label})
+    expected_matches = {}
+    for field, merchant, item_name, category_id in (
+        ("item", "Shop", label, data["category"]),
+        ("store", label, "Bread", data["category"]),
+        ("category", "Shop", "Bread", matching_category),
+        (None, label.replace("%", "XX"), "Bread", data["category"]),
+        (None, label.replace("_", "X"), "Bread", data["category"]),
+    ):
+        transaction_id = seed_insert(db, Transaction.__table__, {
+            "ledger_id": data["ledger"],
+            "payment_method_id": data["card"],
+            "transacted_at": day,
+            "merchant": merchant,
+            "total_cents": 100,
+        })
+        item_id = seed_insert(db, TransactionItem.__table__, {
+            "transaction_id": transaction_id,
+            "name": item_name,
+            "category_id": category_id,
+            "amount_cents": 100,
+        })
+        if field is not None:
+            expected_matches[str(item_id)] = [field]
+
+    response = wallet_client.get(
+        f"/ledgers/{data['ledger']}/transactions/search",
+        params={"query": term.upper(), "start_date": day.isoformat(), "end_date": day.isoformat()},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert {item["item_id"]: item["matched_fields"] for item in result["items"]} == expected_matches
+    assert result["matched_items_total_cents"] == 300
+
+
+def test_undo_delete_restores_transaction_items_and_calendar_total(db, data, wallet_client):
+    """삭제와 Undo 전후에 동일 거래·품목이 목록과 달력 합계에 함께 반영되는지 확인한다."""
+    day = "2026-11-06"
+    transaction_id = transaction(db, data, day, amount=110, item_count=2)
+    ledger_path = f"/ledgers/{data['ledger']}"
+    collection = f"{ledger_path}/transactions"
+    path = f"{collection}/{transaction_id}"
+
+    def list_day():
+        """당일 거래 목록을 API로 다시 조회한다."""
+        response = wallet_client.get(
+            collection, params={"start_date": day, "end_date": day}
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    def calendar_day():
+        """달력을 다시 열었을 때 해당 날짜에 표시되는 데이터를 읽는다."""
+        response = wallet_client.get(
+            f"{ledger_path}/calendar", params={"anchor_date": day}
+        )
+        assert response.status_code == 200
+        return next(entry for entry in response.json()["days"] if entry["date"] == day)
+
+    before_list, before_day = list_day(), calendar_day()
+    assert before_list[0]["id"] == str(transaction_id)
+    assert len({item["id"] for item in before_list[0]["items"]}) == 2
+    assert before_day["transactions"][0]["id"] == str(transaction_id)
+    assert before_day["spending_cents"] == 110
+
+    assert wallet_client.delete(path).status_code == 204
+    assert list_day() == []
+    deleted_day = calendar_day()
+    assert deleted_day["transactions"] == []
+    assert deleted_day["spending_cents"] == 0
+    assert (
+        wallet_client.post(
+            f"/ledgers/{data['other_ledger']}/transactions/{transaction_id}/undo-delete"
+        ).status_code
+        == 404
+    )
+    foreign_id = transaction(db, data, day, ledger=data["other_ledger"], deleted=True)
+    for unavailable_id in (foreign_id, uuid4()):
+        assert (
+            wallet_client.post(f"{collection}/{unavailable_id}/undo-delete").status_code
+            == 404
+        )
+
+    # 토스트가 사라진 뒤에도 서버에서는 보관 기간 안이면 복구할 수 있다.
+    db.execute(
+        text(
+            "UPDATE transactions SET deleted_at = now() - interval '1 day' WHERE id = :id"
+        ),
+        {"id": transaction_id},
+    )
+    response = wallet_client.post(f"{path}/undo-delete")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert list_day() == before_list
+    assert calendar_day() == before_day
+    assert wallet_client.post(f"{path}/undo-delete").status_code == 404
+
+
+def test_transaction_restore_and_purge_share_exact_cutoff(
+    db, data, wallet_client, monkeypatch
+):
+    """30일 경계에서 사용자·관리자 복구와 영구 삭제가 같은 기준을 쓰는지 확인한다."""
+    now = datetime.now(UTC)
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = now
+    monkeypatch.setattr(transaction_service, "datetime", clock)
+    cutoff = now - timedelta(days=30)
+    expired, recent = [
+        transaction(db, data, "2026-11-06", item_count=2) for _ in range(2)
+    ]
+    for identifier, deleted_at in (
+        (expired, cutoff),
+        (recent, cutoff + timedelta(microseconds=1)),
+    ):
+        db.execute(
+            text("UPDATE transactions SET deleted_at = :at WHERE id = :id"),
+            {"at": deleted_at, "id": identifier},
+        )
+    path = f"/ledgers/{data['ledger']}/transactions/{expired}/undo-delete"
+    assert wallet_client.post(path).status_code == 404
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException) as error:
+            transaction_service.restore_deleted_transaction_for_admin(
+                session, data["ledger"], expired
+            )
+        assert error.value.status_code == 404
+        transaction_service.restore_deleted_transaction_for_admin(
+            session, data["ledger"], recent
+        )
+        assert transaction_service.purge_expired_transactions(session) == 1
+    assert db.execute(text("SELECT id, deleted_at FROM transactions")).one() == (
+        recent,
+        None,
+    )
+    assert db.scalars(text("SELECT transaction_id FROM transaction_items")).all() == [
+        recent,
+        recent,
+    ]
+    assert wallet_client.post(path).status_code == 404
+
+
+def test_updated_card_color_in_wallet_and_calendar(db, data, wallet_client):
+    """카드 색상 변경 후 지갑과 달력의 거래 도트·마감 카드가 같은 색상을 반환한다."""
+    transaction(db, data, "2026-11-12", method=data["card"])
+    card_id = str(data["card"])
+    color = "#ab12CD"
+    wallet_path = "/users/me/payment-methods"
+    response = wallet_client.patch(
+        f"{wallet_path}/{card_id}", json={"color": color}
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": card_id,
+        "name": "Chase",
+        "type": "credit",
+        "closing_day": 12,
+        "color": color,
+    }
+
+    wallet = wallet_client.get(wallet_path)
+    assert wallet.status_code == 200
+    assert (
+        next(method for method in wallet.json() if method["id"] == card_id)
+        == response.json()
+    )
+    calendar = wallet_client.get(
+        f"/ledgers/{data['ledger']}/calendar", params={"anchor_date": "2026-11-12"}
+    )
+    assert calendar.status_code == 200
+    closing_day = next(
+        day for day in calendar.json()["days"] if day["date"] == "2026-11-12"
+    )
+    assert (
+        next(
+            dot["color"]
+            for dot in closing_day["dots"]
+            if dot["payment_method_id"] == card_id
+        )
+        == color
+    )
+    assert (
+        next(
+            card["color"]
+            for card in closing_day["closing_cards"]
+            if card["id"] == card_id
+        )
+        == color
+    )
+
+
+def test_patch_card_details_changes_calendar_cycle(data, wallet_client):
+    """같은 기준일로 재조회하면 수정한 마감일로 사이클과 마감 표시가 이동한다."""
+    card_id = str(data["card"])
+    path = f"/users/me/payment-methods/{card_id}"
+    calendar_path = f"/ledgers/{data['ledger']}/calendar"
+    params = {"anchor_date": "2026-11-15", "payment_method_id": card_id}
+
+    before = wallet_client.get(calendar_path, params=params)
+    assert before.status_code == 200
+    assert (before.json()["start_date"], before.json()["end_date"]) == (
+        "2026-11-13",
+        "2026-12-12",
+    )
+
+    renamed = wallet_client.patch(path, json={"name": "  Daily card  "})
+    assert renamed.status_code == 200
+    assert renamed.json() == {
+        "id": card_id,
+        "name": "Daily card",
+        "type": "credit",
+        "closing_day": 12,
+        "color": "#3366FF",
+    }
+    changes = {"name": "Main card", "closing_day": 20, "color": "#AACCEE"}
+    updated = wallet_client.patch(path, json=changes)
+    assert updated.status_code == 200
+    assert updated.json() == {**renamed.json(), **changes}
+
+    after = wallet_client.get(calendar_path, params=params)
+    assert after.status_code == 200
+    calendar = after.json()
+    assert (calendar["start_date"], calendar["end_date"]) == (
+        "2026-10-21",
+        "2026-11-20",
+    )
+    closings = [
+        (day["date"], card)
+        for day in calendar["days"]
+        for card in day["closing_cards"]
+        if card["id"] == card_id
+    ]
+    assert closings == [("2026-11-20", updated.json())]
+
+
+def test_patch_details_hides_foreign_and_missing_methods(db, data, wallet_client):
+    """소유하지 않은 결제수단은 404로 처리하고 이름과 마감일을 보존한다."""
+    for method_id in (data["foreign"], uuid4()):
+        response = wallet_client.patch(
+            f"/users/me/payment-methods/{method_id}",
+            json={"name": "Changed", "closing_day": 20, "color": "#AACCEE"},
+        )
+        assert response.status_code == 404
+    stored = db.execute(
+        text("SELECT name, closing_day, color FROM payment_methods WHERE id = :id"),
+        {"id": data["foreign"]},
+    ).one()
+    assert tuple(stored) == ("Foreign", 8, "#000000")
+
+
+@pytest.mark.parametrize(
+    ("key", "payload"),
+    [
+        ("card", {"name": "Changed", "closing_day": None, "color": "#AACCEE"}),
+        ("card", {"name": "Changed", "closing_day": 20, "color": "invalid"}),
+        ("cash", {"closing_day": 12}),
+        ("cash", {"name": "Renamed cash"}),
+    ],
+)
+def test_invalid_wallet_details_preserve_wallet(data, wallet_client, key, payload):
+    """종류별 마감일이나 기본 Cash 이름 규칙을 위반하면 부분 변경도 저장하지 않는다."""
+    path = "/users/me/payment-methods"
+    before = wallet_client.get(path)
+    assert before.status_code == 200
+    assert wallet_client.patch(f"{path}/{data[key]}", json=payload).status_code == 422
+    after = wallet_client.get(path)
+    assert after.status_code == 200
+    assert after.json() == before.json()
+
+
+def test_cash_like_details_accept_null_and_reserve_cash_name(wallet_client):
+    """직접 추가한 현금성 수단은 마감일 없이 개명하되 기본 Cash 이름을 쓸 수 없다."""
+    path = "/users/me/payment-methods"
+    created = wallet_client.post(
+        path, json={"name": "Debit", "type": "cash-like", "color": "#123456"}
+    )
+    assert created.status_code == 201
+    method_path = f"{path}/{created.json()['id']}"
+    renamed = wallet_client.patch(
+        method_path, json={"name": "Checking", "closing_day": None}
+    )
+    assert renamed.status_code == 200
+    assert renamed.json() == {**created.json(), "name": "Checking", "closing_day": None}
+    assert wallet_client.patch(method_path, json={"name": " cAsH "}).status_code == 422
+
+
 def test_calendar_requires_authentication():
     with TestClient(app) as client:
         assert (
@@ -653,7 +1042,7 @@ def test_holiday_provider_failure_uses_original_date_or_stale_cache(
     def unavailable(year):
         raise BankdayUnavailable("offline")
 
-    monkeypatch.setattr(service, "fetch_bank_holidays", unavailable)
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", unavailable)
     plan(db, data, "2026-11-08")  # Sunday, unadjusted if no calendar is known.
     result = read_calendar(db, data["ledger"], data["user"], date(2026, 11, 1))
     assert len(result.days[7].income) == 1
@@ -720,7 +1109,7 @@ def test_constant_query_count_and_explain(db, data):
     )
 
 
-def test_dart_adapter_over_http_to_postgres(db, data):
+def test_dart_adapter_over_http_to_postgres(calendar_db_url, monkeypatch):
     """Optional real transport test without requiring a Supabase Auth session."""
     import socket
     import subprocess
@@ -735,10 +1124,27 @@ def test_dart_adapter_over_http_to_postgres(db, data):
         pytest.skip(
             "Set CALENDAR_TEST_DART to a Dart executable for the cross-stack smoke test"
         )
-    transaction(db, data, "2026-11-06", amount=130, item_count=1)
-    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
-        app.dependency_overrides[get_db] = lambda: session
-        app.dependency_overrides[get_current_user_id] = lambda: data["user"]
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", lambda year: set())
+    with isolated_calendar_engine(calendar_db_url) as engine:
+        # Commit the seed so requests on separate connections can see it.
+        with engine.begin() as conn:
+            data = seed_calendar_data(conn)
+            transaction(conn, data, "2026-11-06", amount=130, item_count=1)
+
+        schema = engine.get_execution_options()["schema_translate_map"][None]
+
+        def request_db():
+            with Session(engine) as session:
+                session.execute(
+                    text("SELECT set_config('search_path', :schema, true)"),
+                    {"schema": schema},
+                )
+                yield session
+
+        monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+        monkeypatch.setitem(
+            app.dependency_overrides, get_current_user_id, lambda: data["user"]
+        )
         server = uvicorn.Server(
             uvicorn.Config(app, log_level="error", access_log=False)
         )
@@ -774,4 +1180,49 @@ def test_dart_adapter_over_http_to_postgres(db, data):
             finally:
                 server.should_exit = True
                 thread.join(timeout=10)
-                app.dependency_overrides.clear()
+
+
+def test_profile_recovery_request_workflow(db, data, wallet_client):
+    """인증·접수·운영자 복원 후 동일 거래·품목과 달력 합계를 확인한다."""
+    from app.recovery_requests.service import resolve_request
+
+    ledger = f"/ledgers/{data['ledger']}"
+    path = f"{ledger}/recovery-requests"
+    day = "2026-11-06"
+    tx_id = transaction(db, data, day, amount=110, item_count=2)
+    collection = f"{ledger}/transactions"
+    period = {"start_date": day, "end_date": day}
+    original = wallet_client.get(collection, params=period).json()
+    assert wallet_client.delete(f"{collection}/{tx_id}").status_code == 204
+    assert wallet_client.post(path, json={"details": "  "}).status_code == 422
+    assert wallet_client.post(f"/ledgers/{data['other_ledger']}/recovery-requests", json={"details": "Shop"}).status_code == 404
+    response = wallet_client.post(path, json={"details": " Shop "})
+    assert response.status_code == 201
+    receipt = response.json()
+    assert receipt["status"] == "pending" and receipt["created_at"]
+    assert wallet_client.get(collection, params=period).json() == []
+    request_id = UUID(receipt["id"])
+    foreign_id = transaction(db, data, day, ledger=data["other_ledger"], deleted=True)
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, foreign_id)
+        saved = db.execute(text("SELECT user_id, details, status FROM recovery_requests WHERE id=:id"), {"id": request_id}).one()
+        assert tuple(saved) == (data["user"], "Shop", "pending")
+        resolve_request(session, request_id, tx_id)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": request_id}) == "restored"
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, None)
+        date_only = wallet_client.post(path, json={"approx_deleted_on": day})
+        assert date_only.status_code == 201
+        second_id = UUID(date_only.json()["id"])
+        resolve_request(session, second_id, None)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": second_id}) == "closed"
+    assert wallet_client.get(collection, params=period).json() == original
+    calendar = wallet_client.get(f"{ledger}/calendar", params={"anchor_date": day}).json()
+    assert next(entry["spending_cents"] for entry in calendar["days"] if entry["date"] == day) == 110
+
+
+def test_profile_recovery_requires_auth():
+    """로그인 전에는 복구 문의 제출을 거절한다."""
+    with TestClient(app) as client:
+        assert client.post(f"/ledgers/{uuid4()}/recovery-requests", json={"details": "Shop"}).status_code == 401

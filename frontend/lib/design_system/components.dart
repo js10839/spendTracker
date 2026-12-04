@@ -7,28 +7,31 @@ import 'typography.dart';
 
 export 'calendar.dart';
 export 'app_icon.dart';
+export 'code_verification_scan.dart';
 export 'calendar_pager.dart';
 export 'bottom_navigation.dart';
 export 'category_icon.dart';
 export 'chevron.dart';
 export 'tooltip.dart';
 export 'page_indicator.dart';
+export 'message_dialog.dart';
+export 'swipe_actions.dart';
 
-enum AppButtonVariant { primary, secondary, social, outline, surface, disabled, danger }
+enum AppButtonVariant { primary, secondary, social, outline, surface, disabled, danger, wallet, dialogSurface, white }
 
 enum AppButtonLabelStyle { standard, regular }
 
-enum AppInputStyle { standard, onboardingEmail, cardName }
+enum AppInputStyle { standard, onboardingEmail, cardName, wallet }
 
 enum AppSocialLogo { google, apple }
 
-enum AppChipTone { income, expense, neutral, outline }
+enum AppChipTone { income, expense, neutral, outline, status }
 
 enum AppChipSize { regular, compact }
 
-enum AppSegmentedControlTone { neutral, onColor, onLightColor }
+enum AppSegmentedControlTone { neutral, onColor, onLightColor, wallet }
 
-enum AppCodeDigitState { empty, active, filled }
+enum AppCodeDigitState { empty, active, filled, invalid }
 
 enum AppNotificationType { cardClosing, payday, receiptScans }
 
@@ -45,6 +48,7 @@ class AppButton extends StatelessWidget {
     this.socialLogo,
     this.labelStyle = AppButtonLabelStyle.standard,
     this.disabledBackgroundColor,
+    this.disabledForegroundColor,
   });
 
   final String label;
@@ -53,6 +57,7 @@ class AppButton extends StatelessWidget {
   final AppSocialLogo? socialLogo;
   final AppButtonLabelStyle labelStyle;
   final Color? disabledBackgroundColor;
+  final Color? disabledForegroundColor;
 
   @override
   /// 버튼의 상태별 색을 Figma 변형에 맞춰 표시한다.
@@ -66,14 +71,20 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.surface => AppTokens.surface,
       AppButtonVariant.disabled => disabledBackgroundColor ?? AppTokens.borderSubtle,
       AppButtonVariant.danger => AppTokens.statusDanger,
+      AppButtonVariant.wallet => AppTokens.brandPurple,
+      AppButtonVariant.dialogSurface => AppTokens.surface,
+      AppButtonVariant.white => AppTokens.background,
     };
     final textColor = switch (variant) {
       AppButtonVariant.social => AppTokens.textPrimary,
       AppButtonVariant.outline => AppTokens.textBody,
       AppButtonVariant.surface => AppTokens.textPrimary,
-      AppButtonVariant.disabled => AppTokens.textDisabled,
+      AppButtonVariant.disabled => disabledForegroundColor ?? AppTokens.textDisabled,
       AppButtonVariant.secondary => AppTokens.textInverse,
       AppButtonVariant.danger => AppTokens.textInverse,
+      AppButtonVariant.wallet => AppTokens.textInverse,
+      AppButtonVariant.dialogSurface => AppTokens.textPrimary,
+      AppButtonVariant.white => AppTokens.textPrimary,
       _ => AppTokens.textPrimary,
     };
     return SizedBox(
@@ -82,11 +93,11 @@ class AppButton extends StatelessWidget {
       child: Material(
         color: color,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(variant == AppButtonVariant.wallet || variant == AppButtonVariant.dialogSurface ? AppSpacing.lg : AppRadius.xl),
           side: BorderSide.none,
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(variant == AppButtonVariant.wallet || variant == AppButtonVariant.dialogSurface ? AppSpacing.lg : AppRadius.xl),
           onTap: disabled ? null : onPressed,
           child: Center(
             child: Row(
@@ -111,7 +122,7 @@ class AppButton extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style:
-                        (labelStyle == AppButtonLabelStyle.regular
+                        (variant == AppButtonVariant.wallet || variant == AppButtonVariant.dialogSurface ? AppTypography.heading3 : labelStyle == AppButtonLabelStyle.regular
                                 ? AppTypography.bodyLarge
                                 : AppTypography.labelButton)
                             .copyWith(color: textColor),
@@ -133,6 +144,7 @@ class AppInput extends StatelessWidget {
     required this.hintText,
     this.keyboardType,
     this.onChanged,
+    this.onSubmitted,
     this.inputStyle = AppInputStyle.standard,
     this.hasError = false,
     this.inputFormatters,
@@ -143,6 +155,7 @@ class AppInput extends StatelessWidget {
   final String hintText;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final AppInputStyle inputStyle;
   final bool hasError;
   final List<TextInputFormatter>? inputFormatters;
@@ -156,25 +169,27 @@ class AppInput extends StatelessWidget {
         final focused = Focus.of(context).hasFocus;
         final email = inputStyle == AppInputStyle.onboardingEmail;
         final cardName = inputStyle == AppInputStyle.cardName;
+        final wallet = inputStyle == AppInputStyle.wallet;
         return TextField(
           controller: controller,
           autofocus: autofocus,
           keyboardType: keyboardType,
           onChanged: onChanged,
+          onSubmitted: onSubmitted,
           inputFormatters: inputFormatters,
-          style: AppTypography.bodyLarge,
+          style: email ? AppTypography.labelButton : wallet ? AppTypography.bodyLargeStrong : AppTypography.bodyLarge,
           decoration: InputDecoration(
             hintText: hintText,
-            hintStyle: AppTypography.bodyLarge.copyWith(
+            hintStyle: (email ? AppTypography.labelButton : AppTypography.bodyLarge).copyWith(
               color: email ? AppTokens.textDisabled : AppTokens.textSecondary,
             ),
             filled: true,
             fillColor: email || cardName || focused ? AppTokens.background : AppTokens.surface,
             contentPadding: EdgeInsets.symmetric(
               horizontal: email ? AppSpacing.twoXL : AppSpacing.xl,
-              vertical: AppSpacing.lg,
+              vertical: wallet ? AppSpacing.md : AppSpacing.lg,
             ),
-            constraints: BoxConstraints(minHeight: email ? 56 : 60, maxHeight: email ? 56 : double.infinity),
+            constraints: BoxConstraints(minHeight: wallet ? 48 : email ? 56 : 60, maxHeight: wallet ? 48 : email ? 56 : double.infinity),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(email ? AppRadius.xl : AppRadius.md),
               borderSide: email || cardName ? BorderSide(color: hasError ? AppTokens.statusDanger : AppTokens.borderStrong) : BorderSide.none,
@@ -216,11 +231,13 @@ class AppCodeDigit extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppTokens.radiusMedium),
       border: state == AppCodeDigitState.active
           ? Border.all(color: AppTokens.brandPurple, width: 1.5)
+          : state == AppCodeDigitState.invalid
+          ? Border.all(color: AppTokens.statusDanger, width: 1.5)
           : null,
     ),
     child: state == AppCodeDigitState.active
         ? Container(width: 2, height: 26, color: AppPalette.purple500)
-        : state == AppCodeDigitState.filled
+        : state == AppCodeDigitState.filled || state == AppCodeDigitState.invalid
         ? Text(digit ?? '', style: AppTypography.heading2)
         : null,
   );
@@ -243,27 +260,32 @@ class AppChip extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  /// 기본 칩은 유지하고 거래 요약에는 작은 글자와 카드 색 점을 적용한다.
+  /// 용도에 따라 거래 칩과 둥근 상태 칩을 표시한다.
   Widget build(BuildContext context) {
     final compact = size == AppChipSize.compact;
+    final status = tone == AppChipTone.status;
     final color = switch (tone) {
       AppChipTone.income => AppTokens.brandLime,
       AppChipTone.expense => AppTokens.brandPurple,
-      AppChipTone.neutral || AppChipTone.outline => AppTokens.surface,
+      AppChipTone.neutral => AppTokens.surface,
+      AppChipTone.outline => AppTokens.background,
+      AppChipTone.status => AppTokens.background,
     };
     final textColor = switch (tone) {
       AppChipTone.income => AppTokens.textPrimary,
       AppChipTone.expense => AppTokens.textInverse,
       AppChipTone.neutral || AppChipTone.outline => AppTokens.textPrimary,
+      AppChipTone.status => AppPalette.neutral600,
     };
+    final shape = status ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)) : StadiumBorder(side: tone == AppChipTone.outline ? const BorderSide(color: AppTokens.borderStrong) : BorderSide.none);
     return Material(
       color: color,
-      shape: const StadiumBorder(),
+      shape: shape,
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        customBorder: shape,
         onTap: onTap,
         child: Padding(
-          padding: compact
+          padding: status ? const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6) : compact
               ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
               : const EdgeInsets.symmetric(
                   horizontal: AppSpacing.lg,
@@ -288,7 +310,7 @@ class AppChip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
-                    (compact
+                    (status ? AppTypography.bodyMediumStrong : compact
                             ? AppTypography.caption.copyWith(
                                 fontWeight: FontWeight.w400,
                               )
@@ -407,32 +429,42 @@ class AppSegmentedControl extends StatelessWidget {
     required this.onChanged,
     this.labels = const ['Simple', 'Detail'],
     this.tone = AppSegmentedControlTone.neutral,
+    this.animateSelection = false,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onChanged;
   final List<String> labels;
   final AppSegmentedControlTone tone;
+  final bool animateSelection;
 
   @override
   /// 컬러 헤더에서는 Figma의 반투명 1.2px 테두리와 흰 선택 캡슐을 표시한다.
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(3),
-    height: tone != AppSegmentedControlTone.neutral ? 30 : null,
-    width: tone != AppSegmentedControlTone.neutral ? 136 : null,
+    padding: EdgeInsets.all(tone == AppSegmentedControlTone.wallet ? 4 : 3),
+    height: tone == AppSegmentedControlTone.wallet ? null : tone != AppSegmentedControlTone.neutral ? 30 : null,
+    width: tone == AppSegmentedControlTone.wallet ? double.infinity : tone != AppSegmentedControlTone.neutral ? 136 : null,
     decoration: BoxDecoration(
-      color: tone != AppSegmentedControlTone.neutral
+      color: tone != AppSegmentedControlTone.neutral && tone != AppSegmentedControlTone.wallet
           ? AppTokens.background.withValues(alpha: 0.18)
-          : AppComponentColors.surface,
-      borderRadius: BorderRadius.circular(AppRadius.full),
-      border: tone != AppSegmentedControlTone.neutral
+          : tone == AppSegmentedControlTone.wallet ? AppTokens.surface : AppComponentColors.surface,
+      borderRadius: BorderRadius.circular(tone == AppSegmentedControlTone.wallet ? AppRadius.md : AppRadius.full),
+      border: tone != AppSegmentedControlTone.neutral && tone != AppSegmentedControlTone.wallet
           ? Border.all(
               color: AppTokens.background.withValues(alpha: 0.55),
               width: 1.2,
             )
           : null,
     ),
-    child: Row(
+    child: animateSelection ? LayoutBuilder(builder: (context, constraints) => Stack(children: [
+      AnimatedAlign(
+        alignment: Alignment(-1 + 2 * selectedIndex / (labels.length - 1), 0),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+        child: Container(width: constraints.maxWidth / labels.length, decoration: BoxDecoration(color: AppTokens.background, borderRadius: BorderRadius.circular(AppRadius.full), boxShadow: [BoxShadow(color: AppComponentColors.shadowPurple.withValues(alpha: 45 / 255), blurRadius: 6, offset: const Offset(0, 2))])),
+      ),
+      Row(children: [for (var i = 0; i < labels.length; i++) Expanded(child: _segment(i))]),
+    ])) : Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < labels.length; i++)
@@ -449,15 +481,15 @@ class AppSegmentedControl extends StatelessWidget {
     onTap: () => onChanged(i),
     child: Container(
       alignment: Alignment.center,
-      padding: tone != AppSegmentedControlTone.neutral
+      padding: tone == AppSegmentedControlTone.wallet ? const EdgeInsets.symmetric(vertical: 9) : tone != AppSegmentedControlTone.neutral
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       decoration: BoxDecoration(
-        color: selectedIndex == i ? AppTokens.background : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        boxShadow: selectedIndex != i
+        color: selectedIndex == i && !animateSelection ? AppTokens.background : Colors.transparent,
+        borderRadius: BorderRadius.circular(tone == AppSegmentedControlTone.wallet ? 10 : AppRadius.full),
+        boxShadow: selectedIndex != i || animateSelection
             ? null
-            : tone != AppSegmentedControlTone.neutral
+            : tone != AppSegmentedControlTone.neutral && tone != AppSegmentedControlTone.wallet
             ? [
                 BoxShadow(
                   color: AppComponentColors.shadowPurple.withValues(
@@ -478,7 +510,7 @@ class AppSegmentedControl extends StatelessWidget {
       child: Text(
         labels[i],
         style:
-            (tone != AppSegmentedControlTone.neutral
+                (tone == AppSegmentedControlTone.wallet ? (selectedIndex == i ? AppTypography.labelMedium : AppTypography.bodyMedium) : tone != AppSegmentedControlTone.neutral
                     ? AppTypography.caption.copyWith(
                         fontWeight: selectedIndex == i
                             ? FontWeight.w500
@@ -604,11 +636,13 @@ class AppCardBadge extends StatelessWidget {
     required this.letter,
     this.size = AppCardBadgeSize.small,
     this.color = AppPalette.accentBlue,
+    this.labelColor = AppTokens.background,
   });
 
   final String letter;
   final AppCardBadgeSize size;
   final Color color;
+  final Color labelColor;
 
   @override
   /// 카드 색상과 한 글자를 Figma의 세 크기로 표시한다.
@@ -640,7 +674,7 @@ class AppCardBadge extends StatelessWidget {
         letter,
         maxLines: 1,
         overflow: TextOverflow.clip,
-        style: style.copyWith(color: AppTokens.background),
+        style: style.copyWith(color: labelColor),
       ),
     );
   }
@@ -712,11 +746,13 @@ class AppToast extends StatelessWidget {
     required this.message,
     required this.actionLabel,
     required this.onAction,
+    this.actionColor,
   });
 
   final String message;
   final String actionLabel;
   final VoidCallback onAction;
+  final Color? actionColor;
 
   @override
   /// 짧은 완료 메시지와 되돌리기 등 한 가지 동작을 표시한다.
@@ -748,7 +784,7 @@ class AppToast extends StatelessWidget {
               child: Text(
                 actionLabel,
                 style: AppTypography.labelMedium.copyWith(
-                  color: AppTokens.textInverse,
+                  color: actionColor ?? AppTokens.textInverse,
                 ),
               ),
             ),

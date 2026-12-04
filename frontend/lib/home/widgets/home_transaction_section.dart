@@ -24,6 +24,12 @@ class HomeTransactionSection extends StatelessWidget {
     required this.onCollapseAll,
     required this.onToggleTransaction,
     required this.onOpenNoteEditor,
+    this.onDeleteTransaction,
+    this.showSwipeHint = false,
+    this.onSwipeHintFinished,
+    this.highlightTransactionId,
+    this.highlightTransactionKey,
+    this.onExpandedLayoutComplete,
   });
   final DateTime selectedDate;
   final int view;
@@ -35,15 +41,30 @@ class HomeTransactionSection extends StatelessWidget {
   final VoidCallback onExpand, onCollapse, onCollapseAll;
   final ValueChanged<int> onToggleTransaction;
   final ValueChanged<HomeTransactionData> onOpenNoteEditor;
+  final ValueChanged<HomeTransactionData>? onDeleteTransaction;
+  final bool showSwipeHint;
+  final VoidCallback? onSwipeHintFinished;
+  final String? highlightTransactionId;
+  final GlobalKey? highlightTransactionKey;
+  final VoidCallback? onExpandedLayoutComplete;
 
   /// 전달받은 거래로 날짜별 지출 요약과 상세 목록을 표시한다.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+    curve: Curves.easeInOut,
+    alignment: Alignment.topCenter,
+    onEnd: expanded ? onExpandedLayoutComplete : null,
+    child: _buildContent(context),
+  );
+
+  /// 접힌 카드와 펼친 카드의 내용을 현재 거래 상태에 맞춰 만든다.
+  Widget _buildContent(BuildContext context) {
     final totalCents = transactions.fold<int>(
       0,
       (sum, transaction) => sum + transaction.cents,
     );
-    if (!expanded) {
+    if (!expanded && transactions.isNotEmpty) {
       return _collapsedDaySummary(isToday, totalCents);
     }
     final methodCount = transactions
@@ -54,37 +75,25 @@ class HomeTransactionSection extends StatelessWidget {
       0,
       (sum, transaction) => sum + transaction.itemCount,
     );
-    final weekday = const [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ][selectedDate.weekday - 1];
     return Container(
       key: const Key('home-day-summary'),
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xl,
-        18,
-        AppSpacing.xl,
-        AppSpacing.md,
-      ),
+      padding: const EdgeInsets.all(AppSpacing.xl),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppTokens.background,
         border: Border.all(color: AppTokens.borderSubtle),
         borderRadius: BorderRadius.circular(AppRadius.lg),
       ),
-      child: Column(
+      child: AppSwipeActionsGroup(
+        key: ValueKey(DateUtils.dateOnly(selectedDate)),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
             key: const Key('home-day-detail-toggle'),
-            onTap: onCollapse,
+            onTap: expanded ? onCollapse : onExpand,
             child: Row(
               children: [
                 Expanded(
@@ -94,9 +103,10 @@ class HomeTransactionSection extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '$weekday, ${homeMonths[selectedDate.month - 1]} ${selectedDate.day}',
-                          style: AppTypography.bodyMediumStrong,
+                          '${homeMonths[selectedDate.month - 1]} ${selectedDate.day}',
+                          style: AppTypography.bodyLargeStrong,
                         ),
+                        const SizedBox(height: 2),
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 168),
                           child: Text(
@@ -112,45 +122,16 @@ class HomeTransactionSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 28),
+                const SizedBox(width: 12),
                 Text(
-                  formatHomeMoney(totalCents),
-                  style: AppTypography.heading2,
+                  transactions.isEmpty ? '\$0' : formatHomeMoney(totalCents),
+                  style: AppTypography.heading3,
                 ),
-                const SizedBox(width: 6),
-                const AppChevronDown(key: Key('home-day-detail-chevron')),
+                const SizedBox(width: 8),
+                SizedBox(width: 28, height: 28, child: Center(child: RotatedBox(quarterTurns: transactions.isEmpty && !expanded ? 2 : 0, child: const AppChevronDown(key: Key('home-day-detail-chevron'))))),
               ],
             ),
           ),
-          if (transactions.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: SizedBox(
-                key: const Key('home-day-method-bar'),
-                height: 8,
-                child: Row(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < transactions.length;
-                      index++
-                    ) ...[
-                      if (index > 0) const SizedBox(width: 2),
-                      Expanded(
-                        flex: transactions[index].cents > 0
-                            ? transactions[index].cents
-                            : 1,
-                        child: ColoredBox(
-                          color: transactions[index].method.color,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
           for (final (index, transaction) in transactions.indexed) ...[
             const SizedBox(height: 10),
             Divider(
@@ -159,32 +140,13 @@ class HomeTransactionSection extends StatelessWidget {
               color: AppTokens.borderSubtle,
             ),
             const SizedBox(height: 10),
-            _merchant(transaction, index),
-          ],
-          if (expandedTransactions.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            InkWell(
-              key: const Key('home-day-collapse-all'),
-              onTap: onCollapseAll,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: AppTokens.surface,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'Collapse All',
-                  style: AppTypography.labelMedium.copyWith(
-                    color: AppPalette.neutral600,
-                  ),
-                ),
-              ),
-            ),
+            if (transaction.id == highlightTransactionId)
+              KeyedSubtree(key: highlightTransactionKey, child: _merchant(context, transaction, index))
+            else
+              _merchant(context, transaction, index),
           ],
         ],
+        ),
       ),
     );
   }
@@ -233,6 +195,8 @@ class HomeTransactionSection extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(amountLabel, style: AppTypography.heading3),
+                  const SizedBox(width: 6),
+                  const AppChevronDown(),
                 ],
               );
             }
@@ -271,7 +235,7 @@ class HomeTransactionSection extends StatelessWidget {
                   ),
                 ),
                 if (chips.isNotEmpty) const SizedBox(width: 6),
-
+                const AppChevronDown(),
               ],
             );
           },
@@ -280,8 +244,9 @@ class HomeTransactionSection extends StatelessWidget {
     );
   }
 
-  /// 가게 행을 누르면 품목을 펼치고, 메모가 있으면 접힌 상태에도 보여준다.
+  /// 가게 행을 누르면 품목과 메모를 펼친다.
   Widget _merchant(
+    BuildContext context,
     HomeTransactionData transaction,
     int index,
   ) {
@@ -291,7 +256,20 @@ class HomeTransactionSection extends StatelessWidget {
     return Column(
       key: Key('home-merchant-group-$index'),
       children: [
-        InkWell(
+        AppSwipeActions(
+          itemId: transaction.id,
+          actionsAlignment: Alignment.topRight,
+          showHint: showSwipeHint && index == 0,
+          onHintFinished: onSwipeHintFinished,
+          actions: [
+            _swipeAction('Edit expense', 'assets/home/swipe_edit.svg', AppTokens.surface, () {
+              // TODO: 팀원이 만든 공통 거래 입력 화면을 수정 모드로 연결한다.
+            }),
+            const SizedBox(width: 6),
+            _swipeAction('Delete expense', 'assets/home/swipe_delete.svg', AppTokens.statusDanger, () => onDeleteTransaction?.call(transaction)),
+          ],
+          childBuilder: (context, reveal) => Column(mainAxisSize: MainAxisSize.min, children: [
+          InkWell(
           key: Key('home-merchant-$index-${transaction.merchant}'),
           onTap: () => onToggleTransaction(index),
           child: Padding(
@@ -301,7 +279,7 @@ class HomeTransactionSection extends StatelessWidget {
                 if (transaction.method.previewAsset != null)
                   SvgPicture.asset('assets/home/${transaction.method.previewAsset}', key: Key('home-merchant-icon-$index-${transaction.merchant}'))
                 else
-                  Container(key: Key('home-merchant-icon-$index-${transaction.merchant}'), width: 32, height: 32, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: transaction.method.color, shape: BoxShape.circle))),
+                  Container(key: Key('home-merchant-icon-$index-${transaction.merchant}'), width: 34, height: 34, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: transaction.method.color, shape: BoxShape.circle))),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -310,6 +288,8 @@ class HomeTransactionSection extends StatelessWidget {
                       Text(
                         transaction.merchant,
                         style: AppTypography.bodyMediumStrong,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         '${transaction.method.name} · '
@@ -325,19 +305,32 @@ class HomeTransactionSection extends StatelessWidget {
                   formatHomeMoney(transaction.cents),
                   style: AppTypography.bodyMediumStrong,
                 ),
-                const SizedBox(width: 6),
-                SvgPicture.asset(
+                const SizedBox(width: 8),
+                SizedBox(width: 28, height: 28, child: Center(child: SvgPicture.asset(
                   'assets/home/${expanded ? 'imgDayChevronUp.svg' : 'imgDayChevron.svg'}',
                   key: Key('home-merchant-chevron-$index'),
-                ),
-                const SizedBox(width: AppSpacing.sm),
+                ))),
               ],
             ),
           ),
+          ),
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (expanded) for (final item in transaction.items) _item(item, rightPadding: 36 - 4 * reveal),
+            if (expanded && ((note?.trim().isNotEmpty ?? false) || (transaction.items.isNotEmpty && noteEditable))) _merchantNote(transaction, index, note),
+          ]),
         ),
-        if (expanded)
-          for (final item in transaction.items) _item(item),
-        if ((note?.trim().isNotEmpty ?? false) || (expanded && noteEditable)) ...[
+          ]),
+        ),
+      ],
+    );
+  }
+
+  /// 펼친 거래 아래에 메모와 편집 동작을 표시한다.
+  Widget _merchantNote(HomeTransactionData transaction, int index, String? note) => Column(children: [
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.only(left: 44, top: 2),
@@ -361,7 +354,7 @@ class HomeTransactionSection extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          SvgPicture.asset('assets/home/imgDayPencil.svg'),
+                          SvgPicture.asset('assets/home/imgDayNote.svg'),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
@@ -390,13 +383,26 @@ class HomeTransactionSection extends StatelessWidget {
                     ),
                   ),
           ),
-        ],
-      ],
-    );
-  }
+        ]);
+
+  /// 스와이프 후 표시할 거래 동작 아이콘을 같은 크기로 제공한다.
+  Widget _swipeAction(String label, String asset, Color color, VoidCallback onTap) => Semantics(
+    label: label,
+    button: true,
+    child: Material(
+      color: color,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: Key('home-swipe-$label'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(width: 40, height: 40, child: Center(child: SvgPicture.asset(asset))),
+      ),
+    ),
+  );
 
   /// 품목명과 카테고리는 왼쪽에서 줄바꿈하고 금액은 오른쪽 20px 패딩에 맞춘다.
-  Widget _item(HomeTransactionItem item) {
+  Widget _item(HomeTransactionItem item, {double rightPadding = 0}) {
     final badge = item.category == null ? null : Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -415,7 +421,7 @@ class HomeTransactionSection extends StatelessWidget {
     );
     return Padding(
       key: Key('home-item-${item.name}'),
-      padding: const EdgeInsets.only(left: 44, top: 10),
+      padding: EdgeInsets.only(left: 44, top: 10, right: rightPadding),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -439,7 +445,7 @@ class HomeTransactionSection extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 12),
           amount,
         ],
       ),

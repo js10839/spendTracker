@@ -30,7 +30,7 @@ spendTracker/
 * Python 3.12
 * uv
 * Access to the team's Supabase project (PostgreSQL and Auth)
-* Nginx for deployment with request size and IP rate limits (installation below)
+* Docker Engine and the Compose plugin on the EC2 deployment host
 
 ## Backend setup
 
@@ -144,7 +144,7 @@ Operators can retry pending requests from `backend/` with `uv run python -m app.
 ## Receipt parsing API
 
 `POST /receipts/parse` accepts a `multipart/form-data` image in the `file` field
-and does not require a login or access token. Set
+for guests and signed-in members. Set
 `OPENAI_API_KEY` in `backend/.env`; optionally set `OPENAI_RECEIPT_MODEL`.
 Supported formats are JPEG, PNG, WEBP, and MPO, up to 10 MiB and 32 million pixels.
 
@@ -153,32 +153,30 @@ curl http://127.0.0.1:8000/receipts/parse \
   -F "file=@/path/to/receipt.jpg"
 ```
 
+Member requests send `Authorization: Bearer <access_token>`. Each successful result with at least one item uses one scan, including results requiring review. A failed parse uses zero. After a successful member scan, refresh `GET /users/me` and render `receipt_quota.remaining` and `receipt_quota.limit`. The free allowance is 15 per calendar month and `receipt_quota.resets_at` is the first instant of the next month in UTC. Exhausting the member allowance returns HTTP 429 with detail `Monthly receipt scan limit reached`. Requests without an Authorization header use the guest path.
+
 The response contains `receipt` (merchant, location, date, currency, items, tax,
 tip, total) and `validation` (status, calculated_total, receipt_total, difference,
 item_count, issues). Monetary amounts are JSON strings. A `review` status is a
 successful parse requiring user review, such as when totals differ. This endpoint
 uses the fixed categories in `app/receipts/schemas.py` and does not save a transaction
-or receipt image. The DB-driven schema in `schemas_DB.py` is not used here.
+or receipt image.
 
 Errors: 413 for oversized files; 422 for missing, empty, invalid, or unsupported
 images; 502 for parsing provider/output failures; 503 if the API key is missing;
 504 for provider timeouts. Try the upload directly through `/docs`.
 
-### Deployment
-
-Install Nginx on the deployment server first. For Ubuntu:
+To run a local receipt check with category names from the configured database,
+use the standalone script with the schema in `app/receipts/schemas_from_db.py`:
 
 ```bash
-sudo apt update
-sudo apt install nginx
-nginx -v
+cd backend
+uv run python scripts/parse_receipt_with_db_categories.py /path/to/receipt.jpg --output outputs/result_DB.json
 ```
 
-See the [Ubuntu installation guide](https://ubuntu.com/server/docs/how-to/web-services/install-nginx/).
-For local installation on macOS with Homebrew, use `brew install nginx`
-([Homebrew formula](https://formulae.brew.sh/formula/nginx)); 
+### Deployment
 
-The supplied Nginx proxy limits request bodies to 11 MiB and receipt parsing to an average of 5 requests per minute per IP, including Guests. **Installation alone does not enable these limits;** apply the supplied configuration using the [Nginx deployment guide](docs/nginx-deployment.md) for setup, policy details, and verification commands.
+The EC2 deployment runs FastAPI and Nginx in Compose. Only Nginx publishes ports. Follow the [EC2 deployment guide](docs/nginx-deployment.md) for HTTPS, Supabase migration checks, receipt upload limits, and the Render cutover.
 
 ## Frontend setup
 

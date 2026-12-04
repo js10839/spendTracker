@@ -81,9 +81,11 @@ def test_missing_upload(client):
     assert client.post("/receipts/parse").status_code == 422
 
 
-def test_parse_has_no_security_requirement():
+def test_parse_allows_guest_or_bearer():
+    """게스트와 회원 두 방식을 모두 공개 계약에 포함한다."""
     operation = app.openapi()["paths"]["/receipts/parse"]["post"]
-    assert not operation.get("security")
+    assert {} in operation["security"]
+    assert {"HTTPBearer": []} in operation["security"]
 
 
 def test_prepare_uploaded_image():

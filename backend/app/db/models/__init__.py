@@ -7,6 +7,8 @@ from app.db.models.income_source import IncomeSource
 from app.db.models.ledger import Ledger
 from app.db.models.ledger_member import LedgerMember
 from app.db.models.payment_method import PaymentMethod
+from app.db.models.receipt_scan import ReceiptScan
+from app.db.models.recovery_request import RecoveryRequest
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
 from app.db.models.user import User
@@ -19,6 +21,8 @@ __all__ = [
     "Ledger",
     "LedgerMember",
     "PaymentMethod",
+    "ReceiptScan",
+    "RecoveryRequest",
     "Transaction",
     "TransactionItem",
     "User",

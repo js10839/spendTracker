@@ -123,6 +123,9 @@ class ApiClient {
     return _send(request, requestTimeout ?? timeout);
   }
 
+  /// 인증된 삭제 요청을 보낸다.
+  Future<Object?> deleteJson(List<String> pathSegments) => _request('DELETE', pathSegments);
+
   Future<Object?> _request(
     String method,
     List<String> pathSegments, {

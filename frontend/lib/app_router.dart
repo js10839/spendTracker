@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'home/home_page.dart';
+import 'dashboard/dashboard_page.dart';
+import 'dashboard/dashboard_motion.dart';
+import 'navigation/main_tab_switch.dart';
 import 'profile/profile_page.dart';
+import 'wallet/wallet_page.dart';
 import 'auth/login_email_page.dart';
 import 'auth/login_code_page.dart';
 import 'auth/signup_page.dart';
@@ -18,14 +22,28 @@ import 'onboarding/onboarding_ready_page.dart';
 import 'onboarding/onboarding_setting_up_page.dart';
 import 'onboarding/onboarding_summary.dart';
 import 'onboarding/onboarding_setup_intro_page.dart';
+import 'onboarding/onboarding_motion.dart';
 import 'splash/splash_page.dart';
+import 'navigation/swipe_back.dart';
+
+final swipeBackRouteObserver = SwipeBackRouteObserver();
 
 /// 앱의 화면 경로를 한곳에서 관리한다.
 // TODO: 공유 딥링크가 추가되면 인증 전 목적지를 보관하고 bootstrap 성공 후 유효한 경로로 복원한다.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
+  observers: [swipeBackRouteObserver],
   routes: [
-    GoRoute(path: '/profile', name: 'profile', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => ProfilePage(isMember: state.extra == true)),
+    GoRoute(path: '/wallet', name: 'wallet', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => WalletPage(isMember: state.extra == true)),
+    GoRoute(
+      path: '/profile',
+      name: 'profile',
+      redirect: (_, state) =>
+          state.extra is bool ? null : _homeRedirect(state.extra),
+      builder: (context, state) => ProfilePage(
+        isMember: state.extra == true || state.extra is MemberHomeAccess,
+      ),
+    ),
     GoRoute(
       path: '/splash',
       name: 'splash',
@@ -42,18 +60,62 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/',
       name: 'home',
-      redirect: (context, state) {
-        final auth = AuthService.instance;
-        final access = state.extra;
-        if (access is MemberHomeAccess && access.matches(auth)) {
-          return null;
-        }
-        if (access is GuestHomeAccess && auth.currentUserId == null) {
-          return null;
-        }
-        return '/splash';
+      redirect: (_, state) => _homeRedirect(_homeAccess(state.extra)),
+      pageBuilder: (context, state) {
+        final access = _homeAccess(state.extra);
+        final child = HomePage(
+          isMember: access is MemberHomeAccess,
+          onDashboard: (fromHome) => context.push<Object?>(
+            '/dashboard',
+            extra: (access: access, fromHome: fromHome),
+          ),
+          onProfile: () => context.push<Object?>('/profile', extra: access),
+        );
+        return state.extra is OnboardingHomeTransition
+            ? onboardingFadePage(context, state, child)
+            : MaterialPage<void>(key: state.pageKey, child: child);
       },
-      builder: (context, state) => HomePage(isMember: AuthService.instance.currentUserId != null),
+    ),
+    GoRoute(
+      path: '/dashboard',
+      name: 'dashboard',
+      redirect: (_, state) => _homeRedirect(_dashboardAccess(state.extra)),
+      pageBuilder: (context, state) {
+        final entry = state.extra;
+        final access = _dashboardAccess(entry);
+        final fromHome =
+            entry is ({Object? access, bool fromHome}) && entry.fromHome;
+        return CustomTransitionPage<Object?>(
+          key: state.pageKey,
+          transitionDuration: dashboardDuration(
+            context,
+            fromHome ? dashboardHomeDuration : dashboardFadeDuration,
+          ),
+          reverseTransitionDuration: dashboardDuration(
+            context,
+            dashboardHomeDuration,
+          ),
+          transitionsBuilder: (_, animation, _, child) => dashboardFade(
+            animation,
+            child,
+            curve: fromHome || animation.status == AnimationStatus.reverse
+                ? dashboardEaseInOut
+                : dashboardEaseOut,
+          ),
+          child: DashboardPage(
+            isMember: access is MemberHomeAccess,
+            onHome: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/', extra: access);
+              }
+            },
+            onWallet: () => context.pop(const MainTabSwitch(3)),
+            onProfile: () => context.pop(const MainTabSwitch(4)),
+          ),
+        );
+      },
     ),
     // TODO: 로그아웃 및 앱 사용 중 세션 무효화 시 온보딩으로 이동한다.
     GoRoute(
@@ -61,44 +123,62 @@ final GoRouter appRouter = GoRouter(
       name: 'signup',
       redirect: (context, state) {
         final access = state.extra;
-        return access is MemberHomeAccess && access.onboardingRequired && access.matchesSession(AuthService.instance) ? null : '/splash';
+        return access is MemberHomeAccess &&
+                access.onboardingRequired &&
+                access.matchesSession(AuthService.instance)
+            ? null
+            : '/splash';
       },
-      builder: (context, state) => const SignupPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const SignupPage()),
     ),
     GoRoute(
       path: '/login',
       name: 'login-email',
-      builder: (context, state) => const LoginEmailPage(),
+      pageBuilder: (context, state) {
+        const child = LoginEmailPage();
+        if (state.extra != dashboardDetailOrigin) {
+          return onboardingFadePage(context, state, child);
+        }
+        final duration = dashboardDuration(context, dashboardFadeDuration);
+        return CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionDuration: duration,
+          reverseTransitionDuration: duration,
+          transitionsBuilder: (_, animation, _, child) =>
+              dashboardFade(animation, child),
+          child: child,
+        );
+      },
     ),
     GoRoute(
       path: '/login/code',
       name: 'login-code',
-      builder: (context, state) => LoginCodePage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, LoginCodePage(
         email: state.extra is String ? state.extra as String : '',
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/ready',
       name: 'onboarding-ready',
-      builder: (context, state) => const OnboardingReadyPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingReadyPage()),
     ),
     GoRoute(
       path: '/onboarding/setup/reminders',
       name: 'onboarding-reminders',
-      builder: (context, state) => OnboardingRemindersPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingRemindersPage(
         summary: state.extra is OnboardingSummary
             ? state.extra as OnboardingSummary
             : const OnboardingSummary(),
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/setting-up',
       name: 'onboarding-setting-up',
-      builder: (context, state) => OnboardingSettingUpPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingSettingUpPage(
         summary: state.extra is OnboardingSummary
             ? state.extra as OnboardingSummary
             : const OnboardingSummary(),
-      ),
+      )),
     ),
     // TODO: 수입 설정을 다시 포함할 때 연결한다.
     // GoRoute(path: '/onboarding/setup/income', name: 'onboarding-income',
@@ -110,19 +190,19 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/onboarding/setup/closing',
       name: 'onboarding-closing',
-      builder: (context, state) => OnboardingClosingPage(
+      pageBuilder: (context, state) => onboardingFadePage(context, state, OnboardingClosingPage(
         cards: (state.extra as List<String>?) ?? const [],
-      ),
+      )),
     ),
     GoRoute(
       path: '/onboarding/setup/cards',
       name: 'onboarding-cards',
-      builder: (context, state) => const OnboardingCardsPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingCardsPage()),
     ),
     GoRoute(
       path: '/onboarding/setup',
       name: 'onboarding-setup',
-      builder: (context, state) => const OnboardingSetupIntroPage(),
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const OnboardingSetupIntroPage()),
     ),
     GoRoute(
       path: '/onboarding',
@@ -146,3 +226,16 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+
+String? _homeRedirect(Object? access) {
+  final auth = AuthService.instance;
+  if (access is MemberHomeAccess && access.matches(auth)) return null;
+  if (access is GuestHomeAccess && auth.currentUserId == null) return null;
+  return '/splash';
+}
+
+Object? _dashboardAccess(Object? entry) =>
+    entry is ({Object? access, bool fromHome}) ? entry.access : entry;
+
+Object? _homeAccess(Object? entry) =>
+    entry is OnboardingHomeTransition ? entry.access : entry;

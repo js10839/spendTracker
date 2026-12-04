@@ -2,6 +2,7 @@ import '../data/ledgers/ledger_repository.dart';
 import '../data/categories/category_repository.dart';
 import '../data/transactions/transaction_repository.dart';
 import '../data/transactions/transaction_search.dart';
+import '../data/income/income_repository.dart';
 import 'calendar_controller.dart';
 import 'calendar_data_source.dart';
 
@@ -20,6 +21,18 @@ class CalendarAccess {
 
   /// 거래 메모 저장을 거래 저장소에 위임한다.
   Future<void> updateTransactionMemo(String ledgerId, String transactionId, String text) => TransactionRepository(ledgers.api).updateMemo(ledgerId, transactionId, text);
+
+  /// 거래 삭제를 저장소에 위임한다.
+  Future<void> deleteTransaction(String ledgerId, String transactionId) => TransactionRepository(ledgers.api).delete(ledgerId, transactionId);
+
+  /// 삭제된 거래의 복구를 저장소에 위임한다.
+  Future<void> undoDeleteTransaction(String ledgerId, String transactionId) => TransactionRepository(ledgers.api).undoDelete(ledgerId, transactionId);
+
+  /// 예정 수입 조회를 수입 저장소에 위임한다.
+  Future<List<IncomePlan>> loadIncomePlans(String ledgerId) => IncomeRepository(ledgers.api).listPlans(ledgerId);
+
+  /// 사용자가 확인한 수입 회차를 확정한다.
+  Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan);
 
   /// 가계부를 조회한 뒤 현재 MVP의 단일 가계부 달력을 준비한다.
   Future<CalendarController> open() async {

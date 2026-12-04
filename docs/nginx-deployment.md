@@ -1,145 +1,174 @@
-# Nginx Deployment
+# EC2에 FastAPI 배포하기
 
-[`deploy/nginx/spendtracker.conf`](../deploy/nginx/spendtracker.conf)를 사용해 프록시를 배포하고 요청 제한을 확인하는 방법을 설명합니다.
-별도 안내가 없으면 명령어는 저장소 루트에서 실행합니다.
+Ubuntu 24.04 EC2 한 대에서 Nginx가 외부 요청을 받아 Compose 내부의 `api:8000`으로 전달한다. 데이터와 계정은 기존 Supabase 프로젝트를 계속 사용한다. 아래 명령은 Ubuntu의 Bash와 기본 SSH 사용자 `ubuntu`를 기준으로 한다.
 
-아래 명령들은 systemd를 사용하는 ***Linux 배포 서버*** 기준입니다. 
+## 1. 최초 1회 준비
 
-
-아래 명령어로르 통해 배포 서버에 Nginx를 설치합니다. 
-
-```bash
-sudo apt update
-sudo apt install nginx
-nginx -v
-```
-
-### 주요기능 
-0. Config 적용
-1. 요청 본문 크기 제한
-2. IP별 영수증 파싱 요청 횟수 제한 
-
-
-## 0. Config 적용
-
-`proxy_request_buffering`설정을 통해, 요청 본문을 모두 받은 뒤 백엔드에 전달하도록 버퍼링을 활성화했습니다. `Content-Length`가 없는 청크 전송에도 적용됩니다. 
-
-Nginx가 설치된 호스트에서 FastAPI를 루프백 주소에 바인딩해 실행합니다.
+1. EC2에 고정 공인 IPv4(Elastic IP)를 연결하고 API 전용 도메인(예: `api.dadali.app`)의 A 레코드를 그 IP로 지정한다. Cloudflare에서는 이 레코드를 **DNS only**로 둔다. Nginx가 직접 접속한 IP로 요청 횟수를 세므로 프록시를 켜면 여러 사용자가 한 한도를 공유할 수 있다. IPv4만 운영할 때에는 이 이름에 AAAA 레코드를 게시하지 않는다.
+2. 보안 그룹 인바운드는 TCP 80·443을 인터넷에 열고 SSH 22는 관리자 IP로 제한한다. FastAPI 8000은 Compose 내부에서만 사용한다. 아웃바운드는 기존 Supabase DB 연결 포트와 Auth·OpenAI 등 HTTPS 서비스에 도달해야 한다.
+3. 새 EC2에서 Docker Engine과 Compose 플러그인, 인증서 갱신을 담당할 Certbot을 설치한다. 80·443은 컨테이너의 Nginx가 사용한다. [Docker 공식 Ubuntu 설치 문서](https://docs.docker.com/engine/install/ubuntu/)
 
 ```bash
-cd backend
-uv run fastapi run app/main.py --host 127.0.0.1 --port 8000
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git certbot
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "$VERSION_CODENAME")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker compose version
 ```
 
-저장소 루트에서 별도 터미널을 통해 프록시 설정을 설치하고, 문법 검사 후 다시 불러옵니다.
-아래 명령은 `/etc/nginx/conf.d/`가 기존 Nginx의 `http` 블록에서 포함되고,
-systemd로 Nginx를 관리하는 환경을 기준으로 합니다.
-
-1. 프로젝트 설정 파일을 Nginx가 읽는 설정 폴더로 복사합니다. 
-2. Nginx 설정에 문법 오류가 없는지 검사합니다. 
-3. 실행 중인 Nginx가 수정된 설정을 다시 읽도록 합니다. 
+저장소를 가져온 뒤 이후 명령은 모두 **`backend/` 디렉터리에서** 실행한다. 비공개 저장소라면 EC2에 읽기 권한을 먼저 부여한다.
 
 ```bash
-sudo install -m 644 deploy/nginx/spendtracker.conf /etc/nginx/conf.d/spendtracker.conf
-sudo nginx -t
-sudo systemctl reload nginx
+cd /home/ubuntu
+git clone https://github.com/js10839/spendTracker.git
+cd spendTracker/backend
+(umask 077 && cp -n .env.example .env)
+nano .env
+sudo install -d -m 0755 /var/www/spendtracker-acme
 ```
 
-8080 포트에서 Nginx 요청을 받습니다. 운영 환경에서는 HTTPS 진입점의 요청을
-8080 포트로 전달하거나, `server` 블록에 환경에 맞는 TLS 리스너와 인증서를 추가합니다.
-크기·횟수 제한을 우회할 수 없도록, 실제 배포 시 **8000 포트는 외부에 공개하지 마세요.**
-기존 게이트웨이로 Nginx를 대체한다면 같은 제한과 요청 본문 전체 버퍼링을 적용해야 합니다.
-개발 중 8000 포트로 직접 보내는 요청에는 Nginx의 제한이 적용되지 않습니다.
+[`.env.example`](../backend/.env.example)을 기준으로 Render에서 사용하던 `DB_URL`과 `SUPABASE_URL`을 입력한다. 계정 삭제, 영수증 파싱, 은행 휴일 동기화를 운영한다면 각각의 키도 옮긴다. Compose가 특수문자를 보간하지 않도록 필요한 값은 작은따옴표로 감싼다. 실제 비밀값은 EC2의 `.env`에만 보관한다. 처음에는 `NGINX_MODE`를 생략한다.
 
-정상 연결 여부는 서버에서 확인할 수 있습니다.
-```bash
-curl http://127.0.0.1:8080/health/live
-```
-
-
-## 1. 요청 본문 크기 제한
-
-[Nginx 설정](../deploy/nginx/spendtracker.conf)을 적용하여 큰 요청이 FastAPI에 도달하기 전에 차단합니다. 모든 경로에서 **요청 본문 전체**를 11 MiB로 제한합니다. 이미지 10 MiB와 multipart 부가 데이터 최대 1 MiB를 고려한 값이며,
-초과하면 JSON `detail`과 함께 HTTP 413을 반환합니다.
-API에서도 이미지 파일에 대한 10 MiB 제한을 별도로 적용합니다.
-
-
-### (테스트) 크기 제한 검증
-
-11 MiB보다 큰 요청 본문을 프록시로 전송합니다. HTTP 413이 반환되고,
-FastAPI 접근 로그에는 해당 요청이 남지 않아야 합니다. 
-
-1. 테스트용 12MiB 임시 파일 생성
-2. Nginx의 8080포트로 일반 파일 업로드
-3. 전체 크기를 미리 알리지 않는 청크 업로드 
+## 2. HTTP로 처음 기동하고 DB revision 확인
 
 ```bash
-python3 -c 'from pathlib import Path; Path("/tmp/spendtracker-oversized.bin").write_bytes(b"x" * (12 * 1024 * 1024))'
-
-curl -i http://127.0.0.1:8080/receipts/parse \
-  -F 'file=@/tmp/spendtracker-oversized.bin'
-
-curl -i --http1.1 http://127.0.0.1:8080/receipts/parse \
-  -H 'Transfer-Encoding: chunked' -H 'Expect:' \
-  -F 'file=@/tmp/spendtracker-oversized.bin'
+sudo docker compose config --quiet
+sudo docker compose build --pull api
+sudo docker compose pull nginx
+sudo docker compose run --rm --no-deps api alembic heads
+sudo docker compose run --rm --no-deps api alembic current
 ```
 
-10 MiB 이하의 정상 이미지도 8080 포트로 업로드해
-일반 multipart 요청이 API까지 전달되는지 확인합니다.
-
-## 2. 영수증 파싱 IP별 요청 횟수 제한
-
-같은 Nginx 설정에서 `POST /receipts/parse`와 `POST /receipts/parse/`를
-**IP당 평균 분당 5회**로 제한합니다. Guest와 로그인 사용자 모두 적용됩니다.
-두 경로는 쿼리 파라미터와 관계없이 같은 한도를 공유합니다.
-최대 5회의 연속 요청을 즉시 허용하며, 이후 12초마다 1회씩 요청 가능 횟수가 회복됩니다.
-
-
-추후 다른 경로와 CORS `OPTIONS`를 포함한 다른 HTTP 메서드에도 한도를 추가할 수 있습니다. 
-제한 검사를 통과한 요청은 이후 백엔드가 거부하거나 파싱에 실패하더라도 횟수에 포함됩니다.
-
-한도를 초과한 요청은 FastAPI나 OpenAI에 전달하지 않고,
-HTTP **429**, JSON `detail`, `Retry-After: 12` 헤더를 반환합니다.
-정책을 조정할 때는 `rate=5r/m`, `burst=4`, 재시도 헤더와 안내 문구를 함께 검토하세요.
-이 설정은 **요청 빈도를 제한**하며, 전체 일일 사용량이나 비용 상한을 보장하지는 않습니다.
-
-### 프록시 뒤에서 클라이언트 IP 식별
-
-제한 기준은 연결한 클라이언트의 IP입니다. 클라이언트가 임의로 보낸
-`X-Forwarded-For` 헤더를 그대로 신뢰하지 않습니다.
-Nginx 앞에 로드 밸런서나 CDN이 있다면, Nginx에는 사용자가 아니라 중간 서버의 IP가 보입니다. 
-신뢰하는 프록시 주소만 `set_real_ip_from`으로 지정하고 해당 서비스가 안내하는 클라이언트 IP 헤더를 `real_ip_header`로 설정해야 합니다.
-그렇지 않으면 프록시 뒤의 모든 사용자가 하나의 한도를 공유하게 됩니다.
-임의의 클라이언트가 보낸 IP 헤더를 신뢰하도록 설정하지 마세요.
-같은 공인 IP를 사용하는 사용자도 한도를 공유합니다.
-
-``` bash
-사용자 → 로드 밸런서 → Nginx → FastAPI
-```
-
-
-### (테스트) 횟수 제한 검증
-
-위 절차에 따라 설정을 설치하고 다시 불러온 뒤, 이미지를 생략한 요청으로 확인합니다.
-해당 검증은 OpenAI를 직접적으로 호출하지 않습니다.
-아직 사용하지 않은 IP별 한도에서 시작하거나, 60초 동안 요청을 보내지 않은 뒤 실행합니다.
+`heads`는 이미지에 포함된 migration, `current`는 연결된 Supabase DB의 revision을 보여준다. 같으면 다음 기동 단계로 간다. DB가 뒤처져 있으면 Render와 같은 DB를 쓰는 점을 고려해 변경 내용과 기존 앱 호환성을 먼저 확인한다. migration이 필요한 배포에서만 아래 명령을 한 번 실행한다.
 
 ```bash
-for attempt in 1 2 3 4 5 6; do
-  curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
-    http://127.0.0.1:8080/receipts/parse
+sudo docker compose run --rm --no-deps api alembic upgrade head
+sudo docker compose run --rm --no-deps api alembic current
+```
+
+```bash
+sudo docker compose up -d --wait
+sudo docker compose exec -T nginx nginx -t
+sudo docker compose ps
+sudo docker compose logs --tail 50 api nginx
+curl -fsS http://127.0.0.1/health/live
+```
+
+기대 응답은 `{"status":"ok"}`다. 이 요청은 Nginx와 FastAPI 프로세스를 확인한다. 회원 토큰을 보내는 검증은 HTTPS를 활성화한 뒤 수행한다. 두 서비스의 `restart: unless-stopped`와 Docker의 systemd 자동 시작 설정이 EC2 재부팅 후 컨테이너를 다시 띄운다.
+
+## 3. 운영 HTTPS와 자동 갱신
+
+아래 변수는 실제 DNS에 등록한 API 도메인으로 설정한다. 외부 기기에서 `http://도메인/health/live`에 접근할 수 있는지 확인한다. Certbot은 공개 80번 포트의 `/.well-known/acme-challenge/`로 도메인 소유를 검증한다. 인증서 이름은 저장소 TLS 설정과 같은 `spendtracker-api`를 사용한다.
+
+```bash
+API_DOMAIN=api.dadali.app
+sudo certbot certonly --webroot -w /var/www/spendtracker-acme \
+  --cert-name spendtracker-api -d "$API_DOMAIN"
+sudo env NGINX_MODE=https docker compose run --rm --no-deps nginx nginx -t
+```
+
+검사가 성공하면 **EC2의 `backend/.env`**에 `NGINX_MODE=https`를 한 줄 추가하고 Nginx를 다시 생성한다. Compose는 [공통 프록시 설정](../deploy/nginx/spendtracker.conf)에 [HTTPS 리스너](../deploy/nginx/https/listener.conf)를 조합한다. HTTP에서 인증서 검증 요청은 그대로 받고 다른 경로는 HTTPS로 308 리다이렉트한다.
+
+```bash
+sudo docker compose up -d --no-deps --force-recreate nginx
+sudo docker compose exec -T nginx nginx -t
+curl -sSI "http://$API_DOMAIN/health/live"
+curl -fsS "https://$API_DOMAIN/health/live"
+```
+
+Certbot이 새 인증서를 저장하면 Nginx가 읽어야 한다. EC2에서 아래 훅과 타이머를 한 번 설치한다. 훅은 Compose 프로젝트명 `spendtracker`와 서비스명 `nginx`로 실행 중인 컨테이너를 찾는다. [Certbot 갱신·배포 훅 문서](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
+
+```bash
+sudo install -d /etc/letsencrypt/renewal-hooks/deploy
+sudo tee /etc/letsencrypt/renewal-hooks/deploy/spendtracker-nginx >/dev/null <<'HOOK'
+#!/bin/sh
+set -eu
+[ "$RENEWED_LINEAGE" = /etc/letsencrypt/live/spendtracker-api ] || exit 0
+id=$(/usr/bin/docker ps -q --filter label=com.docker.compose.project=spendtracker --filter label=com.docker.compose.service=nginx)
+/usr/bin/docker exec "$id" nginx -t
+/usr/bin/docker exec "$id" nginx -s reload
+HOOK
+sudo chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/spendtracker-nginx
+sudo systemctl enable --now certbot.timer
+sudo certbot renew --cert-name spendtracker-api --dry-run --run-deploy-hooks
+systemctl list-timers certbot.timer
+```
+
+## 4. AI 호출 없이 프록시 정책 검증
+
+`BASE_URL="https://$API_DOMAIN"`을 사용한다. 최초 HTTP 단계에서 EC2 내부를 검증하려면 `BASE_URL=http://127.0.0.1`로 설정한다.
+
+```bash
+BASE_URL="https://$API_DOMAIN"
+probe_file=$(mktemp)
+truncate -s 12M "$probe_file"
+curl -sS -i -F "file=@$probe_file" "$BASE_URL/receipts/parse"
+rm -- "$probe_file"
+```
+
+기대 결과는 Nginx의 **413**과 JSON 메시지 `Request body exceeds 11 MiB`다. 해당 요청은 FastAPI에 전달되지 않는다. 프록시는 multipart 본문 전체에 11 MiB를 허용하고 FastAPI는 이미지 자체를 10 MiB로 제한한다.
+
+아래 검사는 이미지를 생략하므로 파싱 서비스가 실행되지 않는다. 최근 60초 동안 파싱 요청이 없었던 IP에서 실행한다.
+
+```bash
+for attempt in 1 2 3 4 5; do
+  curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$BASE_URL/receipts/parse"
 done
+curl -sS -i -X POST "$BASE_URL/receipts/parse/?probe=1"
+curl -fsS "$BASE_URL/health/live"
 ```
 
-FastAPI가 실행 중이고 모든 요청이 12초 이내에 완료되면,
-처음 5회는 `422`, 다음 요청은 `429`가 반환되어야 합니다.
-제한된 상태에서 `/receipts/parse?probe=1`과 `/receipts/parse/`로도 요청해
-모두 `429`가 반환되는지 확인합니다.
-`curl -i -X POST`로 JSON 응답과 `Retry-After` 헤더를 확인할 수 있습니다.
-12초 후 다시 요청하면 FastAPI까지 전달되어 `422`가 반환되어야 합니다.
-파싱이 제한된 동안에도 `GET /docs`에 접근할 수 있는지 확인합니다.
+처음 5회가 12초 이내에 끝나면 파일 누락으로 각 **422**, 여섯 번째는 **429**와 JSON 본문, `Retry-After: 12`가 기대값이다. 끝의 슬래시와 쿼리는 같은 IP 한도를 공유한다. 헬스체크는 계속 200이다. 실제 사용자와 같은 공인 IP에서 검사하면 잠시 그 한도를 공유한다.
 
-## References
+## 5. 앱 전환과 이후 재배포
 
-공유 메모리 영역과 순간 연속 요청 허용량(`burst`)의 동작은
-[Nginx 요청 제한 공식 문서](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)를 참고하세요.
+1. 앱이 사용하는 Supabase 프로젝트에서 발급한 **테스트 회원의 access token**으로 EC2를 확인한다. Bash에서 아래처럼 입력하면 토큰이 명령 이력에 들어가지 않는다. 기존 프로필이 있는 계정으로 200이 반환되면 HTTPS·JWT 검증·Supabase DB 조회가 함께 확인된다.
+2. Flutter 빌드에 사용하는 환경 파일의 `API_BASE_URL`을 `https://도메인`으로 변경하고 기존 방식으로 앱을 **다시 빌드**한다. Supabase Auth 설정은 계속 같은 프로젝트를 사용한다.
+3. 실제 기기에서 로그인, 프로필, 달력 조회를 확인한다. Render 주소가 포함된 기존 앱 빌드는 계속 Render를 사용하므로 지원 대상 빌드까지 전환된 뒤 Render를 종료한다. 확인 중 오류가 생기면 기존 Render 빌드로 테스트를 계속할 수 있다.
+
+```bash
+read -rs -p 'Supabase access token: ' ACCESS_TOKEN
+echo
+printf 'Authorization: Bearer %s\n' "$ACCESS_TOKEN" | \
+  curl -sS -H @- -o /dev/null -w '%{http_code}\n' "https://$API_DOMAIN/users/me"
+unset ACCESS_TOKEN
+```
+
+이후 배포는 EC2의 `backend/`에서 다음 순서로 진행한다. `git pull --ff-only`가 실패하면 브랜치 상태부터 확인한다.
+
+```bash
+git pull --ff-only
+sudo docker compose config --quiet
+sudo docker compose build --pull api
+sudo docker compose pull nginx
+sudo docker compose run --rm --no-deps api alembic heads
+sudo docker compose run --rm --no-deps api alembic current
+# DB가 뒤처진 경우에만 2절의 migration을 적용한다.
+sudo docker compose run --rm --no-deps nginx nginx -t
+sudo docker compose up -d --force-recreate --wait
+sudo docker compose exec -T nginx nginx -t
+sudo docker compose ps
+curl -fsS "https://$API_DOMAIN/health/live"
+```
+
+새 SSH 세션에서는 `API_DOMAIN`을 다시 설정한다. 재생성 시 Nginx가 Git으로 교체된 설정 파일을 다시 마운트한다. 문제가 있으면 `sudo docker compose logs --tail 100 nginx api`에서 어느 서비스가 실패했는지 확인한다.
+
+## 검증 범위
+
+| 환경 | 확인한 내용 |
+| --- | --- |
+| 로컬 Docker | 운영 이미지 빌드, HTTP·HTTPS Compose 설정 및 `nginx -t` 통과. 임시 인증서로 HTTPS 헬스체크 200, HTTP 리다이렉트 308, 두 모드의 ACME 검증 파일 조회 200을 확인했다. |
+| 로컬 API·프록시 | 12 MiB 업로드 413, 파일 없는 요청 5회 422 후 429와 `Retry-After: 12`, 토큰 없는 HTTPS 프로필 조회 401을 확인했다. 이미지에서 `alembic heads`도 실행했다. 헬스·영수증 API·영수증 스키마 테스트 22개가 통과했다. |
+| EC2에서 운영자가 확인할 항목 | 공인 DNS·보안 그룹, 실제 인증서 발급과 갱신 dry-run, Supabase DB revision, 실제 회원 토큰으로 프로필 조회 200, 모바일 앱 전환 및 재부팅 후 서비스 복구. |

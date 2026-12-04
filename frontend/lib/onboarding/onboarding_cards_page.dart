@@ -90,21 +90,22 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
               child: IntrinsicHeight(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    6,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                    AppSpacing.xl,
+                    AppSpacing.sm,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
+                          const SizedBox(width: AppSpacing.xs),
                           AppBackButton(
                             onPressed: () =>
                                 context.goNamed('onboarding-setup'),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: AppSpacing.lg),
                           Expanded(
                             child: AppProgress(
                               key: ValueKey(_progressVersion),
@@ -113,7 +114,7 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
                               initialStep: _progressStart,
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: AppSpacing.lg),
                           InkWell(
                             onTap: _skip,
                             child: Text(
@@ -125,11 +126,11 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.twoXL),
+                      const SizedBox(height: AppSpacing.fourXL),
                       Text(
-                        'Which credit cards do you\nhave?',
+                        'Which credit cards do you have?',
                         textAlign: TextAlign.center,
-                        style: AppTypography.heading1,
+                        style: AppTypography.displayNumber,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
@@ -139,7 +140,7 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
                           color: AppTokens.textSecondary,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.twoXL),
+                      const SizedBox(height: AppSpacing.lg),
                       Text(
                         'Popular picks',
                         style: AppTypography.caption.copyWith(
@@ -159,7 +160,7 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
                                 style: AppOptionStyle.onboardingCard,
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: i + 1 < cards.length
                                   ? AppOption(
@@ -175,7 +176,7 @@ class _OnboardingCardsPageState extends State<OnboardingCardsPage> {
                             ),
                           ],
                         ),
-                        if (i + 2 < cards.length) const SizedBox(height: 10),
+                        if (i + 2 < cards.length) const SizedBox(height: AppSpacing.sm),
                       ],
                       const Spacer(),
                       const SizedBox(height: AppSpacing.twoXL),

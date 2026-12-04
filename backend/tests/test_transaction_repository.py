@@ -2,31 +2,34 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock
 from uuid import uuid4
 
-from app.db.models.category import Category
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
 from app.transactions.repository import (
     add_grouped_manual_transaction,
     apply_transaction_update,
     delete_expired_transaction_batch,
-    find_global_category,
+    find_global_category_names,
     find_ledger_transaction,
     find_restorable_transaction,
-    list_ledger_transactions,
     list_transaction_items,
 )
 
 
-def test_find_global_category_uses_shared_id() -> None:
-    """카테고리는 가계부 소속이 아니라 공통 ID로 확인한다."""
-    category_id = uuid4()
-    category = Category(id=category_id, name="Food")
+def test_find_global_category_names_selects_requested_ids_in_one_query() -> None:
+    """요청한 카테고리 ID와 이름만 한 번에 조회한다."""
+    food_id, refund_id, missing_id = uuid4(), uuid4(), uuid4()
     db = Mock()
-    db.execute.return_value.scalar_one_or_none.return_value = category
+    db.execute.return_value = [(food_id, "Food"), (refund_id, "Refund")]
 
-    assert find_global_category(db, category_id) is category
-    statement = db.execute.call_args.kwargs["statement"]
-    assert statement.compile().params == {"id_1": category_id}
+    assert find_global_category_names(db, {food_id, refund_id, missing_id}) == {
+        food_id: "Food",
+        refund_id: "Refund",
+    }
+    db.execute.assert_called_once()
+    statement = db.execute.call_args.args[0]
+    assert list(statement.selected_columns.keys()) == ["id", "name"]
+    assert "categories.id IN" in str(statement)
+    assert set(statement.compile().params["id_1"]) == {food_id, refund_id, missing_id}
 
 
 def test_add_grouped_transaction_flushes_parent_and_items_without_commit() -> None:
@@ -58,40 +61,6 @@ def test_add_grouped_transaction_flushes_parent_and_items_without_commit() -> No
     db.add_all.assert_called_once_with(items)
     assert db.flush.call_count == 2
     db.commit.assert_not_called()
-
-
-def test_list_ledger_transactions_filters_ledger_dates_and_deleted_rows() -> None:
-    """기간 조회는 가계부와 양끝 날짜, 삭제 여부로 결제를 제한한다."""
-    ledger_id = uuid4()
-    transaction = Transaction(id=uuid4(), ledger_id=ledger_id)
-    db = Mock()
-    db.scalars.return_value = [transaction]
-
-    result = list_ledger_transactions(db, ledger_id, date(2026, 10, 1), date(2026, 10, 31))
-
-    assert result == [transaction]
-    statement = db.scalars.call_args.kwargs["statement"]
-    sql = str(statement)
-    assert "transactions.ledger_id =" in sql
-    assert "transactions.deleted_at IS NULL" in sql
-    assert "transactions.transacted_at >= " in sql
-    assert "transactions.transacted_at <= " in sql
-    assert "transactions.transacted_at DESC" in sql
-    assert set(statement.compile().params.values()) == {ledger_id, date(2026, 10, 1), date(2026, 10, 31)}
-    db.commit.assert_not_called()
-
-
-def test_list_ledger_transactions_filters_selected_payment_method() -> None:
-    """선택한 카드의 거래만 조회하도록 결제수단 조건을 추가한다."""
-    ledger_id, payment_method_id = uuid4(), uuid4()
-    db = Mock()
-    db.scalars.return_value = []
-
-    assert list_ledger_transactions(db, ledger_id, date(2026, 10, 1), date(2026, 10, 31), payment_method_id) == []
-
-    statement = db.scalars.call_args.kwargs["statement"]
-    assert "transactions.payment_method_id =" in str(statement)
-    assert payment_method_id in statement.compile().params.values()
 
 
 def test_list_transaction_items_uses_parent_ids() -> None:

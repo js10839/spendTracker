@@ -20,7 +20,7 @@ from app.db.session import SessionLocal
 from app.receipts.parser import prepare_image
 from app.receipts.prompts import SYSTEM_PROMPT
 from app.receipts.schemas import ReceiptData
-from app.receipts.schemas_DB import load_receipt_schema
+from app.receipts.schemas_from_db import load_receipt_schema
 from app.receipts.validator import validate_receipt
 
 
@@ -62,8 +62,6 @@ def parse_receipt(
         return request(api)
 
 
-# cd backend
-# uv run python scripts/test_receipt_DB.py samples/receipt_01.jpg --output outputs/result_DB.json
 def main() -> int:
     parser = argparse.ArgumentParser(description="Receipt image to JSON using DB category names")
     parser.add_argument("image", type=Path)

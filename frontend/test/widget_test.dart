@@ -6,6 +6,7 @@ import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/home/home_preview_data.dart';
+import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,57 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     appRouter.go('/', extra: const GuestHomeAccess());
+  });
+
+  testWidgets('하단 탭에서 홈과 지갑 및 프로필을 직접 전환한다', (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    Future<void> selectTab(String name, int index) async {
+      await tester.tap(find.descendant(of: find.byType(AppBottomNavigation), matching: find.text(name)));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(find.byType(AppBottomNavigation)).selectedIndex, index);
+    }
+    await selectTab('Profile', 4);
+    await selectTab('Wallet', 3);
+    await selectTab('Profile', 4);
+    await selectTab('Home', 0);
+    await selectTab('Wallet', 3);
+    await selectTab('Home', 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('게스트 예시 거래 삭제와 Undo가 목록과 달력에 반영된다', (tester) async {
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('home-day-summary')));
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    final merchant = find.byKey(const Key('home-merchant-0-Target'));
+    await tester.ensureVisible(merchant);
+    await tester.drag(merchant, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this expense?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(merchant, findsNothing);
+    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('\$790.32'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(merchant, findsOneWidget);
+    expect(find.text('\$812.45'), findsOneWidget);
   });
 
   // 헤더 금액은 지출, 순금액, 수입 순으로 전환되고 필터 범위를 유지한다.
@@ -106,7 +158,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // 첫 진입 안내는 추가 버튼 위에 3초간 보이고 재진입 시 다시 나타나지 않는다.
+  // 첫 진입 안내는 터치할 때까지 유지되고 닫은 후에는 다시 나타나지 않는다.
+  testWidgets('하단 안전 영역이 바뀌어도 추가 버튼과 안내의 간격은 같다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    final offsets = <double>[];
+    for (final inset in [0.0, 34.0]) {
+      tester.view.padding = FakeViewPadding(bottom: inset);
+      await tester.pumpWidget(const MaterialApp(home: HomePage()));
+      await tester.pumpAndSettle();
+      offsets.add(tester.getTopLeft(find.byIcon(Icons.add)).dy - tester.getBottomRight(find.byKey(const Key('home-add-tooltip'))).dy);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+    expect(offsets[0], closeTo(offsets[1], 0.01));
+  });
+
   testWidgets('홈 첫 진입 추가 버튼 안내', (tester) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
@@ -128,15 +197,55 @@ void main() {
       tester.getBottomRight(tooltip).dy,
       lessThan(tester.getBottomRight(find.byType(AppBottomNavigation)).dy),
     );
-    await tester.pump(const Duration(milliseconds: 2999));
+    await tester.pump(const Duration(seconds: 10));
     expect(tooltip, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1));
+    await tester.tap(find.byKey(const Key('home-total-amount')));
+    await tester.pump();
     expect(tooltip, findsNothing);
+    expect(find.text('Total Spending + Income'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(const SpendingTrackerApp());
     await tester.pump();
     expect(tooltip, findsNothing);
+  });
+
+  testWidgets('안내를 닫기 전 재진입하면 다시 표시하고 추가 버튼으로 닫는다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    final tooltip = find.byKey(const Key('home-add-tooltip'));
+    expect(tooltip, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    expect(tooltip, findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(AppBottomNavigation), matching: find.byIcon(Icons.add)));
+    await tester.pumpAndSettle();
+    expect(tooltip, findsNothing);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getBool('home_add_tooltip_seen'), isTrue);
+  });
+
+  testWidgets('게스트 검색 품목을 눌러도 검색을 유지하고 해당 거래를 펼친다', (tester) async {
+    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-search-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Groceries');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('home-search-item-24-0-Groceries')), 200, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-search-item-24-0-Groceries')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-merchant-0-Target')), findsOneWidget);
+    expect(find.byKey(const Key('home-item-Groceries')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Groceries');
+    await tester.ensureVisible(find.text('1 days with “Groceries” this month', skipOffstage: false));
+    await tester.pumpAndSettle();
+    expect(find.text('1 days with “Groceries” this month'), findsOneWidget);
   });
 
   // 18 Pro 크기에서 Figma의 18px 간격과 기본 요약 카드 노출을 확인한다.
@@ -277,9 +386,31 @@ void main() {
     final expandedCardBottom = tester
         .getBottomRight(find.byKey(const Key('home-day-summary')))
         .dy;
-    expect(find.text('Mon, Aug 10'), findsOneWidget);
+    expect(find.text('Aug 10'), findsOneWidget);
     expect(expandedCardBottom, lessThanOrEqualTo(navTop));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('일별 카드가 펼쳐지는 동안 달력 스크롤이 함께 이동한다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    final list = tester.widget<ListView>(find.byType(ListView).first);
+    final controller = list.controller!;
+    await tester.ensureVisible(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    final before = controller.offset;
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.offset, greaterThan(before));
+    await tester.pumpAndSettle();
   });
 
   // 날짜 카드의 첫 전개는 가게·메모만, 가게 전개는 품목·카테고리까지 보여준다.
@@ -297,7 +428,7 @@ void main() {
     await tester.pumpAndSettle();
     final detail = find.byKey(const Key('home-day-summary'));
     expect(
-      find.descendant(of: detail, matching: find.text('Mon, Aug 24')),
+      find.descendant(of: detail, matching: find.text('Aug 24')),
       findsOneWidget,
     );
     expect(
@@ -317,7 +448,7 @@ void main() {
         of: detail,
         matching: find.text(HomePreviewData.initialNote),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.text('Groceries'), findsNothing);
     final decoration =
@@ -326,7 +457,7 @@ void main() {
     expect((decoration.border as Border).top.color, AppTokens.borderSubtle);
     expect(
       tester.widget<Container>(detail).padding,
-      const EdgeInsets.fromLTRB(20, 18, 20, 12),
+      const EdgeInsets.all(20),
     );
     expect(tester.widget<Container>(detail).clipBehavior, Clip.antiAlias);
     expect(
@@ -351,7 +482,7 @@ void main() {
     expect(tester.getSize(dayChevron).width, closeTo(15.1667, 0.01));
     expect(tester.getSize(dayChevron).height, closeTo(8.66667, 0.01));
     expect(
-      tester.getTopLeft(find.byKey(const Key('home-day-method-bar'))).dy -
+      tester.getTopLeft(find.byKey(const Key('home-day-divider-0-Target'))).dy -
           tester
               .getBottomRight(find.byKey(const Key('home-day-detail-toggle')))
               .dy,
@@ -366,19 +497,7 @@ void main() {
               .dy,
       10,
     );
-    expect(
-      tester
-              .getTopLeft(find.byKey(const Key('home-merchant-note-0-Target')))
-              .dy -
-          tester
-              .getBottomRight(find.byKey(const Key('home-merchant-0-Target')))
-              .dy,
-      12,
-    );
-    expect(
-      tester.getSize(find.byKey(const Key('home-day-method-bar'))).height,
-      8,
-    );
+    expect(find.byKey(const Key('home-day-method-bar')), findsNothing);
     expect(
       tester.getSize(find.byKey(const Key('home-merchant-icon-0-Target'))),
       const Size(34, 34),
@@ -388,6 +507,7 @@ void main() {
     await tester.tap(find.byKey(const Key('home-merchant-0-Target')));
     await tester.pumpAndSettle();
     expect(find.text('Groceries'), findsOneWidget);
+    expect(find.text(HomePreviewData.initialNote), findsOneWidget);
     expect(find.text('Home supplies'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Home supplies')).overflow, isNull);
     final detailRight = tester.getBottomRight(detail).dx;
@@ -398,7 +518,7 @@ void main() {
                 find.byKey(const Key('home-item-amount-Groceries')),
               )
               .dx,
-      21,
+      57,
     );
     expect(
       tester
@@ -419,6 +539,14 @@ void main() {
     expect(find.text('Harvest bowl'), findsNothing);
     expect(find.byKey(const Key('home-day-expand-all')), findsNothing);
     expect(find.text('Expand All'), findsNothing);
+    final dayToggle = find.byKey(const Key('home-day-detail-toggle'));
+    await tester.ensureVisible(dayToggle);
+    await tester.tap(dayToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.pumpAndSettle();
+    expect(find.text('Target'), findsOneWidget);
+    expect(find.text('Groceries'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -434,7 +562,7 @@ void main() {
     await tester.tap(find.byKey(const Key('home-day-4')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tue, Aug 4'), findsOneWidget);
+    expect(find.text('Aug 4'), findsOneWidget);
     expect(find.text('Expense'), findsNWidgets(2));
     expect(find.byKey(const Key('home-day-divider-0-Expense')), findsOneWidget);
     expect(find.byKey(const Key('home-day-divider-1-Expense')), findsOneWidget);
@@ -452,7 +580,7 @@ void main() {
       tester.getSize(find.byKey(const Key('home-merchant-chevron-0'))),
       const Size(12, 7),
     );
-    expect(find.byKey(const Key('home-day-collapse-all')), findsOneWidget);
+    expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
     final addNote = tester.widget<Text>(find.text('+ Add note'));
     expect(addNote.style!.fontSize, 14);
     expect(addNote.style!.fontWeight, FontWeight.w600);
@@ -477,7 +605,7 @@ void main() {
       const Offset(0, -180),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-day-collapse-all')));
+    await tester.tap(find.byKey(const Key('home-merchant-1-Expense')));
     await tester.pumpAndSettle();
     expect(find.descendant(of: first, matching: item), findsNothing);
     expect(find.descendant(of: second, matching: item), findsNothing);
@@ -514,7 +642,7 @@ void main() {
                 find.byKey(const Key('home-item-amount-Home supplies')),
               )
               .dx,
-      21,
+      57,
     );
     expect(tester.takeException(), isNull);
   });
@@ -855,9 +983,13 @@ void main() {
     expect(border.top.width, 1.2);
     expect(border.top.color, AppTokens.background.withValues(alpha: 0.55));
 
+    final expectedDayWidth = (tester.getSize(find.byType(AppMonthCalendar)).width - 6 * 4) / 7;
+    expect(tester.getSize(find.byKey(const Key('home-day-4'))).width, closeTo(expectedDayWidth, .01));
+
     await tester.tap(find.text('Simple'));
     await tester.pumpAndSettle();
     final dayFour = find.byKey(const Key('home-day-4'));
+    expect(tester.getSize(dayFour).width, closeTo(expectedDayWidth, .01));
     expect(
       find.descendant(of: dayFour, matching: find.text('\$71')),
       findsNothing,
@@ -979,18 +1111,18 @@ void main() {
       controlTop,
     );
 
-    await tester.enterText(find.byType(TextField), 'latte');
+    await tester.enterText(find.byType(TextField), 'Groceries');
     await tester.pumpAndSettle();
-    expect(find.text('5 days with “latte” this month'), findsOneWidget);
+    expect(find.text('1 days with “Groceries” this month'), findsOneWidget);
     expect(find.byKey(const Key('home-day-summary')), findsNothing);
-    expect(find.text('\$24.16'), findsOneWidget);
+    expect(find.text('\$9.49'), findsWidgets);
     expect(tester.getTopLeft(find.byType(AppMonthCalendar)).dy, calendarTop);
     expect(tester.takeException(), isNull);
 
     await tester.enterText(find.byType(TextField), '   ');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-day-summary')), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'latte');
+    await tester.enterText(find.byType(TextField), 'Groceries');
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Spent this month'));

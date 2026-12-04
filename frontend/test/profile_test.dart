@@ -1,9 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
+import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/core/api_client.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+/// 사용량 응답과 일시적인 조회 실패를 제어한다.
+class _QuotaUsers implements UserRepository, ReceiptQuotaRepository, AccountDeletionRepository {
+  bool fail = false;
+  bool deleteFail = false;
+  int deleteCalls = 0;
+  ReceiptQuota quota = ReceiptQuota(remaining: 7, limit: 10, resetsAt: DateTime.utc(2026, 9, 1));
+  @override
+  Future<ReceiptQuota> getReceiptQuota() async { if (fail) throw Exception('offline'); return quota; }
+  @override
+  Future<void> deleteAccount() async { deleteCalls++; if (deleteFail) throw Exception('offline'); }
+  @override
+  Future<UserBootstrapResult> bootstrap() => throw UnimplementedError();
+  @override
+  Future<void> completeOnboarding(String nickname) => throw UnimplementedError();
+  @override
+  Future<String> getNicknameSuggestion() => throw UnimplementedError();
+}
+
+/// 닉네임 저장 결과와 실패를 제어한다.
+class _ProfileUsers extends _QuotaUsers implements MemberProfileRepository {
+  String? nickname = 'Mellow Otter';
+  int reads = 0;
+  int writes = 0;
+  bool saveFails = false;
+  @override
+  Future<MemberProfile> getProfile() async { reads++; return MemberProfile(nickname: nickname, quota: quota); }
+  @override
+  Future<String> updateNickname(String value) async { writes++; if (saveFails) throw Exception('offline'); return nickname = value; }
+}
 
 /// 실제 인증 서버 없이 로그아웃의 성공과 실패를 제어한다.
 class _Auth implements AuthService, SignOutService {
@@ -47,13 +84,129 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('회원 이름은 한 번 조회하고 수정 성공만 반영한다', (tester) async {
+    final old = UserRepository.instance;
+    final users = _ProfileUsers();
+    UserRepository.instance = users;
+    addTearDown(() => UserRepository.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(users.reads, 1);
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  New Name  ');
+    users.saveFails = true;
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pump();
+    expect(find.text('  New Name  '), findsOneWidget);
+    expect(users.nickname, 'Mellow Otter');
+    users.saveFails = false;
+    await tester.tap(find.byIcon(Icons.check));
+    await tester.pumpAndSettle();
+    expect(find.text('New Name'), findsOneWidget);
+    expect(users.writes, 2);
+    expect(find.text('7'), findsOneWidget);
+  });
+  testWidgets('프로필 토스트는 작은 화면에서도 좌우 여백을 유지하고 자동으로 닫힌다', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));
+    await tester.scrollUntilVisible(find.text('Privacy'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Privacy'));
+    await tester.pumpAndSettle();
+    final toast = find.text('Coming soon');
+    expect(toast, findsOneWidget);
+    final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(snack.margin, const EdgeInsets.symmetric(horizontal: 20, vertical: 12));
+    expect(snack.duration, const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(toast, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  test('사용자 API의 영수증 잔여량을 읽는다', () async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/users/me');
+      expect(request.headers['authorization'], 'Bearer test-token');
+      return http.Response('{"receipt_quota":{"remaining":7,"limit":15,"resets_at":"2026-09-01T00:00:00Z"}}', 200);
+    });
+    final repository = ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client));
+    final quota = await repository.getReceiptQuota();
+    expect(quota.remaining, 7);
+    expect(quota.limit, 15);
+    expect(quota.resetsAt, DateTime.utc(2026, 9, 1));
+  });
+  test('프로필 조회와 이름 변경은 같은 사용자 API 계약을 사용한다', () async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.method == 'PATCH') {
+        expect(request.body, '{"nickname":"New Name"}');
+        return http.Response('{"nickname":"New Name"}', 200);
+      }
+      return http.Response('{"nickname":"Old Name","receipt_quota":{"remaining":7,"limit":15,"resets_at":"2026-09-01T00:00:00Z"}}', 200);
+    });
+    final repository = ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client));
+    final profile = await repository.getProfile();
+    expect(profile.nickname, 'Old Name');
+    expect(profile.quota.remaining, 7);
+    expect(await repository.updateNickname('New Name'), 'New Name');
+    expect(requests.map((r) => r.method), ['GET', 'PATCH']);
+    expect(requests.every((r) => r.url.path == '/users/me' && r.headers['authorization'] == 'Bearer test-token'), isTrue);
+  });
+  test('계정 삭제 요청은 인증 토큰을 사용하고 204 응답을 처리한다', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/users/me');
+      expect(request.headers['authorization'], 'Bearer test-token');
+      return http.Response('', 204);
+    });
+    await ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client)).deleteAccount();
+  });
+
+  testWidgets('영수증 사용량은 서버 값과 현지 초기화 날짜를 표시하고 실패 시 재시도한다', (tester) async {
+    final old = UserRepository.instance;
+    final users = _QuotaUsers()..fail = true;
+    UserRepository.instance = users;
+    addTearDown(() => UserRepository.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load receipt scans.'), findsOneWidget);
+    users.fail = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    final local = users.quota.resetsAt.toLocal();
+    final month = const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][local.month - 1];
+    expect(find.text('Resets $month ${local.day} · no rollover'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('/ 10'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, .7);
+  });
+  testWidgets('계정 이메일은 행의 오른쪽 끝에 정렬된다', (tester) async {
+    final old = AuthService.instance;
+    AuthService.instance = _Auth();
+    addTearDown(() => AuthService.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final email = find.text('test@example.com');
+    final row = find.ancestor(of: email, matching: find.byType(Row)).first;
+    expect(tester.getRect(email).right, closeTo(tester.getRect(row).right, 0.1));
+    expect(tester.widget<Text>(email).textAlign, TextAlign.right);
+  });
 
   testWidgets('로그아웃은 확인 후 세션 종료에 성공했을 때만 이동한다', (tester) async {
+    SharedPreferences.setMockInitialValues({'card_reminders_enabled_user': true});
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    const notifications = MethodChannel('dexterous.com/flutter/local_notifications');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(notifications, (call) async => call.method == 'initialize' ? true : null);
     final old = AuthService.instance;
     final auth = _Auth();
     AuthService.instance = auth;
     final router = GoRouter(initialLocation: '/', routes: [GoRoute(path: '/', builder: (_, _) => const ProfilePage(isMember: true)), GoRoute(path: '/onboarding', builder: (_, _) => const Scaffold(body: Text('Onboarding')))]);
-    addTearDown(() { AuthService.instance = old; router.dispose(); });
+    addTearDown(() { AuthService.instance = old; router.dispose(); TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(notifications, null); });
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
@@ -68,6 +221,7 @@ void main() {
     await tester.tap(find.text('Log out').last);
     await tester.pumpAndSettle();
     expect(find.text('Unable to log out. Please try again.'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getBool('card_reminders_enabled_user'), isTrue);
     expect(find.text('Onboarding'), findsNothing);
     auth.fail = false;
     await tester.tap(find.text('Log out'));
@@ -75,5 +229,29 @@ void main() {
     await tester.tap(find.text('Log out').last);
     await tester.pumpAndSettle();
     expect(find.text('Onboarding'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getBool('card_reminders_enabled_user'), isTrue);
   });
+  testWidgets('알림 동의에 따라 시트 또는 빈 내역을 열고 게스트는 비활성화한다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final old = AuthService.instance;
+    AuthService.instance = _Auth();
+    addTearDown(() => AuthService.instance = old);
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+    await tester.tap(find.byIcon(Icons.notifications_none));
+    await tester.pumpAndSettle();
+    expect(find.text('Enable notifications?'), findsOneWidget);
+    await tester.tap(find.text('No'));
+    await tester.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('card_reminders_enabled_user'), isNull);
+    await (await SharedPreferences.getInstance()).setBool('card_reminders_enabled_user', true);
+    await tester.tap(find.byIcon(Icons.notifications_none));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('뒤로 가기'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));
+    expect(find.byIcon(Icons.notifications_none), findsNothing);
+    expect(find.text('15 free AI receipt scans every month'), findsOneWidget);
+  });
+
 }

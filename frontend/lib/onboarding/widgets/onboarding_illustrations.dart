@@ -8,7 +8,7 @@ class OnboardingWelcomeIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 336),
+    constraints: const BoxConstraints(maxWidth: 310),
     child: AspectRatio(
       aspectRatio: 1,
       child: Image.asset(

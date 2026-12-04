@@ -18,28 +18,29 @@ from app.transactions.schema import (
     TransactionSearchRead,
 )
 
+TRANSACTION_RETENTION = timedelta(days=30)
+
 
 def normalize_item_amount(category_name: str, amount_cents: int) -> int:
     """Refund 품목은 받은 금액의 부호와 관계없이 지출에서 차감한다."""
     return -abs(amount_cents) if category_name == "Refund" else amount_cents
 
 
+def _require_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, str]:
+    category_names = repository.find_global_category_names(db, category_ids)
+    if not category_ids.issubset(category_names):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
+    return category_names
+
+
 def create_grouped_manual_transaction(db: Session, ledger_id: UUID, user_id: UUID, data: ManualTransactionGroupCreate) -> TransactionGroupRead:
     """결제수단과 품목을 검증하고 품목·Tax·Tip의 합계를 저장한다."""
-    if not data.items:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Transactions require at least one item")
-
     if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
-    categories = {}
-    for category_id in {item.category_id for item in data.items}:
-        category = repository.find_global_category(db, category_id=category_id)
-        if category is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
-        categories[category_id] = category
+    category_names = _require_category_names(db, {item.category_id for item in data.items})
 
-    items = [(item.name, item.category_id, normalize_item_amount(categories[item.category_id].name, item.amount_cents)) for item in data.items]
+    items = [(item.name, item.category_id, normalize_item_amount(category_names[item.category_id], item.amount_cents)) for item in data.items]
 
     try:
         transaction, transaction_items = repository.add_grouped_manual_transaction(db, ledger_id=ledger_id, payment_method_id=data.payment_method_id, merchant=data.merchant, transacted_at=data.transacted_at, memo=data.memo, total_cents=sum(amount for _, _, amount in items) + data.tax_cents + data.tip_cents, tax_cents=data.tax_cents, tip_cents=data.tip_cents, items=items)
@@ -75,13 +76,10 @@ def update_transaction_group(db: Session, ledger_id: UUID, transaction_id: UUID,
     if transaction is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
 
-    # 입력 출처와 무관하게 저장 후 품목을 최소 한 개 유지한다.
-    if not data.items:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Transactions require at least one item")
-
     if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
+    # TODO: 공유 가계부 도입 시 품목 조회 전에 거래 행을 잠가 동시 수정에서도 총액과 품목 합계를 일치시킨다.
     existing_items = repository.list_transaction_items(db, [transaction_id])
     existing_by_id = {item.id: item for item in existing_items}
     requested_ids = [item.id for item in data.items if item.id is not None]
@@ -93,14 +91,9 @@ def update_transaction_group(db: Session, ledger_id: UUID, transaction_id: UUID,
 
     items_to_delete = [item for item in existing_items if item.id not in requested_id_set]
 
-    categories = {}
-    for category_id in {item.category_id for item in data.items}:
-        category = repository.find_global_category(db, category_id=category_id)
-        if category is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
-        categories[category_id] = category
+    category_names = _require_category_names(db, {item.category_id for item in data.items})
 
-    normalized_items = [(item, normalize_item_amount(categories[item.category_id].name, item.amount_cents)) for item in data.items]
+    normalized_items = [(item, normalize_item_amount(category_names[item.category_id], item.amount_cents)) for item in data.items]
     item_updates = [(existing_by_id[item.id], item.name, item.category_id, amount) for item, amount in normalized_items if item.id is not None]
     item_creations = [(item.name, item.category_id, amount) for item, amount in normalized_items if item.id is None]
 
@@ -142,23 +135,26 @@ def soft_delete_transaction(db: Session, ledger_id: UUID, transaction_id: UUID) 
         db.rollback()
         raise
 
-def restore_deleted_transaction_for_admin(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
-    """관리자 운영 절차에서만 호출해 30일 이내 삭제 거래를 복구한다."""
-    cutoff = datetime.now(UTC) - timedelta(days=30)
-    transaction = repository.find_restorable_transaction(db, ledger_id=ledger_id, transaction_id=transaction_id, cutoff=cutoff)
-    if transaction is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restorable transaction not found")
-
+def restore_deleted_transaction(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
+    """사용자 Undo와 관리자 복구 모두 삭제된 지 30일 미만인 거래만 되살린다."""
+    cutoff = datetime.now(UTC) - TRANSACTION_RETENTION
     try:
+        transaction = repository.find_restorable_transaction(db, ledger_id=ledger_id, transaction_id=transaction_id, cutoff=cutoff)
+        if transaction is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restorable transaction not found")
         repository.restore_transaction(db, transaction=transaction)
         db.commit()
     except Exception:
         db.rollback()
         raise
 
+def restore_deleted_transaction_for_admin(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
+    """기존 관리자 호출 경로에서도 같은 보관 기한과 복구 트랜잭션을 사용한다."""
+    restore_deleted_transaction(db, ledger_id, transaction_id)
+
 def purge_expired_transactions(db: Session, batch_size: int = 1000, pause_seconds: float = 0.1) -> int:
     """30일이 지난 거래와 품목을 묶음별로 삭제하고 각각 commit한다."""
-    cutoff = datetime.now(UTC) - timedelta(days=30)
+    cutoff = datetime.now(UTC) - TRANSACTION_RETENTION
     total_deleted = 0
 
     while True:
@@ -185,26 +181,26 @@ def search_ledger_transactions(db: Session, ledger_id: UUID, start_date: date, e
     rows = repository.search_transaction_items(db, ledger_id, start_date, end_date, term, payment_method_id)
     items = []
 
-    for item, transaction, category in rows:
+    for row in rows:
         matched_fields = [
             field
             for field, value in (
-                ("item", item.name),
-                ("store", transaction.merchant),
-                ("category", category.name),
+                ("item", row.name),
+                ("store", row.merchant),
+                ("category", row.category_name),
             )
             if value is not None and term.casefold() in value.casefold()
         ]
         items.append(
             TransactionSearchItemRead(
-                item_id=item.id,
-                transaction_id=transaction.id,
-                name=item.name,
-                amount_cents=item.amount_cents,
-                merchant=transaction.merchant,
-                category_id=category.id,
-                category_name=category.name,
-                transacted_at=transaction.transacted_at,
+                item_id=row.item_id,
+                transaction_id=row.transaction_id,
+                name=row.name,
+                amount_cents=row.amount_cents,
+                merchant=row.merchant,
+                category_id=row.category_id,
+                category_name=row.category_name,
+                transacted_at=row.transacted_at,
                 matched_fields=matched_fields,
             )
         )

@@ -11,13 +11,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dadali/email_app").setMethodCallHandler { call, result ->
-            if (call.method != "open") {
+            if (call.method != "open" && call.method != "openGmail") {
                 result.notImplemented()
             } else {
                 try {
-                    val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
-                    startActivity(Intent.createChooser(intent, "Open email app"))
-                    result.success(true)
+                    if (call.method == "openGmail") {
+                        val intent = packageManager.getLaunchIntentForPackage("com.google.android.gm")
+                        if (intent == null) result.success(false) else { startActivity(intent); result.success(true) }
+                    } else {
+                        val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
+                        startActivity(Intent.createChooser(intent, "Open email app"))
+                        result.success(true)
+                    }
                 } catch (_: ActivityNotFoundException) {
                     result.success(false)
                 }

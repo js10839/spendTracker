@@ -8,6 +8,7 @@ import '../../calendar/calendar_dates.dart';
 import '../../calendar/calendar_models.dart';
 import '../home_format.dart';
 import '../home_preview_data.dart';
+import '../home_transaction_data.dart';
 
 /// 홈에 맞는 날짜 칸과 범례를 공통 월 달력에 제공한다.
 class HomeCalendar extends StatelessWidget {
@@ -22,6 +23,7 @@ class HomeCalendar extends StatelessWidget {
     required this.onDateSelected,
     this.liveState,
     this.matchedDates = const {},
+    this.deletedPreviewTransactions = const {},
   });
   final DateTime month, selectedDate;
   final int card, view;
@@ -30,6 +32,7 @@ class HomeCalendar extends StatelessWidget {
   final ValueChanged<DateTime> onDateSelected;
   final CalendarState? liveState;
   final Set<DateTime> matchedDates;
+  final Set<(DateTime, String)> deletedPreviewTransactions;
 
   /// 현재 기간의 주 수에 맞춰 스와이프 영역 높이를 계산한다.
   double get gridHeight {
@@ -47,8 +50,44 @@ class HomeCalendar extends StatelessWidget {
     rangeEnd: liveState?.window?.endInclusive,
     selectedDate: selectedDate,
     onDateSelected: onDateSelected,
-    dayBuilder: liveState == null ? _dayCell : _liveDayCell,
+    isDateEnabled: _isSearchMatch,
+    dayBuilder: (context, date, enabled, selected) => AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      child: Opacity(
+        key: ValueKey(view),
+        opacity: enabled ? 1 : .35,
+        child: SizedBox.expand(child: _selectionBorder(date, selected, liveState == null ? _dayCell(context, date, enabled, selected) : _liveDayCell(context, date, enabled, selected))),
+      ),
+    ),
   );
+
+  /// 오늘을 제외한 선택일을 강조하며 마감일 색상도 안쪽에 보존한다.
+  Widget _selectionBorder(DateTime date, bool selected, Widget child) {
+    final today = liveState == null ? date.year == 2026 && date.month == 8 && date.day == 24 : DateUtils.isSameDay(date, DateTime.now());
+    if (!selected || today) return child;
+    final closing = liveState?.days[calendarDate(date)]?.closingCards ?? const <CalendarPaymentMethod>[];
+    final previewClosing = liveState == null && date.year == 2026 && date.month == 8 && (date.day == 5 || date.day == 15);
+    final closingColor = closing.isNotEmpty ? _methodColor(closing.first.color) : previewClosing ? (date.day == 5 ? AppPalette.accentBlue : AppPalette.accentSky) : null;
+    return DecoratedBox(
+      key: Key('home-selected-${date.year}-${date.month}-${date.day}'),
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(border: Border.all(color: AppPalette.accentBlue, width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: closingColor == null || closingColor == AppPalette.accentBlue ? child : Stack(fit: StackFit.passthrough, children: [
+        child,
+        Positioned.fill(left: 2, top: 2, right: 2, bottom: 2, child: IgnorePointer(child: DecoratedBox(key: const Key('home-selected-closing-border'), decoration: BoxDecoration(border: Border.all(color: closingColor, width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md - 2))))),
+      ]),
+    );
+  }
+
+  /// 검색 중에는 현재 필터와 검색어가 일치하는 날짜만 선택할 수 있다.
+  bool _isSearchMatch(DateTime date) {
+    if (!showSearch || search.trim().isEmpty) return true;
+    if (liveState != null) return matchedDates.contains(calendarDate(date));
+    final query = search.trim().toLowerCase();
+    return date.year == 2026 && date.month == 8 && HomePreviewData.searchItems.any((item) => item.day == date.day && !deletedPreviewTransactions.contains((DateUtils.dateOnly(date), item.transactionId)) && (card == 0 || item.card == card) && (item.name.toLowerCase().contains(query) || item.store.toLowerCase().contains(query)));
+  }
 
   /// 서버가 반환한 색상 문자열을 표시용 색상으로 변환한다.
   Color _methodColor(String? value) {
@@ -60,20 +99,26 @@ class HomeCalendar extends StatelessWidget {
   Widget _liveDayCell(BuildContext context, DateTime date, bool enabled, bool selected) {
     final day = liveState!.days[calendarDate(date)];
     final today = DateUtils.isSameDay(date, DateTime.now());
+    final future = calendarDate(date).isAfter(calendarDate(DateTime.now()));
     final closing = day?.closingCards ?? const <CalendarPaymentMethod>[];
     final payday = day?.income.any((item) => item.incomeType == 'paycheck') ?? false;
     final dots = day?.dots ?? const <CalendarTransactionDot>[];
+    final receivedIncome = day?.receivedIncomeCents ?? 0;
     final textColor = today ? AppTokens.textInverse : AppTokens.textPrimary;
     return Container(
       key: Key('home-day-${date.year}-${date.month}-${date.day}'),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-      decoration: BoxDecoration(color: today ? AppTokens.brandPurple : payday ? AppTokens.brandLime.withValues(alpha: .4) : AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.md)),
-      foregroundDecoration: matchedDates.contains(calendarDate(date)) ? BoxDecoration(border: Border.all(color: AppTokens.textPrimary, width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md)) : closing.isEmpty ? null : BoxDecoration(border: Border.all(color: _methodColor(closing.first.color), width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md)),
+      decoration: BoxDecoration(color: today ? AppTokens.brandPurple : payday ? AppTokens.brandLime.withValues(alpha: .4) : future ? AppTokens.background : AppTokens.surface, borderRadius: BorderRadius.circular(AppRadius.md)),
+      foregroundDecoration: closing.isNotEmpty ? BoxDecoration(border: Border.all(color: _methodColor(closing.first.color), width: 1.5), borderRadius: BorderRadius.circular(AppRadius.md)) : future && !payday ? BoxDecoration(border: Border.all(color: AppTokens.borderSubtle), borderRadius: BorderRadius.circular(AppRadius.md)) : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${date.day}', style: AppTypography.caption.copyWith(color: today ? AppTokens.textInverse : AppTokens.textSecondary)),
+        Text('${date.day}', style: AppTypography.caption.copyWith(color: today ? AppTokens.textInverse : future && !payday && closing.isEmpty ? AppTokens.textDisabled : AppTokens.textSecondary)),
         if ((day?.spendingCents ?? 0) != 0 && view == 1) ...[
           const SizedBox(height: 2),
           Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(formatHomeMoney(day!.spendingCents), style: AppTypography.caption.copyWith(color: textColor)))),
+        ],
+        if (receivedIncome > 0) ...[
+          const SizedBox(height: 2),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('+${formatHomeMoney(receivedIncome)}', key: Key('home-income-${date.year}-${date.month}-${date.day}'), style: AppTypography.caption.copyWith(color: textColor)))),
         ],
         if (dots.isNotEmpty) ...[
           const SizedBox(height: 2),
@@ -91,6 +136,9 @@ class HomeCalendar extends StatelessWidget {
     bool selected,
   ) {
     final previewMonth = date.year == 2026 && date.month == 8;
+    final hasDeleted = deletedPreviewTransactions.any((entry) => DateUtils.isSameDay(entry.$1, date));
+    final remaining = hasDeleted ? previewHomeTransactions(date, card).where((transaction) => !deletedPreviewTransactions.contains((DateUtils.dateOnly(date), transaction.id))).toList() : <HomeTransactionData>[];
+    final remainingCents = remaining.fold<int>(0, (sum, transaction) => sum + transaction.cents);
     final dayAmount = previewMonth
         ? HomePreviewData.dailyAmounts[date.day]
         : null;
@@ -98,19 +146,7 @@ class HomeCalendar extends StatelessWidget {
     final closing = previewMonth && date.day == 15;
     final today = previewMonth && date.day == 24;
     final future = previewMonth && date.day > 24;
-    final searchMatch =
-        showSearch &&
-        search.trim().isNotEmpty &&
-        HomePreviewData.searchItems.any(
-          (item) =>
-              item.day == date.day &&
-              (card == 0 || item.card == card) &&
-              (item.name.toLowerCase().contains(search.trim().toLowerCase()) ||
-                  item.store.toLowerCase().contains(
-                    search.trim().toLowerCase(),
-                  )),
-        );
-    final dayDots = previewMonth
+    final dayDots = hasDeleted ? [for (final transaction in remaining) transaction.method.color, if (previewMonth && date.day == 1) AppTokens.brandLime.withValues(alpha: .50)] : previewMonth
         ? HomePreviewData.dailyDots[date.day] ?? const <Color>[]
         : const <Color>[];
     final visibleDots = card == 0
@@ -118,9 +154,7 @@ class HomeCalendar extends StatelessWidget {
         : dayDots
               .where((color) => color == HomePreviewData.cardColors[card])
               .toList();
-    final borderColor = searchMatch
-        ? AppTokens.textPrimary
-        : date.day == 5 && previewMonth
+    final borderColor = date.day == 5 && previewMonth
         ? AppPalette.accentBlue
         : closing
         ? AppPalette.accentSky
@@ -164,7 +198,7 @@ class HomeCalendar extends StatelessWidget {
           : BoxDecoration(
               border: Border.all(
                 color: borderColor,
-                width: future && !searchMatch ? 1 : 1.5,
+                width: future ? 1 : 1.5,
               ),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
@@ -183,7 +217,7 @@ class HomeCalendar extends StatelessWidget {
             )
           else
             dayLabel,
-          if (dayAmount != null && (view == 1 || date.day == 5 || closing)) ...[
+          if ((hasDeleted ? remainingCents > 0 : dayAmount != null) && (view == 1 || date.day == 5 || closing)) ...[
             SizedBox(height: closing ? 1 : 2),
             SizedBox(
               height: closing ? 14 : null,
@@ -191,7 +225,7 @@ class HomeCalendar extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '\$$dayAmount',
+                  hasDeleted ? formatHomeMoney(remainingCents) : '\$$dayAmount',
                   maxLines: 1,
                   style: AppTypography.caption.copyWith(
                     color: today

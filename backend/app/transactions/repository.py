@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import Row, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.category import Category
@@ -15,10 +15,10 @@ def find_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID
     statement = select(PaymentMethod).where(PaymentMethod.id == payment_method_id, PaymentMethod.user_id == user_id)
     return db.execute(statement=statement).scalar_one_or_none()
 
-def find_global_category(db:Session, category_id: UUID) -> Category | None:
-    """운영팀이 정의한 공통 카테고리 ID가 존재하는지 조회한다."""
-    statement = select(Category).where(Category.id == category_id)
-    return db.execute(statement=statement).scalar_one_or_none()
+def find_global_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, str]:
+    """요청된 공통 카테고리의 ID와 이름을 한 번에 조회한다."""
+    statement = select(Category.id, Category.name).where(Category.id.in_(category_ids))
+    return {category_id: name for category_id, name in db.execute(statement)}
 
 def add_grouped_manual_transaction(db: Session, ledger_id: UUID, payment_method_id: UUID, merchant: str | None, transacted_at: date, memo: str | None, total_cents: int, tax_cents: int, tip_cents: int, items: list[tuple[str, UUID, int]]) -> tuple[Transaction, list[TransactionItem]]:
     """최종 총액과 선택적 품목을 추가하되 commit은 Service에 맡긴다."""
@@ -66,8 +66,8 @@ def mark_transaction_deleted(db: Session, transaction: Transaction, deleted_at: 
     db.flush()
 
 def find_restorable_transaction(db: Session, ledger_id: UUID, transaction_id: UUID, cutoff: datetime) -> Transaction | None:
-    """해당 가계부에서 30일 보관 기간이 남은 삭제 거래를 조회한다."""
-    statement = select(Transaction).where(Transaction.id==transaction_id, Transaction.ledger_id==ledger_id, Transaction.deleted_at.is_not(None), Transaction.deleted_at > cutoff)
+    """동시에 들어온 복구·정리 요청이 같은 삭제 건을 처리하지 않도록 해당 행을 잠근다."""
+    statement = select(Transaction).where(Transaction.id==transaction_id, Transaction.ledger_id==ledger_id, Transaction.deleted_at.is_not(None), Transaction.deleted_at > cutoff).with_for_update()
     return db.execute(statement=statement).scalar_one_or_none()
 
 def restore_transaction(db: Session, transaction: Transaction) -> None:
@@ -109,13 +109,27 @@ def apply_transaction_update(db: Session, transaction: Transaction, payment_meth
     db.flush()
     return created_items
 
-def search_transaction_items(db: Session, ledger_id: UUID, start_date: date, end_date: date, query: str, payment_method_id: UUID | None = None) -> list[tuple[TransactionItem, Transaction, Category]]:
+def search_transaction_items(
+    db: Session,
+    ledger_id: UUID,
+    start_date: date,
+    end_date: date,
+    query: str,
+    payment_method_id: UUID | None = None,
+) -> list[Row]:
     """기간 내 품목·가게·카테고리명 일치 품목을 선택한 카드로 좁혀 찾는다."""
-    escaped = query.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
-    pattern = f"%{escaped}%"
-
     statement = (
-        select(TransactionItem, Transaction, Category)
+        select(
+            TransactionItem.id.label("item_id"),
+            TransactionItem.name,
+            TransactionItem.amount_cents,
+            Transaction.id.label("transaction_id"),
+            Transaction.merchant,
+            Transaction.transacted_at,
+            Category.id.label("category_id"),
+            Category.name.label("category_name"),
+        )
+        .select_from(TransactionItem)
         .join(Transaction, TransactionItem.transaction_id == Transaction.id)
         .join(Category, TransactionItem.category_id == Category.id)
         .where(
@@ -124,13 +138,13 @@ def search_transaction_items(db: Session, ledger_id: UUID, start_date: date, end
             Transaction.transacted_at >= start_date,
             Transaction.transacted_at <= end_date,
             or_(
-                TransactionItem.name.ilike(pattern, escape="\\"),
-                Transaction.merchant.ilike(pattern, escape="\\"),
-                Category.name.ilike(pattern, escape="\\"),
+                TransactionItem.name.icontains(query, autoescape=True),
+                Transaction.merchant.icontains(query, autoescape=True),
+                Category.name.icontains(query, autoescape=True),
             ),
         )
     )
     if payment_method_id is not None:
         statement = statement.where(Transaction.payment_method_id == payment_method_id)
     statement = statement.order_by(Transaction.transacted_at.desc(), TransactionItem.created_at, TransactionItem.id)
-    return [(item, transaction, category) for item, transaction, category in db.execute(statement)]
+    return list(db.execute(statement))

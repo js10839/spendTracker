@@ -42,35 +42,37 @@ def test_paycheck_adjustment_uses_preceding_business_day() -> None:
 
 def test_calendar_cache_reuses_year_and_refreshes_after_30_days(monkeypatch: pytest.MonkeyPatch) -> None:
     """같은 연도는 DB 캐시를 공유하고 30일 후 새 목록을 저장한다."""
+    year = datetime.now(UTC).year
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine, tables=[BankCalendarYear.__table__])
-    fetch = Mock(side_effect=[{date(2026, 1, 1)}, {date(2026, 1, 1), date(2026, 7, 3)}])
-    monkeypatch.setattr(service, "fetch_bank_holidays", fetch)
+    fetch = Mock(side_effect=[{date(year, 1, 1)}, {date(year, 1, 1), date(year, 7, 3)}])
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", fetch)
 
     with Session(engine) as db:
-        assert service.get_bank_holidays(db, 2026) == {date(2026, 1, 1)}
-        assert service.get_bank_holidays(db, 2026) == {date(2026, 1, 1)}
+        assert service.get_bank_holidays(db, year) == {date(year, 1, 1)}
+        assert service.get_bank_holidays(db, year) == {date(year, 1, 1)}
         assert fetch.call_count == 1
-        row = db.get(BankCalendarYear, 2026)
+        row = db.get(BankCalendarYear, year)
         row.fetched_at = datetime.now(UTC) - timedelta(days=31)
         db.commit()
-        assert service.get_bank_holidays(db, 2026) == {date(2026, 1, 1), date(2026, 7, 3)}
+        assert service.get_bank_holidays(db, year) == {date(year, 1, 1), date(year, 7, 3)}
         assert fetch.call_count == 2
-        assert db.get(BankCalendarYear, 2026).holidays == ["2026-01-01", "2026-07-03"]
+        assert db.get(BankCalendarYear, year).holidays == [date(year, 1, 1).isoformat(), date(year, 7, 3).isoformat()]
     engine.dispose()
 
 
 def test_calendar_cache_uses_saved_holidays_when_bankday_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """외부 API 오류 때는 마지막 목록을 사용하고 캐시가 없으면 조정일을 비운다."""
+    year = datetime.now(UTC).year
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine, tables=[BankCalendarYear.__table__])
-    monkeypatch.setattr(service, "fetch_bank_holidays", Mock(side_effect=bankday.BankdayUnavailable("Bankday unavailable")))
+    monkeypatch.setattr(bankday, "fetch_bank_holidays", Mock(side_effect=bankday.BankdayUnavailable("Bankday unavailable")))
 
     with Session(engine) as db:
-        assert service.get_bank_holidays(db, 2026) is None
-        db.add(BankCalendarYear(year=2026, holidays=["2026-07-03"], fetched_at=datetime.now(UTC) - timedelta(days=31)))
+        assert service.get_bank_holidays(db, year) is None
+        db.add(BankCalendarYear(year=year, holidays=[date(year, 7, 3).isoformat()], fetched_at=datetime.now(UTC) - timedelta(days=31)))
         db.commit()
-        assert service.get_bank_holidays(db, 2026) == {date(2026, 7, 3)}
+        assert service.get_bank_holidays(db, year) == {date(year, 7, 3)}
     engine.dispose()
 
 

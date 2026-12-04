@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_active_user_id, get_current_user_id
 from app.db.session import get_db
+from app.receipts.service import get_receipt_quota
 from app.users.schema import (
     UserBootstrapRead,
     UserOnboardingComplete,
     UserProfileRead,
     UserProfileUpdate,
+    UserProfileWithQuotaRead,
 )
 from app.users.service import (
     bootstrap_user,
@@ -37,11 +39,11 @@ def bootstrap_current_user(user_id: Annotated[UUID, Depends(get_current_user_id)
     user = bootstrap_user(db, user_id=user_id, ledger_name="Personal")
     return UserBootstrapRead(user_id=user_id, onboarding_required=not user.onboarding_completed)
 
-@router.get("/me", response_model=UserProfileRead)
-def get_current_user_profile(user_id: Annotated[UUID, Depends(get_active_user_id)], db: Annotated[Session, Depends(get_db)]) -> UserProfileRead:
-    """인증된 사용자의 앱 프로필을 반환한다."""
+@router.get("/me", response_model=UserProfileWithQuotaRead)
+def get_current_user_profile(user_id: Annotated[UUID, Depends(get_active_user_id)], db: Annotated[Session, Depends(get_db)]) -> UserProfileWithQuotaRead:
+    """인증된 사용자의 앱 프로필과 이번 달 파싱 잔여량을 반환한다."""
     user = get_user_profile(db, user_id=user_id)
-    return UserProfileRead.model_validate(user)
+    return UserProfileWithQuotaRead(**UserProfileRead.model_validate(user).model_dump(), receipt_quota=get_receipt_quota(db, user))
 
 @router.patch("/me", response_model=UserProfileRead)
 def patch_current_user_profile(data: UserProfileUpdate, user_id: Annotated[UUID, Depends(get_active_user_id)], db: Annotated[Session, Depends(get_db)]) -> UserProfileRead:
