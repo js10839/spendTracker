@@ -4,7 +4,7 @@ import os
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -1119,3 +1119,49 @@ def test_dart_adapter_over_http_to_postgres(calendar_db_url, monkeypatch):
             finally:
                 server.should_exit = True
                 thread.join(timeout=10)
+
+
+def test_profile_recovery_request_workflow(db, data, wallet_client):
+    """인증·접수·운영자 복원 후 동일 거래·품목과 달력 합계를 확인한다."""
+    from app.recovery_requests.service import resolve_request
+
+    ledger = f"/ledgers/{data['ledger']}"
+    path = f"{ledger}/recovery-requests"
+    day = "2026-11-06"
+    tx_id = transaction(db, data, day, amount=110, item_count=2)
+    collection = f"{ledger}/transactions"
+    period = {"start_date": day, "end_date": day}
+    original = wallet_client.get(collection, params=period).json()
+    assert wallet_client.delete(f"{collection}/{tx_id}").status_code == 204
+    assert wallet_client.post(path, json={"details": "  "}).status_code == 422
+    assert wallet_client.post(f"/ledgers/{data['other_ledger']}/recovery-requests", json={"details": "Shop"}).status_code == 404
+    response = wallet_client.post(path, json={"details": " Shop "})
+    assert response.status_code == 201
+    receipt = response.json()
+    assert receipt["status"] == "pending" and receipt["created_at"]
+    assert wallet_client.get(collection, params=period).json() == []
+    request_id = UUID(receipt["id"])
+    foreign_id = transaction(db, data, day, ledger=data["other_ledger"], deleted=True)
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, foreign_id)
+        saved = db.execute(text("SELECT user_id, details, status FROM recovery_requests WHERE id=:id"), {"id": request_id}).one()
+        assert tuple(saved) == (data["user"], "Shop", "pending")
+        resolve_request(session, request_id, tx_id)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": request_id}) == "restored"
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, None)
+        date_only = wallet_client.post(path, json={"approx_deleted_on": day})
+        assert date_only.status_code == 201
+        second_id = UUID(date_only.json()["id"])
+        resolve_request(session, second_id, None)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": second_id}) == "closed"
+    assert wallet_client.get(collection, params=period).json() == original
+    calendar = wallet_client.get(f"{ledger}/calendar", params={"anchor_date": day}).json()
+    assert next(entry["spending_cents"] for entry in calendar["days"] if entry["date"] == day) == 110
+
+
+def test_profile_recovery_requires_auth():
+    """로그인 전에는 복구 문의 제출을 거절한다."""
+    with TestClient(app) as client:
+        assert client.post(f"/ledgers/{uuid4()}/recovery-requests", json={"details": "Shop"}).status_code == 401

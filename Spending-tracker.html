@@ -922,7 +922,7 @@ html{scroll-behavior:auto}
 </div>
 <div class="si">
 <div class="si-head">삭제 정책 <span class="tag b">거래 30일 soft delete</span></div>
-<div class="si-desc">거래 전체 DELETE는 <code>transactions.deleted_at</code>에 UTC 시각을 기록하고 일반 조회에서 숨긴다. 홈의 Undo 토스트는 삭제 성공 후 4초간 표시하는 것이 UI 계약이다. 가계부 멤버는 본문 없이 <code>POST /ledgers/{ledger_id}/transactions/{transaction_id}/undo-delete</code>를 호출한다. 삭제 후 30일 미만이면 관리자와 같은 방식으로 기존 거래·품목 ID를 복구하고, 다음 달력·목록 조회에 거래와 합계가 반영된다. 성공은 본문 없는 204, 미인증은 401, 접근 불가·없는 거래·이미 활성·기한 만료는 404다. 기한이 지나면 품목부터, 거래를 다음에 영구 삭제한다. 품목은 Save 전 Undo만 가능하고 Save 후 제거된 품목은 영구 삭제한다. 30일 보관 데이터는 AI 학습용으로 별도 유지하지 않는다.</div>
+<div class="si-desc">거래 전체 DELETE는 <code>transactions.deleted_at</code>에 UTC 시각을 기록하고 일반 조회에서 숨긴다. 홈의 Undo 토스트는 삭제 성공 후 4초간 표시하는 것이 UI 계약이다. 가계부 멤버는 본문 없이 <code>POST /ledgers/{ledger_id}/transactions/{transaction_id}/undo-delete</code>를 호출한다. 삭제 후 30일 미만이면 관리자와 같은 방식으로 기존 거래·품목 ID를 복구하고, 다음 달력·목록 조회에 거래와 합계가 반영된다. 성공은 본문 없는 204, 미인증은 401, 접근 불가·없는 거래·이미 활성·기한 만료는 404다. 기한이 지나면 품목부터, 거래를 다음에 영구 삭제한다. 품목은 Save 전 Undo만 가능하고 Save 후 제거된 품목은 영구 삭제한다. 30일 보관 데이터는 AI 학습용으로 별도 유지하지 않는다. Profile에서 대략적인 삭제일 또는 설명으로 문의하면 운영자가 해당 가계부의 거래를 확인한다. <a href="docs/transaction-recovery.md">복구 문의 운영 절차</a>.</div>
 <div class="si-note">DELETE API·내부 복구 함수·1,000건 단위 정리 명령을 작성했다. 실제 DB에서 만료 거래·품목 삭제, 최근 삭제 거래 보존·복구를 확인한 뒤 임시 데이터를 롤백했다. 관리자 운영 경로와 매일 새벽 3시 스케줄러는 배포 환경에서 연결해야 한다. 영수증 quota와의 관계는 Phase 2에서 정한다. 계정 삭제 시 전체 데이터 삭제 방향과 원본 이미지 비보관 원칙은 유지한다.</div>
 <div class="si-note">일반 조회는 <code>deleted_at IS NULL</code>을 적용하고 활성 거래의 <code>(ledger_id, transacted_at)</code>에 PostgreSQL 부분 인덱스를 둔다. DB에서 인덱스 정의와 migration head <code>b84e91d2c673</code>을 확인했다.</div>
 </div>
