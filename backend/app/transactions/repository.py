@@ -118,9 +118,6 @@ def search_transaction_items(
     payment_method_id: UUID | None = None,
 ) -> list[Row]:
     """기간 내 품목·가게·카테고리명 일치 품목을 선택한 카드로 좁혀 찾는다."""
-    escaped = query.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
-    pattern = f"%{escaped}%"
-
     statement = (
         select(
             TransactionItem.id.label("item_id"),
@@ -141,9 +138,9 @@ def search_transaction_items(
             Transaction.transacted_at >= start_date,
             Transaction.transacted_at <= end_date,
             or_(
-                TransactionItem.name.ilike(pattern, escape="\\"),
-                Transaction.merchant.ilike(pattern, escape="\\"),
-                Category.name.ilike(pattern, escape="\\"),
+                TransactionItem.name.icontains(query, autoescape=True),
+                Transaction.merchant.icontains(query, autoescape=True),
+                Category.name.icontains(query, autoescape=True),
             ),
         )
     )
