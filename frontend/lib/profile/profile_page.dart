@@ -9,6 +9,7 @@ import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../navigation/main_tab_switch.dart';
+import '../navigation/main_tab_shell.dart';
 import '../notifications/card_reminders.dart';
 import '../notifications/notification_history.dart';
 
@@ -437,7 +438,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// 관련 페이지를 현재 프로필 위에 연다.
   void _open(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -503,6 +504,8 @@ class _ProfilePageState extends State<ProfilePage> {
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 4,
         onSelected: (index) {
+          final shell = MainTabScope.maybeOf(context);
+          if (shell != null) { shell.select(index); return; }
           if (index == 0) context.pop();
           if (index == 1 || index == 3) context.pop(MainTabSwitch(index));
         },

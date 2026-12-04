@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'home/home_page.dart';
 import 'dashboard/dashboard_page.dart';
 import 'dashboard/dashboard_motion.dart';
-import 'navigation/main_tab_switch.dart';
+import 'navigation/main_tab_shell.dart';
 import 'profile/profile_page.dart';
 import 'wallet/wallet_page.dart';
 import 'auth/login_email_page.dart';
@@ -27,23 +27,19 @@ import 'splash/splash_page.dart';
 import 'navigation/swipe_back.dart';
 
 final swipeBackRouteObserver = SwipeBackRouteObserver();
+Object? _activeTabAccess;
 
 /// 앱의 화면 경로를 한곳에서 관리한다.
 // TODO: 공유 딥링크가 추가되면 인증 전 목적지를 보관하고 bootstrap 성공 후 유효한 경로로 복원한다.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
   observers: [swipeBackRouteObserver],
+  // 탭 영역을 떠나면 이전 로그인 또는 게스트 진입 권한을 재사용하지 않는다.
+  redirect: (_, state) {
+    if (!{'/', '/dashboard', '/wallet', '/profile'}.contains(state.uri.path)) _activeTabAccess = null;
+    return null;
+  },
   routes: [
-    GoRoute(path: '/wallet', name: 'wallet', redirect: (context, state) => state.extra is bool ? null : '/splash', builder: (context, state) => WalletPage(isMember: state.extra == true)),
-    GoRoute(
-      path: '/profile',
-      name: 'profile',
-      redirect: (_, state) =>
-          state.extra is bool ? null : _homeRedirect(state.extra),
-      builder: (context, state) => ProfilePage(
-        isMember: state.extra == true || state.extra is MemberHomeAccess,
-      ),
-    ),
     GoRoute(
       path: '/splash',
       name: 'splash',
@@ -57,65 +53,33 @@ final GoRouter appRouter = GoRouter(
         child: const SplashPage(),
       ),
     ),
-    GoRoute(
-      path: '/',
-      name: 'home',
-      redirect: (_, state) => _homeRedirect(_homeAccess(state.extra)),
-      pageBuilder: (context, state) {
-        final access = _homeAccess(state.extra);
-        final child = HomePage(
-          isMember: access is MemberHomeAccess,
-          onDashboard: (fromHome) => context.push<Object?>(
-            '/dashboard',
-            extra: (access: access, fromHome: fromHome),
-          ),
-          onProfile: () => context.push<Object?>('/profile', extra: access),
-        );
+    StatefulShellRoute.indexedStack(
+      redirect: (_, state) {
+        final supplied = _homeAccess(_dashboardAccess(state.extra));
+        if (supplied is MemberHomeAccess || supplied is GuestHomeAccess) _activeTabAccess = supplied;
+        final redirect = _homeRedirect(_activeTabAccess);
+        if (redirect != null) _activeTabAccess = null;
+        return redirect;
+      },
+      pageBuilder: (context, state, shell) {
+        final child = MainTabShell(shell: shell);
+        // 탭을 바꿀 때도 같은 Page 타입을 유지해 셸의 GlobalKey가 중복되지 않게 한다.
         return state.extra is OnboardingHomeTransition
             ? onboardingFadePage(context, state, child)
-            : MaterialPage<void>(key: state.pageKey, child: child);
+            : CustomTransitionPage<void>(
+                key: state.pageKey,
+                child: child,
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                transitionsBuilder: (_, _, _, child) => child,
+              );
       },
-    ),
-    GoRoute(
-      path: '/dashboard',
-      name: 'dashboard',
-      redirect: (_, state) => _homeRedirect(_dashboardAccess(state.extra)),
-      pageBuilder: (context, state) {
-        final entry = state.extra;
-        final access = _dashboardAccess(entry);
-        final fromHome =
-            entry is ({Object? access, bool fromHome}) && entry.fromHome;
-        return CustomTransitionPage<Object?>(
-          key: state.pageKey,
-          transitionDuration: dashboardDuration(
-            context,
-            fromHome ? dashboardHomeDuration : dashboardFadeDuration,
-          ),
-          reverseTransitionDuration: dashboardDuration(
-            context,
-            dashboardHomeDuration,
-          ),
-          transitionsBuilder: (_, animation, _, child) => dashboardFade(
-            animation,
-            child,
-            curve: fromHome || animation.status == AnimationStatus.reverse
-                ? dashboardEaseInOut
-                : dashboardEaseOut,
-          ),
-          child: DashboardPage(
-            isMember: access is MemberHomeAccess,
-            onHome: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/', extra: access);
-              }
-            },
-            onWallet: () => context.pop(const MainTabSwitch(3)),
-            onProfile: () => context.pop(const MainTabSwitch(4)),
-          ),
-        );
-      },
+      branches: [
+        StatefulShellBranch(routes: [GoRoute(path: '/', name: 'home', builder: (_, state) => HomePage(isMember: _activeTabAccess is MemberHomeAccess))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/dashboard', name: 'dashboard', builder: (context, state) => DashboardPage(isMember: _activeTabAccess is MemberHomeAccess, onHome: () => MainTabScope.maybeOf(context)?.select(0), onWallet: () => MainTabScope.maybeOf(context)?.select(3), onProfile: () => MainTabScope.maybeOf(context)?.select(4)))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/wallet', name: 'wallet', builder: (_, state) => WalletPage(isMember: _activeTabAccess is MemberHomeAccess))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/profile', name: 'profile', builder: (_, state) => ProfilePage(isMember: _activeTabAccess is MemberHomeAccess))]),
+      ],
     ),
     // TODO: 로그아웃 및 앱 사용 중 세션 무효화 시 온보딩으로 이동한다.
     GoRoute(
@@ -139,15 +103,7 @@ final GoRouter appRouter = GoRouter(
         if (state.extra != dashboardDetailOrigin) {
           return onboardingFadePage(context, state, child);
         }
-        final duration = dashboardDuration(context, dashboardFadeDuration);
-        return CustomTransitionPage<void>(
-          key: state.pageKey,
-          transitionDuration: duration,
-          reverseTransitionDuration: duration,
-          transitionsBuilder: (_, animation, _, child) =>
-              dashboardFade(animation, child),
-          child: child,
-        );
+        return MaterialPage<void>(key: state.pageKey, child: child);
       },
     ),
     GoRoute(

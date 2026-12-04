@@ -33,6 +33,11 @@ abstract interface class SignOutService {
   Future<void> signOut();
 }
 
+/// 유지된 탭에서 인증 계정 변경을 감지하는 선택적 인터페이스다.
+abstract interface class AuthStateObserver {
+  Stream<void> get authChanges;
+}
+
 /// 공개 설정이 없는 실행 환경에서 인증 미설정을 알린다.
 class UnconfiguredAuthService implements AuthService {
   const UnconfiguredAuthService();
@@ -62,9 +67,12 @@ class UnconfiguredAuthService implements AuthService {
 }
 
 /// 인증 요청과 세션 관리를 Supabase Auth에 위임한다.
-class SupabaseAuthService implements AuthService, SignOutService {
+class SupabaseAuthService implements AuthService, SignOutService, AuthStateObserver {
   const SupabaseAuthService(this.client);
   final SupabaseClient client;
+
+  @override
+  Stream<void> get authChanges => client.auth.onAuthStateChange.map((_) {});
 
   @override
   /// 현재 기기의 인증 세션을 종료한다.

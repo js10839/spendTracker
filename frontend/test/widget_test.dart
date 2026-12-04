@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +10,19 @@ import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/home/home_preview_data.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/auth/auth_service.dart';
+import 'package:spending_tracker/onboarding/onboarding_motion.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 인증 계정 변경을 셸 테스트에 전달한다.
+class _ObservableAuth extends UnconfiguredAuthService implements AuthStateObserver {
+  String? userId;
+  final events = StreamController<void>.broadcast();
+  @override
+  String? get currentUserId => userId;
+  @override
+  Stream<void> get authChanges => events.stream;
+}
 
 void main() {
   setUp(() {
@@ -36,6 +49,44 @@ void main() {
     await selectTab('Wallet', 3);
     await selectTab('Home', 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('온보딩에서 홈으로 진입한 뒤 탭을 전환하고 돌아와도 홈 상태를 유지한다', (tester) async {
+    appRouter.go('/', extra: const OnboardingHomeTransition(GuestHomeAccess()));
+    tester.view.physicalSize = const Size(800, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-total-amount')));
+    await tester.pumpAndSettle();
+    expect(find.text('Total Spending + Income'), findsOneWidget);
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Total Spending + Income'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('게스트에서 계정이 바뀌면 유지된 탭을 폐기한다', (tester) async {
+    final original = AuthService.instance;
+    final auth = _ObservableAuth();
+    AuthService.instance = auth;
+    addTearDown(() async { AuthService.instance = original; await auth.events.close(); });
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wallet'));
+    await tester.pumpAndSettle();
+    auth.userId = 'another-user';
+    auth.events.add(null);
+    await tester.pump();
+    await tester.pump();
+    expect(appRouter.routerDelegate.currentConfiguration.uri.path, '/splash');
   });
 
   testWidgets('게스트 예시 거래 삭제와 Undo가 목록과 달력에 반영된다', (tester) async {

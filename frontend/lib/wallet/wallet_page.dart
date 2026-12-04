@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import '../navigation/main_tab_switch.dart';
+import '../navigation/main_tab_shell.dart';
+import '../navigation/wallet_changes.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
@@ -36,7 +38,17 @@ class _WalletPageState extends State<WalletPage> {
   @override
   void initState() {
     super.initState();
+    walletRevision.addListener(_walletDidChange);
     _load();
+  }
+
+  /// 다른 탭에서 변경된 결제수단을 다시 조회한다.
+  void _walletDidChange() { if (widget.isMember && mounted) unawaited(_load()); }
+
+  @override
+  void dispose() {
+    walletRevision.removeListener(_walletDidChange);
+    super.dispose();
   }
 
   /// 회원은 서버에서 조회하고 게스트는 임시 예시 목록을 사용한다.
@@ -89,7 +101,7 @@ class _WalletPageState extends State<WalletPage> {
 
   /// 저장 후 목록과 홈 달력을 갱신할 수 있게 변경 여부를 보관한다.
   Future<void> _edit([PaymentMethod? method]) async {
-    final result = await Navigator.of(context).push<PaymentMethod>(
+    final result = await Navigator.of(context, rootNavigator: true).push<PaymentMethod>(
       MaterialPageRoute(
         builder: (_) => _WalletForm(method: method, isMember: widget.isMember),
       ),
@@ -97,7 +109,7 @@ class _WalletPageState extends State<WalletPage> {
     if (!mounted || result == null) return;
     if (widget.isMember) {
       _changed = true;
-      await _load();
+      notifyWalletChanged();
     } else {
       setState(() {
         final index = _methods!.indexWhere((item) => item.id == result.id);
@@ -121,7 +133,7 @@ class _WalletPageState extends State<WalletPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: false,
+    canPop: MainTabScope.maybeOf(context) != null,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) context.pop(_changed);
     },
@@ -283,6 +295,8 @@ class _WalletPageState extends State<WalletPage> {
         bottomNavigationBar: AppBottomNavigation(
           selectedIndex: 3,
           onSelected: (index) {
+            final shell = MainTabScope.maybeOf(context);
+            if (shell != null) { shell.select(index); return; }
             if (index == 0) context.pop(_changed);
             if (index == 1 || index == 4) {
               context.pop(MainTabSwitch(index, walletChanged: _changed));
