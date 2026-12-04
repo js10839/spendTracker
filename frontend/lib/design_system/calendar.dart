@@ -23,6 +23,7 @@ class AppMonthCalendar extends StatelessWidget {
     this.rangeEnd,
     this.onDateSelected,
     this.isDateEnabled,
+    this.showLeadingDate,
     this.dayBuilder,
     this.weekdayLabels = const [
       'SUN',
@@ -36,6 +37,7 @@ class AppMonthCalendar extends StatelessWidget {
     this.weekdayStyle,
     this.dayHeight = 60,
     this.spacing = 4,
+    this.weekdayGap,
   });
 
   final DateTime month;
@@ -46,11 +48,13 @@ class AppMonthCalendar extends StatelessWidget {
   final DateTime? rangeEnd;
   final ValueChanged<DateTime>? onDateSelected;
   final bool Function(DateTime)? isDateEnabled;
+  final bool Function(DateTime)? showLeadingDate;
   final AppCalendarDayBuilder? dayBuilder;
   final List<String> weekdayLabels;
   final TextStyle? weekdayStyle;
   final double dayHeight;
   final double spacing;
+  final double? weekdayGap;
 
   @override
   /// 일요일부터 시작하는 월 그리드를 만들고 빈 날짜도 같은 너비로 유지한다.
@@ -85,7 +89,7 @@ class AppMonthCalendar extends StatelessWidget {
             ],
           ],
         ),
-        SizedBox(height: spacing),
+        SizedBox(height: weekdayGap ?? spacing),
         for (var week = 0; week < weekCount; week++) ...[
           if (week > 0) SizedBox(height: spacing),
           Row(
@@ -110,11 +114,13 @@ class AppMonthCalendar extends StatelessWidget {
 
   /// 선택 가능 범위와 선택 상태를 날짜별로 계산해 화면별 칸 표현에 전달한다.
   Widget _daySlot(BuildContext context, int day, int dayCount, DateTime firstDay) {
-    if (day < 1 || day > dayCount) return SizedBox(height: dayHeight);
+    if (day > dayCount) return SizedBox(height: dayHeight);
 
     final utcDate = firstDay.add(Duration(days: day - 1));
     final date = DateTime(utcDate.year, utcDate.month, utcDate.day);
-    final enabled =
+    final leading = day < 1;
+    if (leading && !(showLeadingDate?.call(date) ?? false)) return SizedBox(height: dayHeight);
+    final enabled = !leading &&
         (firstDate == null || !date.isBefore(DateUtils.dateOnly(firstDate!))) &&
         (lastDate == null || !date.isAfter(DateUtils.dateOnly(lastDate!))) &&
         (isDateEnabled?.call(date) ?? true);

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../calendar/calendar_access.dart';
-import '../dashboard/dashboard_motion.dart';
 import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../calendar/calendar_dates.dart';
@@ -14,6 +13,9 @@ import '../data/transactions/transaction_search.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import '../navigation/main_tab_switch.dart';
+import '../navigation/main_tab_shell.dart';
+import '../navigation/wallet_changes.dart';
+import '../navigation/income_changes.dart';
 import 'home_format.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
@@ -48,6 +50,7 @@ class _HomePageState extends State<HomePage> {
   Map<String, String> _categories = {};
   bool _calendarOpening = false;
   bool _calendarOpenFailed = false;
+  bool _walletRefreshPending = false;
   TransactionSearchResult? _searchResult;
   Timer? _searchTimer;
   int _searchRequest = 0;
@@ -92,9 +95,24 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    walletRevision.addListener(_walletDidChange);
+    incomeRevision.addListener(_incomeDidChange);
     _showFirstVisitTooltip();
     // TODO: 수입 회차별로 Not yet 후 24시간이 지난 다음 홈 진입 시 한 번 더 확인하고, 이후에는 수동 확인하도록 처리한다.
     if (widget.isMember) _openCalendar();
+  }
+
+  /// 결제수단 저장이 완료되면 유지 중인 회원 달력을 갱신한다.
+  void _walletDidChange() {
+    if (!widget.isMember || MainTabScope.maybeOf(context) == null) return;
+    _incomeDidChange();
+  }
+
+  /// 현재 기간과 필터를 유지하면서 서버에서 집계를 다시 읽는다.
+  void _incomeDidChange() {
+    if (!widget.isMember) return;
+    if (_calendarController == null) { _walletRefreshPending = true; return; }
+    unawaited(_calendarController!.refresh());
   }
 
   /// 회원의 가계부를 조회하고 달력 상태 변경을 구독한다.
@@ -115,6 +133,11 @@ class _HomePageState extends State<HomePage> {
       await _calendarSubscription?.cancel();
       _calendarController?.dispose();
       _calendarController = controller;
+      if (_walletRefreshPending) {
+        _walletRefreshPending = false;
+        await controller.refresh();
+        if (!mounted) return;
+      }
       _calendarSubscription = controller.changes.listen((state) {
         if (!mounted) return;
         setState(() => _calendarState = state);
@@ -149,10 +172,14 @@ class _HomePageState extends State<HomePage> {
           context: context,
           barrierDismissible: false,
           barrierColor: Colors.black.withValues(alpha: .45),
-          builder: (_) => IncomeConfirmationDialog(plan: plan, onConfirm: () => access.confirmIncomePlan(controller.ledgerId, plan)),
+          builder: (_) => IncomeConfirmationDialog(
+            plan: plan,
+            onConfirm: () => access.confirmIncomePlan(controller.ledgerId, plan),
+            onConfirmAmount: (cents) => access.confirmIncomePlan(controller.ledgerId, plan, amountCents: cents),
+          ),
         );
         if (!mounted) return;
-        if (confirmed == true) await controller.refresh();
+        if (confirmed == true) notifyIncomeChanged();
       }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to check upcoming income.'), action: SnackBarAction(label: 'Retry', onPressed: _showDuePaychecks)));
@@ -233,6 +260,8 @@ class _HomePageState extends State<HomePage> {
 
   /// 홈을 유지한 채 탭을 전환해 중복 화면과 지갑 갱신 누락을 막는다.
   Future<void> _openMainTab(int index) async {
+    final shell = MainTabScope.maybeOf(context);
+    if (shell != null) { shell.select(index); return; }
     var destination = index;
     var fromHome = true;
     while (destination == 1 || destination == 3 || destination == 4) {
@@ -244,7 +273,7 @@ class _HomePageState extends State<HomePage> {
             context.push<Object?>('/profile', extra: widget.isMember),
       };
       if (!mounted) return;
-      final walletChanged = destination == 3 &&
+      final walletChanged = (destination == 3 || destination == 1) &&
           (result == true || (result is MainTabSwitch && result.walletChanged));
       if (walletChanged && widget.isMember) {
         await _calendarController?.refresh();
@@ -272,6 +301,8 @@ class _HomePageState extends State<HomePage> {
   @override
   /// 검색 입력 컨트롤러를 화면과 함께 정리한다.
   void dispose() {
+    walletRevision.removeListener(_walletDidChange);
+    incomeRevision.removeListener(_incomeDidChange);
     _searchTimer?.cancel();
     _searchRequest++;
     unawaited(_calendarSubscription?.cancel());
@@ -357,7 +388,7 @@ class _HomePageState extends State<HomePage> {
               bottom: false,
               child: Column(
                 children: [
-                  Hero(tag: dashboardHeaderHero, curve: dashboardEaseInOut, flightShuttleBuilder: dashboardSurfaceFlight, child: Material(color: color, child: header)),
+                  Material(color: color, child: header),
                   Expanded(
                     child: Container(
                       key: const Key('home-calendar-sheet'),
@@ -534,10 +565,7 @@ class _HomePageState extends State<HomePage> {
     child: NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) { if (_waitingForDayExpansion) _followDayExpansion(); return false; },
       child: SizeChangedLayoutNotifier(
-        child: Hero(
-          tag: dashboardCardHero,
-          curve: dashboardEaseInOut, flightShuttleBuilder: dashboardSurfaceFlight,
-          child: Material(
+        child: Material(
             type: MaterialType.transparency,
             child: HomeTransactionSection(
               selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
@@ -573,7 +601,6 @@ class _HomePageState extends State<HomePage> {
               showSwipeHint: _showSwipeHint && _expanded,
               onSwipeHintFinished: _finishSwipeHint,
             ),
-          ),
         ),
       ),
     ),

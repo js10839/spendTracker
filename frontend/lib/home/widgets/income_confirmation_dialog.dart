@@ -4,13 +4,15 @@ import '../../data/income/income_repository.dart';
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
+import '../../wallet/income_form_page.dart';
 import '../home_format.dart';
 
 /// 예정 수입을 실제 입금으로 확정한다.
 class IncomeConfirmationDialog extends StatefulWidget {
-  const IncomeConfirmationDialog({super.key, required this.plan, required this.onConfirm});
+  const IncomeConfirmationDialog({super.key, required this.plan, required this.onConfirm, this.onConfirmAmount});
   final IncomePlan plan;
   final Future<void> Function() onConfirm;
+  final Future<void> Function(int)? onConfirmAmount;
 
   @override
   State<IncomeConfirmationDialog> createState() => _IncomeConfirmationDialogState();
@@ -38,6 +40,15 @@ class _IncomeConfirmationDialogState extends State<IncomeConfirmationDialog> {
     }
   }
 
+  /// 수입 입력 화면에서 달라진 실제 금액으로 이 회차를 확정한다.
+  Future<void> _editAmount() async {
+    final save = widget.onConfirmAmount!;
+    final confirmed = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
+      builder: (_) => IncomeFormPage(plan: widget.plan, onSave: (input) => save(input.amountCents)),
+    ));
+    if (mounted && confirmed == true) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final date = widget.plan.displayDate;
@@ -53,7 +64,7 @@ class _IncomeConfirmationDialogState extends State<IncomeConfirmationDialog> {
       actions: [
         if (_failed) Text('Unable to confirm income. Please try again.', textAlign: TextAlign.center, style: AppTypography.bodyMedium.copyWith(color: AppTokens.statusDanger)),
         AppButton(label: 'Yes, add it', variant: AppButtonVariant.wallet, onPressed: _saving ? null : _confirm),
-        AppButton(label: 'Different amount', variant: AppButtonVariant.dialogSurface, onPressed: _saving ? null : () { /* TODO: Add income에서 금액을 수정한 뒤 이 예정 회차를 확정한다. */ }),
+        AppButton(label: 'Different amount', variant: AppButtonVariant.dialogSurface, onPressed: _saving || widget.onConfirmAmount == null ? null : _editAmount),
         SizedBox(height: 44, child: TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(false), child: Text('Not yet', style: AppTypography.bodyMediumStrong.copyWith(color: AppPalette.neutral600)))),
       ],
     );

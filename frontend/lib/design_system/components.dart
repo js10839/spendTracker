@@ -28,7 +28,7 @@ enum AppChipTone { income, expense, neutral, outline, status }
 
 enum AppChipSize { regular, compact }
 
-enum AppSegmentedControlTone { neutral, onColor, onLightColor, wallet }
+enum AppSegmentedControlTone { neutral, onColor, onLightColor, wallet, incomeRepeat }
 
 enum AppCodeDigitState { empty, active, filled, invalid }
 
@@ -242,13 +242,14 @@ class AppCodeDigit extends StatelessWidget {
   );
 }
 
-class AppChip extends StatelessWidget {
+class AppChip extends StatefulWidget {
   const AppChip({
     super.key,
     required this.label,
     this.tone = AppChipTone.neutral,
     this.size = AppChipSize.regular,
     this.leadingColor,
+    this.selected,
     this.onTap,
   });
 
@@ -256,34 +257,82 @@ class AppChip extends StatelessWidget {
   final AppChipTone tone;
   final AppChipSize size;
   final Color? leadingColor;
+  final bool? selected;
   final VoidCallback? onTap;
+
+  @override
+  /// 칩별 누름 상태를 관리한다.
+  State<AppChip> createState() => _AppChipState();
+}
+
+class _AppChipState extends State<AppChip> {
+  bool _pressed = false;
+
+  @override
+  /// 눌린 동안 비활성화돼도 다음에 이전 누름 상태가 남지 않게 한다.
+  void didUpdateWidget(AppChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null) _pressed = false;
+  }
+
+  /// InkWell의 터치 종료와 취소를 같은 배경색 전환으로 처리한다.
+  void _onHighlightChanged(bool pressed) {
+    if (widget.onTap == null || _pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
 
   @override
   /// 용도에 따라 거래 칩과 둥근 상태 칩을 표시한다.
   Widget build(BuildContext context) {
-    final compact = size == AppChipSize.compact;
+    final compact = widget.size == AppChipSize.compact;
+    final tone = widget.tone;
+    final selected = widget.selected;
+    final leadingColor = widget.leadingColor;
+    final label = widget.label;
     final status = tone == AppChipTone.status;
-    final color = switch (tone) {
+    final selection = selected != null;
+    final color = selection ? (selected ? AppTokens.textPrimary : AppTokens.surface) : switch (tone) {
       AppChipTone.income => AppTokens.brandLime,
       AppChipTone.expense => AppTokens.brandPurple,
       AppChipTone.neutral => AppTokens.surface,
       AppChipTone.outline => AppTokens.background,
       AppChipTone.status => AppTokens.background,
     };
-    final textColor = switch (tone) {
+    final textColor = selection ? (selected ? AppTokens.textInverse : AppPalette.neutral600) : switch (tone) {
       AppChipTone.income => AppTokens.textPrimary,
       AppChipTone.expense => AppTokens.textInverse,
       AppChipTone.neutral || AppChipTone.outline => AppTokens.textPrimary,
       AppChipTone.status => AppPalette.neutral600,
     };
-    final shape = status ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)) : StadiumBorder(side: tone == AppChipTone.outline ? const BorderSide(color: AppTokens.borderStrong) : BorderSide.none);
-    return Material(
-      color: color,
-      shape: shape,
+    final shape = selection || status ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(selection ? AppSpacing.md : AppRadius.md)) : StadiumBorder(side: tone == AppChipTone.outline ? const BorderSide(color: AppTokens.borderStrong) : BorderSide.none);
+    final tint = ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? AppTokens.background : AppTokens.textPrimary;
+    final chip = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: _pressed ? .08 : 0.0),
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) => Material(
+        color: Color.alphaBlend(tint.withValues(alpha: opacity), color),
+        shape: shape,
+        animationDuration: Duration.zero,
+        child: child,
+      ),
       child: InkWell(
         customBorder: shape,
-        onTap: onTap,
-        child: Padding(
+        onTap: widget.onTap,
+        onHighlightChanged: _onHighlightChanged,
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: selection ? ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
+            child: Row(mainAxisSize: MainAxisSize.min, spacing: AppSpacing.sm, children: [
+              if (leadingColor != null) DecoratedBox(decoration: BoxDecoration(color: leadingColor, shape: BoxShape.circle), child: const SizedBox.square(dimension: 10)),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMediumStrong.copyWith(color: textColor))),
+            ]),
+          ),
+        ) : Padding(
           padding: status ? const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6) : compact
               ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
               : const EdgeInsets.symmetric(
@@ -321,6 +370,7 @@ class AppChip extends StatelessWidget {
         ),
       ),
     );
+    return selection ? Semantics(button: true, selected: selected, child: chip) : chip;
   }
 }
 
@@ -439,7 +489,17 @@ class AppSegmentedControl extends StatelessWidget {
 
   @override
   /// 컬러 헤더에서는 Figma의 반투명 1.2px 테두리와 흰 선택 캡슐을 표시한다.
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    if (tone == AppSegmentedControlTone.incomeRepeat) {
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.xs),
+        decoration: BoxDecoration(color: AppTokens.surface, borderRadius: BorderRadius.circular(AppSpacing.lg)),
+        child: Row(spacing: AppSpacing.xs, children: [
+          for (var i = 0; i < labels.length; i++) Expanded(child: _segment(i)),
+        ]),
+      );
+    }
+    return Container(
     padding: EdgeInsets.all(tone == AppSegmentedControlTone.wallet ? 4 : 3),
     height: tone == AppSegmentedControlTone.wallet ? null : tone != AppSegmentedControlTone.neutral ? 30 : null,
     width: tone == AppSegmentedControlTone.wallet ? double.infinity : tone != AppSegmentedControlTone.neutral ? 136 : null,
@@ -473,10 +533,32 @@ class AppSegmentedControl extends StatelessWidget {
             _segment(i),
       ],
     ),
-  );
+    );
+  }
 
   /// 배경 톤에 따른 선택 캡슐과 텍스트 색을 적용한다.
-  Widget _segment(int i) => GestureDetector(
+  Widget _segment(int i) {
+    if (tone == AppSegmentedControlTone.incomeRepeat) {
+      final selected = selectedIndex == i;
+      final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+      return Semantics(
+        button: true,
+        selected: selected,
+        child: Material(
+          color: selected ? AppTokens.background : Colors.transparent,
+          shape: shape,
+          child: InkWell(
+            customBorder: shape,
+            onTap: () => onChanged(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: AppSpacing.md),
+              child: Text(labels[i], textAlign: TextAlign.center, style: selected ? AppTypography.bodyMediumStrong : AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)),
+            ),
+          ),
+        ),
+      );
+    }
+    return GestureDetector(
     onTap: () => onChanged(i),
     child: Container(
       alignment: Alignment.center,
@@ -527,7 +609,8 @@ class AppSegmentedControl extends StatelessWidget {
                 ),
       ),
     ),
-  );
+    );
+  }
 }
 
 class AppNotification extends StatelessWidget {
@@ -737,6 +820,30 @@ class AppInfoCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 아직 제공하지 않는 기능을 공통 토스트로 안내한다.
+void showComingSoonToast(BuildContext context) => showAppToast(context, message: 'Coming soon');
+
+/// 닫기 버튼이 있는 공통 안내 토스트를 3초간 표시한다.
+void showAppToast(BuildContext context, {required String message}) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  messenger.showSnackBar(
+    SnackBar(
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
+      padding: EdgeInsets.zero,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      duration: const Duration(seconds: 3),
+      content: AppToast(
+        message: message,
+        actionLabel: 'Close',
+        onAction: messenger.hideCurrentSnackBar,
+      ),
+    ),
+  );
 }
 
 class AppToast extends StatelessWidget {

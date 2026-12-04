@@ -5,6 +5,8 @@ import '../data/transactions/transaction_search.dart';
 import '../data/income/income_repository.dart';
 import 'calendar_controller.dart';
 import 'calendar_data_source.dart';
+import 'calendar_dates.dart';
+import 'calendar_models.dart';
 
 /// 가계부 조회와 달력 컨트롤러 생성을 홈 화면에서 분리한다.
 class CalendarAccess {
@@ -31,15 +33,36 @@ class CalendarAccess {
   /// 예정 수입 조회를 수입 저장소에 위임한다.
   Future<List<IncomePlan>> loadIncomePlans(String ledgerId) => IncomeRepository(ledgers.api).listPlans(ledgerId);
 
-  /// 사용자가 확인한 수입 회차를 확정한다.
-  Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan);
+  /// 실제 수입 입력을 수입 저장소에 위임한다.
+  Future<void> createIncomeRecord(String ledgerId, IncomeRecordInput input) => IncomeRepository(ledgers.api).createRecord(ledgerId, input);
 
-  /// 가계부를 조회한 뒤 현재 MVP의 단일 가계부 달력을 준비한다.
-  Future<CalendarController> open() async {
+  /// 사용자가 확인한 수입 회차를 확정한다.
+  Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan, {int? amountCents}) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan, amountCents: amountCents);
+
+  /// 날짜 선택에는 특정 카드 필터를 적용하지 않은 달력 데이터를 제공한다.
+  Future<CalendarPeriod> loadMonth(String ledgerId, DateTime month) => dataSource.loadCalendar(ledgerId: ledgerId, anchorDate: month);
+
+  /// 등록된 카드의 오늘 기준 명세서 기간을 서버에서 가져온다.
+  Future<CalendarWindow> loadCurrentCardCycle(String paymentMethodId) async {
+    final period = await dataSource.loadCalendar(
+      ledgerId: await loadLedgerId(),
+      anchorDate: calendarDate(DateTime.now()),
+      paymentMethodId: paymentMethodId,
+    );
+    return period.window;
+  }
+
+  /// 달력을 열지 않고 현재 MVP의 단일 가계부 ID를 찾는다.
+  Future<String> loadLedgerId() async {
     final available = await ledgers.list();
     // 공유 가계부 도입 시 선택 정책을 정하기 전에는 임의로 고르지 않는다.
     if (available.length != 1) throw StateError('Expected one accessible ledger');
-    final controller = CalendarController(ledgerId: available.single.id, dataSource: dataSource);
+    return available.single.id;
+  }
+
+  /// 가계부를 조회한 뒤 달력을 준비한다.
+  Future<CalendarController> open() async {
+    final controller = CalendarController(ledgerId: await loadLedgerId(), dataSource: dataSource);
     await controller.refresh();
     return controller;
   }

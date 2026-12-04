@@ -12,6 +12,10 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
 import '../home/widgets/home_month_sheet.dart';
+import '../navigation/main_tab_switch.dart';
+import '../navigation/main_tab_shell.dart';
+import '../navigation/wallet_changes.dart';
+import '../navigation/income_changes.dart';
 import '../onboarding/onboarding_card_color.dart';
 import '../onboarding/widgets/onboarding_custom_card_sheet.dart';
 import 'dashboard_analytics.dart';
@@ -41,6 +45,10 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   final _carousel = PageController(viewportFraction: .895);
+  final _scroll = ScrollController();
+  final _headerKey = GlobalKey();
+  bool _lightStatusBar = false;
+  bool _overscrollingTop = false;
   late Future<DashboardSummary> _summary;
   Future<DashboardSummary>? _period;
   Future<DashboardSummary>? _rollingPeriod;
@@ -54,18 +62,43 @@ class _DashboardPageState extends State<DashboardPage> {
   DateTime get _currentMonth => DateTime.utc(_today.year, _today.month);
   var _cardIndex = 0;
   var _addingCard = false;
+  var _walletChanged = false;
 
   @override
   void initState() {
     super.initState();
+    walletRevision.addListener(_sharedDataDidChange);
+    incomeRevision.addListener(_sharedDataDidChange);
     _month = _currentMonth;
+    _scroll.addListener(_updateStatusBar);
     _refreshData();
   }
 
   @override
   void dispose() {
+    walletRevision.removeListener(_sharedDataDidChange);
+    incomeRevision.removeListener(_sharedDataDidChange);
     _carousel.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// 다른 탭의 카드와 수입 변경을 대시보드 집계에도 반영한다.
+  void _sharedDataDidChange() { if (widget.isMember && mounted) setState(_refreshData); }
+
+  /// 헤더 위치에 맞춰 상태바를 바꾸고 상단 오버스크롤에만 보라색을 채운다.
+  void _updateStatusBar() {
+    final header = _headerKey.currentContext?.findRenderObject();
+    final light = header is RenderBox && header.hasSize
+        ? _scroll.offset >= header.size.height
+        : _lightStatusBar;
+    final overscrollingTop = _scroll.offset < _scroll.position.minScrollExtent;
+    if (light != _lightStatusBar || overscrollingTop != _overscrollingTop) {
+      setState(() {
+        _lightStatusBar = light;
+        _overscrollingTop = overscrollingTop;
+      });
+    }
   }
 
   Future<DashboardSummary> _load(DateTime month) {
@@ -245,6 +278,8 @@ class _DashboardPageState extends State<DashboardPage> {
         closingDay: day,
         color: onboardingCardColor(name),
       );
+      _walletChanged = true;
+      notifyWalletChanged();
       if (mounted) _reload();
     } catch (_) {
       if (mounted) {
@@ -257,57 +292,29 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
-  void _openStatement(DashboardStatement statement) {
-    final start = DashboardStatementCard.shortDate(statement.start);
-    final end = DashboardStatementCard.shortDate(statement.end);
-    pushDashboardDetail<void>(
-      context,
-      title: statement.name,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          children: [
-            Text('Cycle $start – $end', style: AppTypography.caption),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              formatHomeMoney(statement.totalCents),
-              style: AppTypography.heading1,
-            ),
-            if (statement.topCategories.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text('Top categories', style: AppTypography.bodyMediumStrong),
-              for (final category in statement.topCategories)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(category.name, style: AppTypography.bodyMedium),
-                  trailing: Text(
-                    formatHomeMoney(category.amountCents),
-                    style: AppTypography.bodyMediumStrong,
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.light,
+  Widget build(BuildContext context) => PopScope(
+    canPop: MainTabScope.maybeOf(context) != null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (didPop) return;
+      if (Navigator.of(context).canPop()) { Navigator.of(context).pop(_walletChanged); } else { widget.onHome(); }
+    },
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+    value: _lightStatusBar ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
     child: Scaffold(
-      backgroundColor: AppTokens.brandPurple,
-      body: SafeArea(
+      backgroundColor: AppTokens.background,
+      body: AnimatedContainer(
+        key: const Key('dashboard-status-background'),
+        duration: dashboardDuration(context, const Duration(milliseconds: 200)),
+        color: _lightStatusBar ? AppTokens.background : AppTokens.brandPurple,
+        child: SafeArea(
         bottom: false,
-        child: CustomScrollView(
+        child: ColoredBox(color: _overscrollingTop ? AppTokens.brandPurple : AppTokens.background, child: CustomScrollView(
+          controller: _scroll,
           slivers: [
             SliverToBoxAdapter(
-              child: Hero(
-                tag: dashboardHeaderHero,
-                curve: dashboardEaseInOut,
-                flightShuttleBuilder: dashboardSurfaceFlight,
-                child: Material(
+              child: Material(
+                  key: _headerKey,
                   color: AppTokens.brandPurple,
                   child: FutureBuilder<DashboardSummary>(
                     future: _summary,
@@ -342,11 +349,10 @@ class _DashboardPageState extends State<DashboardPage> {
                       return _header(context, snapshot.data!);
                     },
                   ),
-                ),
               ),
             ),
             SliverToBoxAdapter(
-              child: DecoratedBox(
+              child: ColoredBox(color: AppTokens.brandPurple, child: DecoratedBox(
                 decoration: const BoxDecoration(
                   color: AppTokens.background,
                   borderRadius: BorderRadius.vertical(
@@ -419,24 +425,26 @@ class _DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                 ),
-              ),
+              )),
             ),
             const SliverFillRemaining(
               hasScrollBody: false,
               child: ColoredBox(color: AppTokens.background),
             ),
           ],
-        ),
-      ),
+        )),
+      )),
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 1,
         onSelected: (index) {
-          if (index == 0) widget.onHome();
-          if (index == 3) widget.onWallet?.call();
-          if (index == 4) widget.onProfile();
+          final shell = MainTabScope.maybeOf(context);
+          if (shell != null) { shell.select(index); return; }
+          if (index == 0) { if (Navigator.of(context).canPop()) { Navigator.of(context).pop(_walletChanged); } else { widget.onHome(); } }
+          if (index == 3) { if (_walletChanged && Navigator.of(context).canPop()) { Navigator.of(context).pop(const MainTabSwitch(3, walletChanged: true)); } else { widget.onWallet?.call(); } }
+          if (index == 4) { if (_walletChanged && Navigator.of(context).canPop()) { Navigator.of(context).pop(const MainTabSwitch(4, walletChanged: true)); } else { widget.onProfile(); } }
         },
       ),
-    ),
+    )),
   );
 
   Widget _header(BuildContext context, DashboardSummary summary) {
@@ -491,7 +499,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   child: index < statements.length
                       ? DashboardStatementCard(
                           statement: statements[index],
-                          onTap: () => _openStatement(statements[index]),
+                          onTap: () => showComingSoonToast(context),
                         )
                       : _AddCardTile(onTap: _addingCard ? null : _addCard),
                 ),
