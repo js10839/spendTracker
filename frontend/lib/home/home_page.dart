@@ -14,6 +14,7 @@ import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import 'home_format.dart';
 import 'manual_entry_page.dart';
+import 'receipt_review_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
@@ -377,6 +378,12 @@ class _HomePageState extends State<HomePage> {
       scanLimit: HomePreviewData.scanLimit,
     );
     if (!mounted || action == null) return;
+    if (action == HomeAddAction.scanReceipt) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ReceiptReviewPage(date: DateTime.now()),
+      ));
+      return;
+    }
     if (action == HomeAddAction.enterManually) {
       final saved = await Navigator.of(context).push<Object?>(MaterialPageRoute(
         builder: (_) => ManualEntryPage(
@@ -394,7 +401,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted || saved == null) return;
       await _calendarController?.refresh();
     }
-    // TODO: 영수증 스캔 및 수입 입력 화면을 연결한다.
+    // TODO: 실제 촬영·영수증 인식 및 수입 입력 화면을 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

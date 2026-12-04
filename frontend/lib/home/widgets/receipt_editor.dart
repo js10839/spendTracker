@@ -31,6 +31,7 @@ class ReceiptEditor extends StatefulWidget {
     this.categories = const {},
     required this.onSave,
     this.showAddNewMethod = false,
+    this.receiptTotalCents,
   });
 
   final DateTime date;
@@ -42,6 +43,9 @@ class ReceiptEditor extends StatefulWidget {
   final Map<String, String> categories;
   final Future<void> Function(ManualTransaction) onSave;
   final bool showAddNewMethod;
+
+  /// 원본 영수증 합계가 있으면 AI 검토 화면과 합계 검증을 표시한다.
+  final int? receiptTotalCents;
 
   @override
   State<ReceiptEditor> createState() => _ReceiptEditorState();
@@ -99,11 +103,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       _cents(_tip.text);
   bool get _valid =>
       _method != null &&
+      _items.isNotEmpty &&
       _items.every(
         (item) =>
             item.name.text.trim().isNotEmpty &&
             item.categoryId != null &&
-            _cents(item.amount.text) > 0,
+            item.amount.text.trim().isNotEmpty,
       );
 
   @override
@@ -202,6 +207,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       if (mounted) setState(() => _paymentOpen = false);
     }
   }
+
   // 카테고리 시트
   Future<void> _pickCategory(_ItemDraft item) async {
     if (_categoryItem != null) return;
@@ -368,7 +374,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                         child: ListView(
                           key: const Key('receipt-entry-scroll'),
                           controller: _formScroll,
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            widget.receiptTotalCents == null ? 8 : 4,
+                            20,
+                            28,
+                          ),
                           children: [
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,7 +409,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(
+                              height: widget.receiptTotalCents == null
+                                  ? 16
+                                  : 12,
+                            ),
                             _field(
                               'Paid with',
                               CompositedTransformTarget(
@@ -409,25 +424,56 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(
+                              height: widget.receiptTotalCents == null
+                                  ? 20
+                                  : 16,
+                            ),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text('Items', style: AppTypography.heading3),
-                                Flexible(
-                                  child: Text(
-                                    'Each item gets its own category',
-                                    textAlign: TextAlign.right,
-                                    style: AppTypography.caption.copyWith(
-                                      color: AppTokens.textSecondary,
+                                if (widget.receiptTotalCents != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTokens.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '✦ AI sorted',
+                                      style: AppTypography.labelSmall.copyWith(
+                                        color: AppTokens.textAccent,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Flexible(
+                                    child: Text(
+                                      'Each item gets its own category',
+                                      textAlign: TextAlign.right,
+                                      style: AppTypography.caption.copyWith(
+                                        color: AppTokens.textSecondary,
+                                      ),
                                     ),
                                   ),
-                                ),
                               ],
                             ),
-                            const SizedBox(height: 16),
-                            for (final item in _items) _itemCard(item),
-                            const SizedBox(height: 16),
+                            SizedBox(
+                              height: widget.receiptTotalCents == null
+                                  ? 16
+                                  : 12,
+                            ),
+                            for (final item in _items) ...[
+                              _itemCard(item),
+                              if (widget.receiptTotalCents != null)
+                                const SizedBox(height: 12),
+                            ],
+                            if (widget.receiptTotalCents == null)
+                              const SizedBox(height: 16),
                             InkWell(
                               key: const Key('receipt-add-item'),
                               borderRadius: BorderRadius.circular(16),
@@ -576,7 +622,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                  padding: widget.receiptTotalCents == null
+                      ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
+                      : const EdgeInsets.fromLTRB(20, 10, 20, 8),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -590,6 +638,41 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                             ),
                           ),
                         ),
+                      if (widget.receiptTotalCents != null) ...[
+                        Container(
+                          key: const Key('receipt-verification'),
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _total == widget.receiptTotalCents
+                                ? const Color(0xFF70D9F3)
+                                : AppComponentColors.warningSubtle,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (_total == widget.receiptTotalCents) ...[
+                                const AppIcon(AppIconData.check, size: 16),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  _total == widget.receiptTotalCents
+                                      ? 'Matches the receipt total'
+                                      : 'Receipt total ${_money(widget.receiptTotalCents!)} · Check amounts',
+                                  textAlign: TextAlign.center,
+                                  style: AppTypography.bodyMediumStrong,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       SizedBox(
                         width: double.infinity,
                         height: 56,
@@ -597,8 +680,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                           key: const Key('receipt-save'),
                           onPressed: _valid && !_saving ? _save : null,
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppTokens.brandLime,
-                            foregroundColor: AppTokens.textPrimary,
+                            backgroundColor: widget.receiptTotalCents == null
+                                ? AppTokens.brandLime
+                                : AppTokens.brandPurple,
+                            foregroundColor: widget.receiptTotalCents == null
+                                ? AppTokens.textPrimary
+                                : AppTokens.textInverse,
                             disabledBackgroundColor: AppTokens.borderSubtle,
                             disabledForegroundColor: AppTokens.textSecondary,
                             shape: RoundedRectangleBorder(
@@ -606,7 +693,13 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                             ),
                             textStyle: AppTypography.heading3,
                           ),
-                          child: Text(_saving ? 'Saving...' : widget.saveLabel),
+                          child: Text(
+                            _saving
+                                ? 'Saving...'
+                                : widget.receiptTotalCents == null
+                                ? widget.saveLabel
+                                : '${widget.saveLabel} ${_money(_total)}',
+                          ),
                         ),
                       ),
                     ],
@@ -681,6 +774,8 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         item.category ??
         ItemCategory.fromLabel(widget.categories[item.categoryId]);
     final label = item.category?.label ?? widget.categories[item.categoryId];
+    final isEtc =
+        widget.receiptTotalCents != null && category == ItemCategory.etc;
     return Material(
       color: label != null || identical(_categoryItem, item)
           ? AppTokens.surface
@@ -695,7 +790,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (category != null) ...[
+              if (category != null && !isEtc) ...[
                 AppIcon(category.icon, size: 16, color: AppPalette.neutral600),
                 const SizedBox(width: 6),
               ],
@@ -705,16 +800,16 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.bodyMediumStrong.copyWith(
-                    color: AppPalette.neutral600,
+                    color: isEtc ? AppTokens.textAccent : AppPalette.neutral600,
                   ),
                 ),
               ),
               if (label != null) ...[
                 const SizedBox(width: 6),
-                const AppIcon(
+                AppIcon(
                   AppIconData.chevronDown,
                   size: 16,
-                  color: AppTokens.textSecondary,
+                  color: isEtc ? AppTokens.brandPurple : AppTokens.textDisabled,
                 ),
               ],
             ],
@@ -869,7 +964,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     final index = _items.indexOf(item);
     return Padding(
       key: ObjectKey(item),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: widget.receiptTotalCents == null
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+          : const EdgeInsets.fromLTRB(16, 8, 2, 8),
       child: Column(
         spacing: 10,
         children: [
@@ -880,10 +977,28 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   item.name,
                   'Item name',
                   key: ValueKey('receipt-item-name-$index'),
-                  strong: false,
+                  strong: widget.receiptTotalCents != null,
                 ),
               ),
-              if (_items.length > 1)
+              if (widget.receiptTotalCents != null)
+                IconButton(
+                  tooltip: 'Remove item',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppTokens.surface,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const AppIcon(AppIconData.delete1, size: 20),
+                  onPressed: () {
+                    setState(() => _items.remove(item));
+                    item.dispose();
+                  },
+                )
+              else if (_items.length > 1)
                 IconButton(
                   tooltip: 'Remove item',
                   visualDensity: VisualDensity.compact,
@@ -900,7 +1015,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 16),
+            padding: EdgeInsets.only(
+              right: widget.receiptTotalCents == null ? 16 : 28,
+            ),
             child: Row(
               children: [
                 Expanded(
