@@ -256,11 +256,12 @@ class _SpendingSelector extends StatelessWidget {
     final height = 28 * scale;
     const inset = 3.0;
     // 최근 30일에는 버튼 없이 같은 공간을 확보해 헤더 높이를 유지한다.
-    if (!visible)
+    if (!visible) {
       return SizedBox(
         width: labels.length * width + 2 * inset,
         height: height + 2 * inset,
       );
+    }
     return Material(
       color: AppComponentColors.surface,
       borderRadius: BorderRadius.circular(AppRadius.full),
