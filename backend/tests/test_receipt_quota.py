@@ -60,7 +60,7 @@ def test_member_scan_debit(member_db, monkeypatch):
     db.commit()
     receipt = service.ReceiptData.model_validate({
         "merchant": "Market", "date": "2026-12-01", "currency": "USD", "location": "NY",
-        "items": [{"name": "Bread", "price": "1.00", "category": "Food"}],
+        "items": [{"name": "Bread", "price": "1.00", "category": "Grocery"}],
         "tax": "0", "tip": "0", "total": "1.00",
     })
     parsed = service.ReceiptParseResponse(receipt=receipt, validation=service.validate_receipt(receipt))

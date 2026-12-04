@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/tokens.dart';
+import '../calendar/calendar_models.dart';
 
 typedef HomePreviewTransaction = ({
   int card,
@@ -13,6 +14,9 @@ typedef HomePreviewItem = ({String name, String category, int cents});
 
 /// 홈 API가 준비될 때까지 Figma 화면의 예시 값을 한곳에서 제공한다.
 abstract final class HomePreviewData {
+  // 스캔 사용량 API 연결 전까지 Figma의 예시 사용량을 표시한다.
+  static const scansUsed = 3;
+  static const scanLimit = 10;
   static const cardNames = ['All', 'Chase', 'Amex', 'Cash', 'BofA'];
   static const cardColors = [
     AppPalette.purple500,
@@ -22,12 +26,29 @@ abstract final class HomePreviewData {
     AppPalette.accentPink,
   ];
   static const closingDays = <int?>[null, 5, 15, null, null];
+
+  /// All은 집계 필터이므로 실제 결제수단 선택에서는 제외한다.
+  static List<CalendarPaymentMethod> get paymentMethods => [
+    for (var index = 1; index < cardNames.length; index++)
+      CalendarPaymentMethod(
+        id: '$index',
+        name: cardNames[index],
+        type: closingDays[index] == null ? 'cash-like' : 'credit',
+        closingDay: closingDays[index],
+        color:
+            '#${cardColors[index].toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}',
+      ),
+  ];
   static const amounts = [81245, 48230, 19415, 8000, 4780];
   // Figma의 수입 예시는 결제수단이 지정되지 않은 전체 수입이다.
-  static const incomeRecords = <({int? card, int cents})>[(card: null, cents: 76745)];
+  static const incomeRecords = <({int? card, int cents})>[
+    (card: null, cents: 76745),
+  ];
 
   /// 전체 또는 선택한 결제수단에 연결된 예시 수입을 합산한다.
-  static int incomeFor(int card) => incomeRecords.where((income) => card == 0 || income.card == card).fold(0, (sum, income) => sum + income.cents);
+  static int incomeFor(int card) => incomeRecords
+      .where((income) => card == 0 || income.card == card)
+      .fold(0, (sum, income) => sum + income.cents);
   static const initialNote = 'Costco run for the party this weekend';
   static const dailyAmounts = <int, int>{
     1: 48,

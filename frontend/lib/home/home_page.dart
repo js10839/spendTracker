@@ -10,6 +10,8 @@ import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../calendar/calendar_dates.dart';
 import '../data/transactions/transaction_search.dart';
+import '../data/transactions/transaction_repository.dart';
+import '../data/receipts/receipt_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import '../navigation/main_tab_switch.dart';
@@ -17,6 +19,8 @@ import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
 import '../navigation/income_changes.dart';
 import 'home_format.dart';
+import 'manual_entry_page.dart';
+import 'receipt_scan_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
@@ -27,6 +31,8 @@ import 'widgets/home_transaction_section.dart';
 import 'widgets/home_filter_sheet.dart';
 import 'widgets/home_month_sheet.dart';
 import 'widgets/home_note_sheet.dart';
+import 'widgets/home_add_sheet.dart';
+import 'widgets/category_sheet.dart';
 import 'widgets/income_confirmation_dialog.dart';
 import '../notifications/card_reminders.dart';
 import '../auth/auth_service.dart';
@@ -408,7 +414,7 @@ class _HomePageState extends State<HomePage> {
                       AppBottomNavigation(
                         selectedIndex: 0,
                         onSelected: _openMainTab,
-                        onAdd: () { /* TODO: 지출 입력 화면을 연결한다. */ },
+                        onAdd: _openAddSheet,
                       ),
                       if (_showAddTooltip && !_showSearch && keyboardInset == 0)
                         Positioned(
@@ -465,6 +471,82 @@ class _HomePageState extends State<HomePage> {
       ),
       ),
     );
+  }
+
+  /// 안내를 닫고 오늘 날짜에 거래를 추가하는 방법을 선택한다.
+  Future<void> _openAddSheet() async {
+    await _dismissAddTooltip();
+    if (!mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final action = await HomeAddSheet.show(
+      context,
+      date: DateTime.now(),
+      scansUsed: HomePreviewData.scansUsed,
+      scanLimit: HomePreviewData.scanLimit,
+    );
+    if (!mounted || action == null) return;
+    if (action == HomeAddAction.scanReceipt) {
+      final access = CalendarAccess.instance;
+      final controller = _calendarController;
+      final repository =
+          ReceiptRepository.instance ??
+          (access == null ? null : ReceiptRepository(access.ledgers.api));
+      if (repository == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Receipt scanning is not configured.')),
+        );
+        return;
+      }
+      final saved = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => ReceiptScanPage(
+            repository: repository,
+            date: DateTime.now(),
+            methods: widget.isMember
+                ? _calendarState!.paymentMethods
+                : const [],
+            categories: widget.isMember
+                ? _categories
+                : {
+                    for (final category in ItemCategory.values)
+                      category.name: category.label,
+                  },
+            onSave: (transaction) async {
+              if (!widget.isMember || access == null || controller == null) {
+                throw StateError('Sign in to save spending');
+              }
+              await TransactionRepository(access.ledgers.api)
+                  .createManual(controller.ledgerId, transaction);
+            },
+          ),
+        ),
+      );
+      if (mounted && saved != null) await controller?.refresh();
+      return;
+    }
+    if (action == HomeAddAction.enterManually) {
+      final saved = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => ManualEntryPage(
+            date: DateTime.now(),
+            methods: widget.isMember ? _calendarState!.paymentMethods : null,
+            categories: widget.isMember ? _categories : null,
+            onSave: (transaction) async {
+              final access = CalendarAccess.instance;
+              final controller = _calendarController;
+              if (access == null || controller == null) {
+                throw StateError('Sign in to save spending');
+              }
+              await TransactionRepository(access.ledgers.api)
+                  .createManual(controller.ledgerId, transaction);
+            },
+          ),
+        ),
+      );
+      if (!mounted || saved == null) return;
+      await _calendarController?.refresh();
+    }
+    // TODO: 수입 입력 화면을 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

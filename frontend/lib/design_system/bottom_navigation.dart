@@ -46,10 +46,12 @@ class AppBottomNavigation extends StatelessWidget {
                     color: AppTokens.brandLime,
                     shape: const CircleBorder(),
                     child: InkWell(
+                      key: const Key('bottom-navigation-add'),
                       customBorder: const CircleBorder(),
                       onTap: onAdd,
                       child: const Icon(
                         Icons.add,
+                        semanticLabel: 'Add to today',
                         size: 27,
                         color: AppTokens.textPrimary,
                       ),

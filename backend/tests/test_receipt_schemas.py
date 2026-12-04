@@ -15,7 +15,7 @@ def test_money_schema_avoids_decimal_regex_and_preserves_exact_amounts():
     receipt = ReceiptData.model_validate({
         "merchant": "Market", "date": "2026-10-01", "currency": "USD",
         "items": [
-            {"name": "Purchase", "price": "10.20", "category": "Food"},
+            {"name": "Purchase", "price": "10.20", "category": "Grocery"},
             {"name": "Return", "price": "-0.55", "category": "Etc"},
         ],
         "tax": "0.88", "tip": "0", "total": "10.53",
@@ -28,4 +28,4 @@ def test_money_schema_avoids_decimal_regex_and_preserves_exact_amounts():
 
 def test_money_still_rejects_invalid_decimal_strings():
     with pytest.raises(ValidationError):
-        ReceiptItem(name="Purchase", price="unknown", category="Food")
+        ReceiptItem(name="Purchase", price="unknown", category="Grocery")

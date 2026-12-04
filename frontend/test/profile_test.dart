@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
+import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/core/api_client.dart';
@@ -67,6 +68,23 @@ class _Auth implements AuthService, SignOutService {
 }
 
 void main() {
+  for (final isMember in [false, true]) {
+    testWidgets('프로필 + 버튼으로 추가 시트를 열고 선택 후 프로필을 유지한다: $isMember', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: ProfilePage(isMember: isMember)));
+      await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeAddSheet), findsOneWidget);
+      expect(find.text('Scan a receipt'), findsOneWidget);
+      expect(find.text('Enter manually'), findsOneWidget);
+      expect(find.text('Add income'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('home-add-enterManually')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeAddSheet), findsNothing);
+      expect(find.byType(ProfilePage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets('회원 이름은 한 번 조회하고 수정 성공만 반영한다', (tester) async {
     final old = UserRepository.instance;
     final users = _ProfileUsers();

@@ -6,6 +6,7 @@ import 'tokens.dart';
 import 'typography.dart';
 
 export 'calendar.dart';
+export 'app_icon.dart';
 export 'code_verification_scan.dart';
 export 'calendar_pager.dart';
 export 'bottom_navigation.dart';

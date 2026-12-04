@@ -76,10 +76,52 @@ class ApiClient {
   }) => _request('PUT', pathSegments, body: body);
 
   /// 일부 필드만 갱신하는 인증된 JSON 요청을 보낸다.
-  Future<Object?> patchJson(List<String> pathSegments, {required Map<String, Object?> body}) => _request('PATCH', pathSegments, body: body);
+  Future<Object?> patchJson(
+    List<String> pathSegments, {
+    required Map<String, Object?> body,
+  }) => _request('PATCH', pathSegments, body: body);
 
   /// 인증된 JSON POST 요청을 보낸다.
-  Future<Object?> postJson(List<String> pathSegments, {Map<String, Object?>? body}) => _request('POST', pathSegments, body: body);
+  Future<Object?> postJson(
+    List<String> pathSegments, {
+    Map<String, Object?>? body,
+  }) => _request('POST', pathSegments, body: body);
+
+  /// Uploads a file using the same session, URL prefix and error handling as JSON.
+  Future<Object?> postMultipart(
+    List<String> pathSegments, {
+    required http.MultipartFile file,
+    Duration? requestTimeout,
+    bool requiresAuthentication = true,
+  }) async {
+    if (_closed) throw StateError('ApiClient has been closed');
+    if (pathSegments.any((s) => s.isEmpty || s == '.' || s == '..')) {
+      throw ArgumentError('Invalid request path');
+    }
+    // Include an available session even when anonymous uploads are allowed.
+    final token = (await accessToken())?.trim();
+    if (requiresAuthentication && (token == null || token.isEmpty)) {
+      throw const MissingAccessTokenException();
+    }
+    if (_closed) throw StateError('ApiClient has been closed');
+    final request =
+        http.MultipartRequest(
+            'POST',
+            _baseUrl.replace(
+              pathSegments: [
+                ..._baseUrl.pathSegments.where((segment) => segment.isNotEmpty),
+                ...pathSegments,
+              ],
+            ),
+          )
+          ..followRedirects = false
+          ..headers['Accept'] = 'application/json'
+          ..files.add(file);
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    return _send(request, requestTimeout ?? timeout);
+  }
 
   /// 인증된 삭제 요청을 보낸다.
   Future<Object?> deleteJson(List<String> pathSegments) => _request('DELETE', pathSegments);
@@ -114,10 +156,17 @@ class ApiClient {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
     }
+    return _send(request, timeout);
+  }
+
+  Future<Object?> _send(
+    http.BaseRequest request,
+    Duration requestTimeout,
+  ) async {
     // Covers both receipt of headers and consumption of the response body.
     final response = await (() async => http.Response.fromStream(
       await _client.send(request),
-    ))().timeout(timeout);
+    ))().timeout(requestTimeout);
     final success = response.statusCode >= 200 && response.statusCode < 300;
     Object? json;
     try {
