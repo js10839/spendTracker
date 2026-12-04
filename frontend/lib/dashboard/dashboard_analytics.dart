@@ -122,17 +122,21 @@ class _SpendingCardState extends State<_SpendingCard> {
   int? _selected;
 
   List<DashboardBucket> _weeks() {
-    final weekly = <DateTime, int>{};
+    final weekly = <DateTime, List<DashboardBucket>>{};
     for (final day in widget.daily) {
       final sunday = day.date.subtract(Duration(days: day.date.weekday % 7));
       final start = sunday.isBefore(widget.daily.first.date)
           ? widget.daily.first.date
           : sunday;
-      weekly.update(start, (sum) => sum + day.cents, ifAbsent: () => day.cents);
+      (weekly[start] ??= []).add(day);
     }
     return [
-      for (final week in weekly.entries)
-        DashboardBucket(date: week.key, cents: week.value),
+      for (final MapEntry(key: date, value: days) in weekly.entries)
+        DashboardBucket(
+          date: date,
+          cents: days.fold(0, (sum, day) => sum + day.cents),
+          paymentMethods: sumDashboardPaymentMethods(days),
+        ),
     ];
   }
 
@@ -148,17 +152,14 @@ class _SpendingCardState extends State<_SpendingCard> {
       for (final bucket in buckets)
         (name: _dateLabel(bucket.date, _range), amount: bucket.cents),
     ];
-    final showPaymentMethods = widget.rolling && _range == 0;
     final hasSpending = buckets.any(
       (bucket) =>
           bucket.cents != 0 ||
-          (showPaymentMethods &&
-              bucket.paymentMethods.values.any((row) => row.cents != 0)),
+          bucket.paymentMethods.values.any((row) => row.cents != 0),
     );
     final selected = _selected;
-    final selectedMethods =
-        showPaymentMethods && selected != null && selected < buckets.length
-        ? buckets[selected].paymentMethods.values
+    final selectedMethods = selected != null && selected < buckets.length
+        ? buckets[selected].paymentMethods.values.where((row) => row.cents != 0)
         : const <DashboardAmount>[];
 
     return _DashboardCard(
@@ -181,6 +182,9 @@ class _SpendingCardState extends State<_SpendingCard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Merge note: show this selector in calendar-month mode only.
+                    // Past 30 days should use daily buckets. Both modes keep the
+                    // payment-method colors, tap-to-select, and tap-to-clear.
                     _SpendingSelector(
                       selection: _range,
                       onChanged: (index) => setState(() {
@@ -204,7 +208,6 @@ class _SpendingCardState extends State<_SpendingCard> {
                     buckets: buckets,
                     range: _range,
                     rolling: widget.rolling,
-                    showPaymentMethods: showPaymentMethods,
                     selected: _selected,
                     onSelected: (index) => setState(
                       () => _selected = _selected == index ? null : index,
@@ -304,7 +307,6 @@ class _SpendingChart extends StatelessWidget {
     required this.buckets,
     required this.range,
     required this.rolling,
-    required this.showPaymentMethods,
     required this.selected,
     required this.onSelected,
   });
@@ -312,25 +314,16 @@ class _SpendingChart extends StatelessWidget {
   final List<DashboardBucket> buckets;
   final int range;
   final bool rolling;
-  final bool showPaymentMethods;
   final int? selected;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final bars = [
-      for (final (index, bucket) in buckets.indexed)
-        showPaymentMethods && bucket.paymentMethods.isNotEmpty
+      for (final bucket in buckets)
+        bucket.paymentMethods.isNotEmpty
             ? bucket.paymentMethods.values
-            : [
-                (
-                  name: '',
-                  cents: bucket.cents,
-                  color: index == selected
-                      ? AppTokens.brandPurple
-                      : AppTokens.borderStrong,
-                ),
-              ],
+            : [(name: '', cents: bucket.cents, color: AppPalette.accentSky)],
     ];
     var highest = 0;
     var lowest = 0;
@@ -405,6 +398,7 @@ class _SpendingChart extends StatelessWidget {
                                 zero: zero,
                                 scale: height / span,
                                 width: math.min(18, slot * .60),
+                                dimmed: current != null && current != index,
                               ),
                             ),
                           ),
@@ -495,6 +489,7 @@ class _SpendingChart extends StatelessWidget {
     required double zero,
     required double scale,
     required double width,
+    required bool dimmed,
   }) {
     var above = zero;
     var below = zero;
@@ -510,7 +505,7 @@ class _SpendingChart extends StatelessWidget {
           height: height,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: row.color,
+              color: dimmed ? AppTokens.borderStrong : row.color,
               borderRadius: BorderRadius.circular(1),
             ),
           ),

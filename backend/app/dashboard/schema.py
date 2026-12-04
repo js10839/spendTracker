@@ -42,17 +42,6 @@ class NextPayday(BaseModel):
     sources: list[PaydaySource]
 
 
-class SpendingBucket(BaseModel):
-    date: date
-    total_cents: int
-
-
-class SpendingChart(BaseModel):
-    start_date: date
-    end_date: date
-    buckets: list[SpendingBucket]
-
-
 class PaymentMethodTotal(BaseModel):
     payment_method_id: UUID
     name: str
@@ -64,12 +53,16 @@ class PaymentMethodBreakdown(SpendingPeriod):
     payment_methods: list[PaymentMethodTotal]
 
 
-class MonthlySpendingBucket(SpendingBucket):
+class SpendingBucket(BaseModel):
+    date: date
+    total_cents: int
     payment_methods: list[PaymentMethodTotal]
 
 
-class MonthlySpendingChart(SpendingChart):
-    buckets: list[MonthlySpendingBucket]
+class SpendingChart(BaseModel):
+    start_date: date
+    end_date: date
+    buckets: list[SpendingBucket]
 
 
 class CyclePace(BaseModel):
@@ -96,7 +89,7 @@ class DashboardRead(BaseModel):
     spending_30_days: SpendingPeriod
     card_statements: list[CardStatement]
     next_payday: NextPayday | None
-    monthly_spending: MonthlySpendingChart
+    monthly_spending: SpendingChart
     payment_method_breakdown: PaymentMethodBreakdown
     yearly_spending: SpendingChart
     cycle_pace: list[CyclePace]

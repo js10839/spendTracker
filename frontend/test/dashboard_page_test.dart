@@ -14,6 +14,7 @@ import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/home/home_format.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
 import 'package:spending_tracker/design_system/page_indicator.dart';
+import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/main.dart';
 
 void main() {
@@ -154,6 +155,69 @@ void main() {
     await tester.pump(const Duration(milliseconds: 125));
     expect(find.text(r'+$657.80'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Day, Week and Month keep the selected bar in color', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder bar(String label) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          (widget.properties.label?.startsWith('$label, ') ?? false),
+    );
+    Set<Color?> colors(Finder bar) => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(of: bar, matching: find.byType(DecoratedBox)),
+        )
+        .map((box) => (box.decoration as BoxDecoration).color)
+        .toSet();
+
+    for (final (range, firstLabel, secondLabel) in [
+      ('Day', 'Aug 1', 'Aug 2'),
+      ('Week', 'Aug 1', 'Aug 2'),
+      ('Month', 'Mar', 'Apr'),
+    ]) {
+      final rangeButton = find.text(range);
+      await tester.tap(rangeButton);
+      await tester.pumpAndSettle();
+      final first = bar(firstLabel);
+      final second = bar(secondLabel);
+      final firstColors = colors(first);
+      final secondColors = colors(second);
+      expect(firstColors.length, greaterThan(1));
+      expect(secondColors.length, greaterThan(1));
+      expect(firstColors, isNot(contains(AppTokens.borderStrong)));
+      expect(secondColors, isNot(contains(AppTokens.borderStrong)));
+
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(first).properties.selected, isTrue);
+      final firstTotal = tester
+          .widget<Semantics>(first)
+          .properties
+          .label!
+          .substring(firstLabel.length + 2);
+      expect(find.text(firstTotal), findsWidgets);
+      expect(colors(first), firstColors);
+      expect(colors(second), {AppTokens.borderStrong});
+
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(first).properties.selected, isFalse);
+      expect(colors(first), firstColors);
+      expect(colors(second), secondColors);
+    }
   });
 
   testWidgets('Period pills resize and restore the applied month', (
@@ -382,7 +446,9 @@ void main() {
           {"spending_30_days":{"total_cents":54000},
            "payment_method_breakdown":{"total_cents":5678,"payment_methods":[]},
            "monthly_spending":{"buckets":[{"date":"2026-08-24","total_cents":5678}]},
-           "yearly_spending":{"buckets":[{"date":"2026-08-01","total_cents":5678}]},
+           "yearly_spending":{"buckets":[{"date":"2026-08-01","total_cents":5678,
+             "payment_methods":[{"payment_method_id":"cash","name":"Cash","color":"#FFA052",
+               "total_cents":5678}]}]},
            "category_breakdown":{"categories":[{"name":"Refund","amount_cents":-500}]},
            "card_statements":[{"name":"Amex","color":"#5AD4FC","total_cents":9620,
              "start_date":"2026-08-16","end_date":"2026-09-15",
@@ -398,6 +464,11 @@ void main() {
       expect(dashboard.statements.single.totalCents, 9620);
       expect(dashboard.statements.single.end, DateTime.utc(2026, 9, 15));
       expect(dashboard.daily.single.cents, 5678);
+      expect(dashboard.yearly.single.paymentMethods['cash'], (
+        name: 'Cash',
+        cents: 5678,
+        color: const Color(0xFFFFA052),
+      ));
       expect(dashboard.categories.single.cents, -500);
     },
   );
