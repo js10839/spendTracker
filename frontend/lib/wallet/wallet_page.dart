@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import '../calendar/calendar_access.dart';
 import '../calendar/calendar_dates.dart';
+import '../data/income/income_repository.dart';
+import '../navigation/income_changes.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
@@ -15,6 +17,7 @@ import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../notifications/card_reminders.dart';
+import 'income_form_page.dart';
 
 /// 사용자 지갑의 결제수단을 표시한다.
 class WalletPage extends StatefulWidget {
@@ -29,6 +32,9 @@ class _WalletPageState extends State<WalletPage> {
   List<PaymentMethod>? _methods;
   bool _failed = false;
   bool _changed = false;
+  String? _incomeLedgerId;
+  List<IncomePlan>? _incomePlans;
+  bool _incomeFailed = false;
 
   /// 각 그룹의 추가 순서는 유지하고 기본 Cash는 마지막에 표시한다.
   List<PaymentMethod> get _orderedMethods => [
@@ -41,16 +47,128 @@ class _WalletPageState extends State<WalletPage> {
   void initState() {
     super.initState();
     walletRevision.addListener(_walletDidChange);
+    incomeRevision.addListener(_incomeDidChange);
     _load();
+    if (widget.isMember) unawaited(_loadIncome());
   }
 
   /// 다른 탭에서 변경된 결제수단을 다시 조회한다.
   void _walletDidChange() { if (widget.isMember && mounted) unawaited(_load()); }
 
+  /// 입금 확정 후 유지 중인 지갑에서도 다음 예정 회차를 다시 불러온다.
+  void _incomeDidChange() { if (widget.isMember && mounted) unawaited(_loadIncome()); }
+
+  /// 지갑 결제수단과 별도로 활성 예정 수입을 조회한다.
+  Future<void> _loadIncome() async {
+    final access = CalendarAccess.instance;
+    if (access == null) {
+      setState(() => _incomeFailed = true);
+      return;
+    }
+    setState(() => _incomeFailed = false);
+    try {
+      final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+      final plans = await access.loadIncomePlans(ledger);
+      if (mounted) setState(() { _incomeLedgerId = ledger; _incomePlans = plans; });
+    } catch (_) {
+      if (mounted) setState(() => _incomeFailed = true);
+    }
+  }
+
   @override
   void dispose() {
     walletRevision.removeListener(_walletDidChange);
+    incomeRevision.removeListener(_incomeDidChange);
     super.dispose();
+  }
+
+  /// 기존 지갑을 유지하면서 루트 내비게이터에 수입 입력을 연다.
+  Future<void> _addIncome() async {
+    final access = CalendarAccess.instance;
+    final methods = _orderedMethods;
+    final saved = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
+      builder: (_) => IncomeFormPage(
+        methods: methods,
+        loadCalendar: !widget.isMember || access == null ? null : (month) async {
+          final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+          return access.loadMonth(ledger, month);
+        },
+        onSave: !widget.isMember ? null : (input) async {
+          if (access == null) throw StateError('Income API is not configured');
+          final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+          await access.createIncomeRecord(ledger, input);
+        },
+      ),
+    ));
+    if (saved == true && mounted) notifyIncomeChanged();
+  }
+
+  /// 지갑과 수입에 같은 추가 행을 쓰고 강조 색상만 구분한다.
+  Widget _addRow(String label, Color color, VoidCallback onTap) {
+    final radius = BorderRadius.circular(AppRadius.lg);
+    return Material(
+      color: AppTokens.background,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.lg),
+          child: Row(spacing: AppSpacing.md, children: [
+            _swatch(AppTokens.surface, '+', color),
+            Expanded(child: Text(label, style: AppTypography.bodyLargeStrong.copyWith(color: color))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// 두 종류의 지갑 행에 같은 크기의 아이콘 슬롯을 둔다.
+  Widget _swatch(Color background, String glyph, Color foreground, {TextStyle? glyphStyle}) => Container(
+    width: 44,
+    height: 30,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(7)),
+    child: Text(glyph, style: (glyphStyle ?? AppTypography.heading3).copyWith(color: foreground)),
+  );
+
+  /// 다음 예정 입금일과 금액을 표시한다.
+  Widget _incomeRow(IncomePlan plan) {
+    final date = plan.displayDate;
+    final frequency = switch (plan.frequency) { 'weekly' => 'Weekly', 'biweekly' => 'Biweekly', 'monthly' => 'Monthly', _ => null };
+    final title = switch (plan.type) { 'paycheck' => 'Paycheck', 'cashback' => 'Cashback', _ => 'Other' };
+    final wholeDollars = MaterialLocalizations.of(context).formatDecimal(plan.amountCents ~/ 100);
+    final cents = plan.amountCents % 100;
+    final formatted = '+\$$wholeDollars${cents == 0 ? '' : '.${cents.toString().padLeft(2, '0')}'}';
+    final weekday = MaterialLocalizations.of(context).formatMediumDate(date).split(',').first;
+    final subtitle = [?frequency, '$weekday ${date.month}/${date.day}'].join(' · ');
+    return InkWell(
+      onTap: () => showComingSoonToast(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        child: Row(spacing: AppSpacing.lg, children: [
+          _swatch(AppTokens.brandLime, '\$', AppTokens.textPrimary, glyphStyle: AppTypography.bodyMediumStrong),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+            Text(title, style: AppTypography.bodyLargeStrong),
+            Text(subtitle, style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)),
+          ])),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: AppSpacing.sm,
+              children: [
+                Flexible(child: Text(formatted, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyLargeStrong)),
+                const SizedBox(
+                  width: 11,
+                  height: 25,
+                  child: Center(child: Icon(Icons.chevron_right, size: 16, color: AppTokens.borderStrong)),
+                ),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 
   /// 회원은 서버에서 조회하고 게스트는 임시 예시 목록을 사용한다.
@@ -245,45 +363,7 @@ class _WalletPageState extends State<WalletPage> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Material(
-                      color: AppTokens.background,
-                      borderRadius: BorderRadius.circular(20),
-                      child: InkWell(
-                        onTap: () => _edit(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 16,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 30,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppTokens.surface,
-                                  borderRadius: BorderRadius.circular(7),
-                                ),
-                                child: Text(
-                                  '+',
-                                  style: AppTypography.heading3.copyWith(
-                                    color: AppTokens.brandPurple,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                'Add to wallet',
-                                style: AppTypography.bodyLargeStrong.copyWith(
-                                  color: AppTokens.brandPurple,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                    _addRow('Add to wallet', AppTokens.brandPurple, _edit),
                     const SizedBox(height: 14),
                     Text(
                       'We never ask for card numbers.',
@@ -291,6 +371,27 @@ class _WalletPageState extends State<WalletPage> {
                         color: AppTokens.textSecondary,
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.xl),
+                    Text('Income', style: AppTypography.bodyMediumStrong),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_incomeFailed) ...[
+                      Text('Unable to load upcoming income.', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)),
+                      TextButton(onPressed: _loadIncome, child: const Text('Try again')),
+                    ],
+                    if (!widget.isMember || (_incomePlans?.isNotEmpty ?? false)) ...[
+                      Material(
+                        color: AppTokens.background,
+                        borderRadius: BorderRadius.circular(AppRadius.lg),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 6),
+                          child: Column(children: [
+                            for (final plan in widget.isMember ? _incomePlans! : [_guestIncome]) _incomeRow(plan),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _addRow('Add income', AppTokens.textPrimary, _addIncome),
                   ],
                 ),
         ),
@@ -312,6 +413,8 @@ class _WalletPageState extends State<WalletPage> {
     ),
   );
 }
+
+final _guestIncome = IncomePlan(id: 'sample-paycheck', type: 'paycheck', amountCents: 240000, frequency: 'biweekly', expectedDate: DateTime(2026, 8, 28), displayDate: DateTime(2026, 8, 28));
 
 /// 서버의 RGB 문자열을 표시 색상으로 변환한다.
 Color _color(String value) =>

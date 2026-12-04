@@ -172,10 +172,14 @@ class _HomePageState extends State<HomePage> {
           context: context,
           barrierDismissible: false,
           barrierColor: Colors.black.withValues(alpha: .45),
-          builder: (_) => IncomeConfirmationDialog(plan: plan, onConfirm: () => access.confirmIncomePlan(controller.ledgerId, plan)),
+          builder: (_) => IncomeConfirmationDialog(
+            plan: plan,
+            onConfirm: () => access.confirmIncomePlan(controller.ledgerId, plan),
+            onConfirmAmount: (cents) => access.confirmIncomePlan(controller.ledgerId, plan, amountCents: cents),
+          ),
         );
         if (!mounted) return;
-        if (confirmed == true) await controller.refresh();
+        if (confirmed == true) notifyIncomeChanged();
       }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to check upcoming income.'), action: SnackBarAction(label: 'Retry', onPressed: _showDuePaychecks)));

@@ -7,11 +7,14 @@ import 'package:http/testing.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/calendar/calendar_dates.dart';
+import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/calendar/http_calendar_data_source.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
 import 'package:spending_tracker/design_system/color_picker.dart';
 import 'package:spending_tracker/design_system/components.dart';
+import 'package:spending_tracker/wallet/income_date_sheet.dart';
+import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';
 
 import 'support/calendar_fixtures.dart';
@@ -133,6 +136,160 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('My debit'), findsOneWidget);
     expect(tester.getTopLeft(find.text('My debit', skipOffstage: false)).dy, lessThan(tester.getTopLeft(find.text('Cash', skipOffstage: false)).dy));
+  });
+
+  testWidgets('수입 금액의 접두사는 입력 전후에 계속 표시되고 자리도 유지된다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: IncomeFormPage(onSave: null)));
+    final prefix = find.text('+\$');
+    final opacity = find.descendant(
+      of: find.byType(InputDecorator),
+      matching: find.ancestor(of: prefix, matching: find.byType(AnimatedOpacity)),
+    );
+    final amount = find.byType(EditableText);
+    final initialOffset = tester.getTopLeft(amount);
+    expect(find.text('0.00'), findsOneWidget);
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    expect(tester.getTopLeft(prefix).dx, tester.getTopLeft(find.text('How much came in?')).dx);
+
+    await tester.enterText(find.byType(TextField), '24.50');
+    await tester.pumpAndSettle();
+    expect(tester.widget<EditableText>(amount).controller.text, '24.50');
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    expect(tester.getTopLeft(amount), initialOffset);
+
+    await tester.enterText(find.byType(TextField), '');
+    tester.widget<EditableText>(amount).focusNode.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('0.00'), findsOneWidget);
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    expect(tester.getTopLeft(amount), initialOffset);
+  });
+
+  testWidgets('수입 날짜 시트는 실제 달력 데이터와 이전 달 기록을 상세 칸에 표시한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final requests = <DateTime>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: IncomeDateSheet(
+      initial: DateTime(2020, 8, 15),
+      repeating: true,
+      loadCalendar: (month) async {
+        requests.add(month);
+        final date = DateTime.utc(2020, month.month, month.month == 8 ? 15 : 31);
+        final data = calendarJson(start: calendarDateKey(month), end: calendarDateKey(DateTime.utc(2020, month.month + 1, 0)));
+        final day = (data['days'] as List<Map<String, dynamic>>).singleWhere((entry) => entry['date'] == calendarDateKey(date));
+        day['spending_cents'] = month.month == 8 ? 35600 : 4800;
+        if (month.month == 8) {
+          day['received_income_cents'] = 240000;
+          day['income'] = [{'status': 'received', 'income_type': 'paycheck', 'amount_cents': 240000, 'display_date': '2020-08-15'}];
+        }
+        return CalendarPeriod.fromJson(data);
+      },
+    ))));
+    await tester.pumpAndSettle();
+    expect(requests, [DateTime.utc(2020, 8), DateTime.utc(2020, 7)]);
+    expect(tester.widget<AppMonthCalendar>(find.byType(AppMonthCalendar)).dayHeight, 56);
+    expect(find.text('\$356'), findsOneWidget);
+    expect(find.text('+2.4k'), findsOneWidget);
+    expect(find.text('\$48'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Weekly는 Payday만 표시하고 오늘 입금일과 정기 급여일을 따로 보낸다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final oldWallet = PaymentMethodRepository.instance;
+    final oldCalendar = CalendarAccess.instance;
+    final records = <Map<String, dynamic>>[];
+    final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
+      if (request.url.path == '/ledgers') return http.Response('[{"id":"ledger","name":"Personal"}]', 200);
+      if (request.url.path == '/ledgers/ledger/income-records' && request.method == 'POST') {
+        records.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{}', 201);
+      }
+      if (request.url.path == '/ledgers/ledger/income-plans') {
+        return http.Response(records.isEmpty ? '[]' : '[{"id":"paycheck","income_type":"paycheck","frequency":"weekly","expected_amount_cents":240000,"next_expected_date":"2026-12-25","adjusted_expected_date":"2026-12-24"}]', 200);
+      }
+      return http.Response('Not found', 404);
+    }));
+    PaymentMethodRepository.instance = _WalletRepository();
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: FakeCalendarDataSource());
+    addTearDown(() { PaymentMethodRepository.instance = oldWallet; CalendarAccess.instance = oldCalendar; api.close(); });
+
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    final received = calendarDate(DateTime.now());
+    final expected = received.add(const Duration(days: 1));
+    await tester.tap(find.text('Add income'));
+    await tester.pumpAndSettle();
+    expect(find.text('Refund'), findsNothing);
+    await tester.enterText(find.byType(TextField), '2400.00');
+    await tester.tap(find.text('From'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(AppInput), matching: find.byType(TextField)), 'Acme');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1'));
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    final priorDate = DateTime(received.year, received.month - 1);
+    final priorLabel = MaterialLocalizations.of(tester.element(find.text('Date'))).formatMediumDate(priorDate);
+    expect(find.text(priorLabel), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Weekly'));
+    await tester.pumpAndSettle();
+    expect(find.text('Which day do you get paid?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSegmentedControl>(find.byType(AppSegmentedControl)).selectedIndex, 3);
+    expect(records, isEmpty);
+
+    await tester.tap(find.text('Weekly'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payday'), findsOneWidget);
+    expect(find.text('Date'), findsNothing);
+    expect(find.text(priorLabel), findsNothing);
+    expect(tester.widget<AppSegmentedControl>(find.byType(AppSegmentedControl)).selectedIndex, 2);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 160));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Payday'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('payday-weekday-${expected.weekday}')));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+    expect(records.single, containsPair('frequency', 'weekly'));
+    expect(records.single, containsPair('received_at', calendarDateKey(received)));
+    expect(records.single, containsPair('expected_date', calendarDateKey(expected)));
+    expect(records.single, containsPair('amount_cents', 240000));
+    expect(records.single, containsPair('from_name', 'Acme'));
+    final amount = find.text('+\$2,400');
+    final subtitle = find.text('Weekly · Thu 12/24');
+    final row = find.ancestor(of: subtitle, matching: find.byType(InkWell)).first;
+    final symbol = find.descendant(of: row, matching: find.text('\$'));
+    final swatch = find.ancestor(of: symbol, matching: find.byType(Container)).first;
+    final title = find.descendant(of: row, matching: find.text('Paycheck'));
+    final arrow = find.descendant(of: row, matching: find.byIcon(Icons.chevron_right));
+    final arrowSlot = find.ancestor(of: arrow, matching: find.byType(SizedBox)).first;
+    expect(tester.widget<Text>(symbol).style?.fontSize, 14);
+    expect(tester.widget<Text>(symbol).style?.fontWeight, FontWeight.w600);
+    expect(tester.getSize(swatch), const Size(44, 30));
+    expect(tester.getRect(title).left - tester.getRect(swatch).right, 16);
+    expect(tester.getSize(arrowSlot), const Size(11, 25));
+    expect(tester.getRect(arrowSlot).left - tester.getRect(amount).right, 8);
+    expect(tester.getRect(arrowSlot).right, tester.getRect(row).right);
+    expect(tester.takeException(), isNull);
   });
 }
 

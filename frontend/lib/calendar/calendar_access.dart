@@ -6,6 +6,7 @@ import '../data/income/income_repository.dart';
 import 'calendar_controller.dart';
 import 'calendar_data_source.dart';
 import 'calendar_dates.dart';
+import 'calendar_models.dart';
 
 /// 가계부 조회와 달력 컨트롤러 생성을 홈 화면에서 분리한다.
 class CalendarAccess {
@@ -32,8 +33,14 @@ class CalendarAccess {
   /// 예정 수입 조회를 수입 저장소에 위임한다.
   Future<List<IncomePlan>> loadIncomePlans(String ledgerId) => IncomeRepository(ledgers.api).listPlans(ledgerId);
 
+  /// 실제 수입 입력을 수입 저장소에 위임한다.
+  Future<void> createIncomeRecord(String ledgerId, IncomeRecordInput input) => IncomeRepository(ledgers.api).createRecord(ledgerId, input);
+
   /// 사용자가 확인한 수입 회차를 확정한다.
-  Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan);
+  Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan, {int? amountCents}) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan, amountCents: amountCents);
+
+  /// 날짜 선택에는 특정 카드 필터를 적용하지 않은 달력 데이터를 제공한다.
+  Future<CalendarPeriod> loadMonth(String ledgerId, DateTime month) => dataSource.loadCalendar(ledgerId: ledgerId, anchorDate: month);
 
   /// 등록된 카드의 오늘 기준 명세서 기간을 서버에서 가져온다.
   Future<CalendarWindow> loadCurrentCardCycle(String paymentMethodId) async {
