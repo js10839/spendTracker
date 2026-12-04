@@ -413,28 +413,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   /// 아직 준비 중인 프로필 기능은 공통 토스트로 안내한다.
-  void _showComingSoon() {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xl,
-          vertical: AppSpacing.md,
-        ),
-        padding: EdgeInsets.zero,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        duration: const Duration(seconds: 3),
-        content: AppToast(
-          message: 'Coming soon',
-          actionLabel: 'Close',
-          onAction: messenger.hideCurrentSnackBar,
-        ),
-      ),
-    );
-  }
+  void _showComingSoon() => showComingSoonToast(context);
 
   /// 관련 페이지를 현재 프로필 위에 연다.
   void _open(Widget page) =>
@@ -936,37 +915,40 @@ class _NotificationsPageState extends State<_NotificationsPage> {
             ),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 69,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: AppBackButton(
-                          onPressed: () => Navigator.pop(context),
-                        ),
+                LayoutBuilder(
+                  builder: (context, constraints) => SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(36).clamp(36.0, double.infinity),
+                    child: NavigationToolbar(
+                      centerMiddle: true,
+                      middleSpacing: AppSpacing.sm,
+                      leading: Center(
+                        widthFactor: 1,
+                        child: AppBackButton(onPressed: () => Navigator.pop(context)),
                       ),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          'Notifications',
-                          style: AppTypography.heading3,
-                        ),
+                      middle: Text(
+                        'Notifications',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.heading3,
                       ),
-                    ),
-                    SizedBox(
-                      width: 69,
-                      child: GestureDetector(
+                      // 큰 글자에서도 제목 자리를 남기고 버튼 문구는 한 줄로 표시한다.
+                      trailing: GestureDetector(
                         onTap: _entries.isEmpty ? null : _markAllRead,
-                        child: Text(
-                          'Mark all read',
-                          textAlign: TextAlign.end,
-                          style: AppTypography.caption,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Mark all read',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: AppTypography.caption,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Expanded(
