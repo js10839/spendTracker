@@ -1,7 +1,5 @@
 """DB의 카테고리 이름만으로 영수증 파싱용 스키마를 생성한다."""
 
-# ruff: noqa: N999
-
 from copy import deepcopy
 from typing import Literal
 

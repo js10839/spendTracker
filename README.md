@@ -160,11 +160,19 @@ tip, total) and `validation` (status, calculated_total, receipt_total, differenc
 item_count, issues). Monetary amounts are JSON strings. A `review` status is a
 successful parse requiring user review, such as when totals differ. This endpoint
 uses the fixed categories in `app/receipts/schemas.py` and does not save a transaction
-or receipt image. The DB-driven schema in `schemas_DB.py` is not used here.
+or receipt image.
 
 Errors: 413 for oversized files; 422 for missing, empty, invalid, or unsupported
 images; 502 for parsing provider/output failures; 503 if the API key is missing;
 504 for provider timeouts. Try the upload directly through `/docs`.
+
+To run a local receipt check with category names from the configured database,
+use the standalone script with the schema in `app/receipts/schemas_from_db.py`:
+
+```bash
+cd backend
+uv run python scripts/parse_receipt_with_db_categories.py /path/to/receipt.jpg --output outputs/result_DB.json
+```
 
 ### Deployment
 

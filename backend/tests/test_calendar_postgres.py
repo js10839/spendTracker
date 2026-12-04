@@ -703,6 +703,67 @@ def wallet_client(db, data, monkeypatch):
         yield client
 
 
+def test_transaction_list_filters_ledger_dates_deletion_and_payment_method(db, data, wallet_client):
+    """거래 목록은 지정 기간의 활성 거래만 반환하고 카드 선택 시 결과를 좁힌다."""
+    first = transaction(db, data, "2026-11-01", item_count=1)
+    other_card = transaction(db, data, "2026-11-15", method=data["second"], item_count=1)
+    last = transaction(db, data, "2026-11-30", item_count=1)
+    transaction(db, data, "2026-10-31", item_count=1)
+    transaction(db, data, "2026-12-01", item_count=1)
+    transaction(db, data, "2026-11-16", deleted=True, item_count=1)
+    transaction(db, data, "2026-11-17", method=data["foreign"], ledger=data["other_ledger"], item_count=1)
+
+    path = f"/ledgers/{data['ledger']}/transactions"
+    params = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
+    all_methods = wallet_client.get(path, params=params)
+    selected_card = wallet_client.get(path, params={**params, "payment_method_id": str(data["card"])})
+
+    assert all_methods.status_code == selected_card.status_code == 200
+    assert [entry["id"] for entry in all_methods.json()] == [str(last), str(other_card), str(first)]
+    assert [entry["id"] for entry in selected_card.json()] == [str(last), str(first)]
+
+
+def test_transaction_search_treats_special_characters_as_literals(db, data, wallet_client):
+    """품목·가게·카테고리의 특수문자를 검색어에 입력한 그대로 찾는다."""
+    day = date(2026, 11, 15)
+    term = r"50%_off\promo/eu"
+    label = f"Sale {term} today"
+    matching_category = seed_insert(db, Category.__table__, {"name": label})
+    expected_matches = {}
+    for field, merchant, item_name, category_id in (
+        ("item", "Shop", label, data["category"]),
+        ("store", label, "Bread", data["category"]),
+        ("category", "Shop", "Bread", matching_category),
+        (None, label.replace("%", "XX"), "Bread", data["category"]),
+        (None, label.replace("_", "X"), "Bread", data["category"]),
+    ):
+        transaction_id = seed_insert(db, Transaction.__table__, {
+            "ledger_id": data["ledger"],
+            "payment_method_id": data["card"],
+            "transacted_at": day,
+            "merchant": merchant,
+            "total_cents": 100,
+        })
+        item_id = seed_insert(db, TransactionItem.__table__, {
+            "transaction_id": transaction_id,
+            "name": item_name,
+            "category_id": category_id,
+            "amount_cents": 100,
+        })
+        if field is not None:
+            expected_matches[str(item_id)] = [field]
+
+    response = wallet_client.get(
+        f"/ledgers/{data['ledger']}/transactions/search",
+        params={"query": term.upper(), "start_date": day.isoformat(), "end_date": day.isoformat()},
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert {item["item_id"]: item["matched_fields"] for item in result["items"]} == expected_matches
+    assert result["matched_items_total_cents"] == 300
+
+
 def test_undo_delete_restores_transaction_items_and_calendar_total(db, data, wallet_client):
     """삭제와 Undo 전후에 동일 거래·품목이 목록과 달력 합계에 함께 반영되는지 확인한다."""
     day = "2026-11-06"

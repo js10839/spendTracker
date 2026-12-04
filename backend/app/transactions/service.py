@@ -35,9 +35,6 @@ def _require_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, 
 
 def create_grouped_manual_transaction(db: Session, ledger_id: UUID, user_id: UUID, data: ManualTransactionGroupCreate) -> TransactionGroupRead:
     """결제수단과 품목을 검증하고 품목·Tax·Tip의 합계를 저장한다."""
-    if not data.items:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Transactions require at least one item")
-
     if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
@@ -78,10 +75,6 @@ def update_transaction_group(db: Session, ledger_id: UUID, transaction_id: UUID,
     transaction = repository.find_ledger_transaction(db, ledger_id=ledger_id, transaction_id=transaction_id)
     if transaction is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
-
-    # 입력 출처와 무관하게 저장 후 품목을 최소 한 개 유지한다.
-    if not data.items:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Transactions require at least one item")
 
     if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
