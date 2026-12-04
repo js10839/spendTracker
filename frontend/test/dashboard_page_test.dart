@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
@@ -229,6 +230,92 @@ void main() {
       expect(colors(first), firstColors);
       expect(colors(second), secondColors);
     }
+  });
+
+  testWidgets('Spending stacks use one net-spending order per date range', (
+    tester,
+  ) async {
+    const alpha = AppPalette.accentSky;
+    const zed = AppPalette.accentOrange;
+    DashboardBucket bucket(int month, int day, int alphaCents, int zedCents) =>
+        DashboardBucket(
+          date: DateTime.utc(2026, month, day),
+          cents: alphaCents + zedCents,
+          paymentMethods: {
+            'alpha': (name: 'Alpha', cents: alphaCents, color: alpha),
+            'zed': (name: 'Zed', cents: zedCents, color: zed),
+          },
+        );
+    final aug2 = bucket(8, 2, 900, 100);
+    final aug3 = bucket(8, 3, -800, 400);
+    final aug9 = bucket(8, 9, 350, 200);
+    final yearly = [bucket(8, 1, 450, 700), bucket(9, 1, 1000, 50)];
+
+    Future<void> show(
+      List<DashboardBucket> daily, {
+      required bool rolling,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DashboardAnalytics(
+                summary: DashboardSummary(
+                  monthlySpendingCents: 0,
+                  rollingSpendingCents: 0,
+                  statements: const [],
+                  daily: daily,
+                  yearly: yearly,
+                  paymentMethods: const [],
+                  categories: const [],
+                ),
+                rolling: rolling,
+                cashFlow: Future.value(null),
+                onRetryCashFlow: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectStack(String label, List<Color> order) {
+      final bar = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            (widget.properties.label?.startsWith('$label, ') ?? false),
+      );
+      expect(bar, findsOneWidget);
+      final segments = find.descendant(
+        of: bar,
+        matching: find.byType(DecoratedBox),
+      );
+      expect(
+        tester.widgetList<DecoratedBox>(segments).map(
+          (segment) => (segment.decoration as BoxDecoration).color,
+        ),
+        order,
+      );
+    }
+
+    await show([aug2, aug3, aug9], rolling: false);
+    expectStack('Aug 2', [zed, alpha]);
+    expectStack('Aug 9', [zed, alpha]);
+
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    expectStack('Aug 2', [zed, alpha]);
+    expectStack('Aug 9', [zed, alpha]);
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expectStack('Aug', [alpha, zed]);
+    expectStack('Sep', [alpha, zed]);
+
+    await show([bucket(7, 26, 1000, 100), aug2, aug3], rolling: true);
+    expectStack('Jul 26', [alpha, zed]);
+    expectStack('Aug 2', [alpha, zed]);
   });
 
   testWidgets('Period pills resize and restore the applied month', (

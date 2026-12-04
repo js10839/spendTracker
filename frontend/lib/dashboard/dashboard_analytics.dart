@@ -118,6 +118,15 @@ class _SpendingCard extends StatefulWidget {
 class _SpendingCardState extends State<_SpendingCard> {
   int _range = 0;
   int? _selected;
+  List<String>? _dailyMethodOrder;
+  List<String>? _yearlyMethodOrder;
+
+  @override
+  void didUpdateWidget(covariant _SpendingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.daily != oldWidget.daily) _dailyMethodOrder = null;
+    if (widget.yearly != oldWidget.yearly) _yearlyMethodOrder = null;
+  }
 
   List<DashboardBucket> _weeks() {
     final weekly = <DateTime, List<DashboardBucket>>{};
@@ -146,6 +155,9 @@ class _SpendingCardState extends State<_SpendingCard> {
       2 => widget.yearly,
       _ => widget.daily,
     };
+    final methodOrder = range == 2
+        ? (_yearlyMethodOrder ??= _rankPaymentMethods(widget.yearly))
+        : (_dailyMethodOrder ??= _rankPaymentMethods(widget.daily));
 
     final hasSpending = buckets.any(
       (bucket) =>
@@ -154,7 +166,7 @@ class _SpendingCardState extends State<_SpendingCard> {
     );
     final selected = _selected;
     final selectedMethods = selected != null && selected < buckets.length
-        ? buckets[selected].paymentMethods.values.where((row) => row.cents != 0)
+        ? _orderedPaymentMethods(buckets[selected], methodOrder)
         : const <DashboardAmount>[];
 
     return _DashboardCard(
@@ -198,6 +210,7 @@ class _SpendingCardState extends State<_SpendingCard> {
                 ? _SpendingChart(
                     key: ValueKey(range),
                     buckets: buckets,
+                    methodOrder: methodOrder,
                     range: range,
                     rolling: widget.rolling,
                     selected: _selected,
@@ -233,6 +246,27 @@ class _SpendingCardState extends State<_SpendingCard> {
         ],
       ),
     );
+  }
+}
+
+List<String> _rankPaymentMethods(List<DashboardBucket> buckets) {
+  final ranked = sumDashboardPaymentMethods(buckets).entries.toList()
+    ..sort((a, b) {
+      final byAmount = b.value.cents.compareTo(a.value.cents);
+      if (byAmount != 0) return byAmount;
+      final byName = a.value.name.compareTo(b.value.name);
+      return byName == 0 ? a.key.compareTo(b.key) : byName;
+    });
+  return [for (final method in ranked) method.key];
+}
+
+Iterable<DashboardAmount> _orderedPaymentMethods(
+  DashboardBucket bucket,
+  List<String> methodOrder,
+) sync* {
+  for (final id in methodOrder) {
+    final method = bucket.paymentMethods[id];
+    if (method != null && method.cents != 0) yield method;
   }
 }
 
@@ -322,6 +356,7 @@ class _SpendingChart extends StatelessWidget {
   const _SpendingChart({
     super.key,
     required this.buckets,
+    required this.methodOrder,
     required this.range,
     required this.rolling,
     required this.selected,
@@ -329,6 +364,7 @@ class _SpendingChart extends StatelessWidget {
   });
 
   final List<DashboardBucket> buckets;
+  final List<String> methodOrder;
   final int range;
   final bool rolling;
   final int? selected;
@@ -339,7 +375,7 @@ class _SpendingChart extends StatelessWidget {
     final bars = [
       for (final bucket in buckets)
         bucket.paymentMethods.isNotEmpty
-            ? bucket.paymentMethods.values
+            ? _orderedPaymentMethods(bucket, methodOrder).toList()
             : [(name: '', cents: bucket.cents, color: AppPalette.accentSky)],
     ];
     var highest = 0;
