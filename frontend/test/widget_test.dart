@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:spending_tracker/main.dart';
@@ -509,7 +510,6 @@ void main() {
     expect(find.text('Groceries'), findsOneWidget);
     expect(find.text(HomePreviewData.initialNote), findsOneWidget);
     expect(find.text('Home supplies'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('Home supplies')).overflow, isNull);
     final detailRight = tester.getBottomRight(detail).dx;
     expect(
       detailRight -
@@ -632,16 +632,19 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('home-merchant-0-Target')));
     await tester.tap(find.byKey(const Key('home-merchant-0-Target')));
     await tester.pumpAndSettle();
-    expect(find.text('Home supplies'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('Home supplies')).overflow, isNull);
+    final row = find.byKey(const Key('home-item-Home supplies'));
+    final name = find.descendant(of: row, matching: find.text('Home supplies'));
+    final category = find.descendant(of: row, matching: find.text('Living'));
+    final badge = find.ancestor(of: category, matching: find.byType(Container)).first;
+    final amount = find.byKey(const Key('home-item-amount-Home supplies'));
+    expect(tester.widget<Text>(name).overflow, TextOverflow.ellipsis);
+    expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isTrue);
+    expect(tester.getRect(badge).left - tester.getRect(name).right, closeTo(6, .01));
+    expect(tester.getRect(amount).left - tester.getRect(badge).right, greaterThanOrEqualTo(AppSpacing.md - .01));
+    expect(tester.getCenter(amount).dy, closeTo(tester.getCenter(badge).dy, .01));
     final detail = find.byKey(const Key('home-day-summary'));
     expect(
-      tester.getBottomRight(detail).dx -
-          tester
-              .getBottomRight(
-                find.byKey(const Key('home-item-amount-Home supplies')),
-              )
-              .dx,
+      tester.getBottomRight(detail).dx - tester.getBottomRight(amount).dx,
       57,
     );
     expect(tester.takeException(), isNull);
