@@ -51,7 +51,11 @@ void main() {
                   builder: (_) => ManualEntryPage(
                     date: DateTime(2026, 8, 24),
                     methods: [method],
-                    categories: const {'food': 'Food', 'dining': 'Dining'},
+                    categories: const {
+                      'food': 'Food',
+                      'dining': 'Dining',
+                      'refund': 'Refund',
+                    },
                     onSave: save,
                   ),
                 ),
@@ -231,6 +235,83 @@ void main() {
     },
     variant: TargetPlatformVariant({TargetPlatform.iOS, TargetPlatform.macOS}),
   );
+
+  testWidgets('음수는 Refund로 분류하고 센트 단위의 음수로 저장한다', (tester) async {
+    setSize(tester, const Size(402, 874));
+    ManualTransaction? saved;
+    await openEntry(tester, (value) async {
+      saved = value;
+    });
+    await completeItem(tester);
+    final amount = find.byKey(const Key('receipt-item-amount-0'));
+    expect(
+      tester.widget<TextField>(amount).keyboardType,
+      TextInputType.number,
+    );
+    await tester.enterText(amount, '-99');
+    await tester.pump();
+    expect(tester.widget<TextField>(amount).controller!.text, '-0.99');
+    final editable = tester
+        .state<EditableTextState>(
+          find.descendant(of: amount, matching: find.byType(EditableText)),
+        )
+        .renderEditable;
+    expect(editable.text!.toPlainText(), '\$0.99');
+    final minus = find.descendant(of: amount, matching: find.text('-'));
+    expect(minus, findsOneWidget);
+    expect(
+      tester.getRect(minus).right,
+      lessThanOrEqualTo(editable.localToGlobal(Offset.zero).dx + 1),
+    );
+    expect(find.text('Refund'), findsOneWidget);
+    expect(find.text('-\$0.99'), findsOneWidget);
+    await tester.enterText(amount, '-');
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('receipt-save')))
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(amount, '-1234');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('receipt-save')));
+    await tester.pumpAndSettle();
+    expect(saved!.items.single.amountCents, -1234);
+    expect(saved!.items.single.categoryId, 'refund');
+  });
+
+  testWidgets('Refund 선택은 가격을 음수로 바꾸고 키보드의 마이너스 버튼으로 부호를 전환한다', (tester) async {
+    setSize(tester, const Size(402, 874));
+    await openEntry(tester, (_) async {});
+    await completeItem(tester);
+    await tester.tap(find.byKey(const Key('receipt-item-category-0')));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const Key('category-pager')),
+      const Offset(-350, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('category-refund')));
+    await tester.pumpAndSettle();
+    final amount = find.byKey(const Key('receipt-item-amount-0'));
+    expect(tester.widget<TextField>(amount).controller!.text, '-12.34');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(amount);
+    await tester.tap(amount);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('receipt-amount-minus')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, '12.34');
+    expect(find.text('Refund'), findsNothing);
+    await tester.tap(find.byKey(const Key('receipt-amount-minus')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, '-12.34');
+    expect(find.text('Refund'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('금액 숫자 입력과 삭제 시 소수 두 자리를 자동 유지한다', (tester) async {
     setSize(tester, const Size(402, 874));

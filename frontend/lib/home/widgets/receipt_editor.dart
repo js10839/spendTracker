@@ -61,40 +61,51 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
   bool _failed = false;
   bool _paymentOpen = false;
   _ItemDraft? _categoryItem;
+  _ItemDraft? _activeAmountItem;
   double _categoryWidth = 0;
   final _formScroll = ScrollController();
   double _paymentWidth = 0;
   final _paymentAnchor = GlobalKey();
   final _paymentLink = LayerLink();
 
-  static final _moneyFormat = TextInputFormatter.withFunction((
-    oldValue,
-    newValue,
-  ) {
-    if (newValue.text.isEmpty) return newValue;
-    if (!RegExp(r'^[0-9.]+$').hasMatch(newValue.text)) return oldValue;
-    // 표시용 소수점을 제외한 숫자는 항상 센트로 해석한다.
-    // 1 → 0.01, 12 → 0.12, 123 → 1.23.
-    final digits = newValue.text
-        .replaceAll('.', '')
-        .replaceFirst(RegExp(r'^0+'), '');
-    if (digits.length > 10) return oldValue;
-    final cents = int.tryParse(digits) ?? 0;
-    final text = '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  });
+  static final _moneyFormat = _amountFormatter(false);
+  static final _signedMoneyFormat = _amountFormatter(true);
+
+  static TextInputFormatter _amountFormatter(bool signed) =>
+      TextInputFormatter.withFunction((oldValue, newValue) {
+        if (newValue.text.isEmpty) return newValue;
+        if (!(signed ? RegExp(r'^-?[0-9.]*$') : RegExp(r'^[0-9.]+$')).hasMatch(
+          newValue.text,
+        )) {
+          return oldValue;
+        }
+        if (signed && newValue.text == '-') return newValue;
+        final negative = newValue.text.startsWith('-');
+        // 표시용 소수점을 제외한 숫자는 항상 센트로 해석한다.
+        // 1 → 0.01, 12 → 0.12, 123 → 1.23.
+        final digits = newValue.text
+            .replaceAll('-', '')
+            .replaceAll('.', '')
+            .replaceFirst(RegExp(r'^0+'), '');
+        if (digits.length > 10) return oldValue;
+        final cents = int.tryParse(digits) ?? 0;
+        final text = '${negative ? '-' : ''}${_decimal(cents)}';
+        return TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      });
 
   static int _cents(String text) {
-    final parts = text.split('.');
-    return (int.tryParse(parts.first) ?? 0) * 100 +
+    final parts = text.replaceAll('-', '').split('.');
+    final value =
+        (int.tryParse(parts.first) ?? 0) * 100 +
         (parts.length == 1 ? 0 : int.tryParse(parts[1].padRight(2, '0')) ?? 0);
+    return text.startsWith('-') ? -value : value;
   }
 
   static String _money(int cents) =>
-      '\$${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+      '${cents < 0 ? '-' : ''}\$${_decimal(cents.abs())}';
   int get _count =>
       _items.where((item) => item.name.text.trim().isNotEmpty).length;
   int get _total =>
@@ -108,7 +119,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         (item) =>
             item.name.text.trim().isNotEmpty &&
             item.categoryId != null &&
-            item.amount.text.trim().isNotEmpty,
+            RegExp(r'^-?\d+\.\d{2}$').hasMatch(item.amount.text),
       );
 
   @override
@@ -130,10 +141,50 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     for (final method in widget.methods) {
       if (method.id == initial?.paymentMethodId) _method = method;
     }
+    for (final item in _items) {
+      if (item.amount.text.startsWith('-')) {
+        _setCategory(item, ItemCategory.refund);
+      }
+      if (ItemCategory.fromLabel(widget.categories[item.categoryId]) ==
+          ItemCategory.refund) {
+        _setAmountSign(item, true);
+      }
+    }
   }
 
   static String _decimal(int cents) =>
-      '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+      '${cents < 0 ? '-' : ''}${cents.abs() ~/ 100}.${(cents.abs() % 100).toString().padLeft(2, '0')}';
+
+  void _setCategory(_ItemDraft item, ItemCategory category) {
+    item.category = category;
+    item.categoryId = null;
+    for (final entry in widget.categories.entries) {
+      if (ItemCategory.fromLabel(entry.value) == category) {
+        item.categoryId = entry.key;
+        break;
+      }
+    }
+  }
+
+  void _setAmountSign(_ItemDraft item, bool negative) {
+    final digits = item.amount.text.replaceAll('-', '');
+    final text = '${negative ? '-' : ''}$digits';
+    item.amount.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _amountChanged(_ItemDraft item) {
+    if (item.amount.text.startsWith('-')) {
+      _setCategory(item, ItemCategory.refund);
+    } else if ((item.category ??
+            ItemCategory.fromLabel(widget.categories[item.categoryId])) ==
+        ItemCategory.refund) {
+      item.category = null;
+      item.categoryId = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -252,15 +303,8 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       );
       if (mounted && picked != null) {
         setState(() {
-          item.category = picked;
-          // 기존에 전달된 실제 ID만 사용한다. 미리보기 목록에는 DB ID가 없다.
-          item.categoryId = null;
-          for (final entry in widget.categories.entries) {
-            if (ItemCategory.fromLabel(entry.value) == picked) {
-              item.categoryId = entry.key;
-              break;
-            }
-          }
+          _setCategory(item, picked);
+          _setAmountSign(item, picked == ItemCategory.refund);
         });
       }
     } finally {
@@ -619,6 +663,38 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   ],
                 ),
               ),
+              if (_activeAmountItem != null)
+                TextFieldTapRegion(
+                  child: Material(
+                    color: AppTokens.surface,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          key: const Key('receipt-amount-minus'),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                  final item = _activeAmountItem!;
+                                  _setAmountSign(
+                                    item,
+                                    !item.amount.text.startsWith('-'),
+                                  );
+                                  _amountChanged(item);
+                                }),
+                          child: const Text(
+                            '−',
+                            semanticsLabel: 'Toggle negative amount',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => FocusScope.of(context).unfocus(),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               SafeArea(
                 top: false,
                 child: Padding(
@@ -900,6 +976,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     bool filled = false,
     bool money = false,
     bool strong = true,
+    _ItemDraft? amountItem,
   }) {
     final style = strong
         ? AppTypography.bodyLargeStrong
@@ -908,10 +985,14 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       key: key,
       controller: controller,
       keyboardType: money ? TextInputType.number : TextInputType.text,
-      inputFormatters: money ? [_moneyFormat] : null,
+      inputFormatters: money
+          ? [amountItem == null ? _moneyFormat : _signedMoneyFormat]
+          : null,
       textAlign: money ? TextAlign.right : TextAlign.left,
       textInputAction: TextInputAction.done,
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) => setState(() {
+        if (amountItem != null) _amountChanged(amountItem);
+      }),
       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       cursorColor: AppTokens.brandPurple,
       style: style,
@@ -924,7 +1005,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                       ? AppTokens.textDisabled
                       : AppTokens.textSecondary,
                 ),
-        prefixText: money && controller.text.isNotEmpty ? '\$' : null,
+        prefixText: money && controller.text.isNotEmpty
+            ? controller.text.startsWith('-')
+                  ? '-'
+                  : '\$'
+            : null,
         prefixStyle: AppTypography.bodyLargeStrong,
         isDense: true,
         filled: filled,
@@ -946,7 +1031,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     // 입력란을 잡아 달러 기호와 오른쪽 정렬된 숫자가 붙어 있게 한다.
     final painter = TextPainter(
       text: TextSpan(
-        text: controller.text.isEmpty ? hint : '\$${controller.text}',
+        text: controller.text.isEmpty
+            ? hint
+            : controller.text.startsWith('-')
+            ? '-\$${controller.text.substring(1)}'
+            : '\$${controller.text}',
         style: style,
       ),
       textDirection: Directionality.of(context),
@@ -954,9 +1043,23 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     )..layout();
     final width = painter.width + 2; // 커서 공간
     painter.dispose();
-    return Align(
+    final aligned = Align(
       alignment: Alignment.centerRight,
       child: SizedBox(width: width, child: field),
+    );
+    if (amountItem == null) return aligned;
+    return Focus(
+      onFocusChange: (focused) {
+        if (!mounted) return;
+        setState(() {
+          if (focused) {
+            _activeAmountItem = amountItem;
+          } else if (identical(_activeAmountItem, amountItem)) {
+            _activeAmountItem = null;
+          }
+        });
+      },
+      child: aligned,
     );
   }
 
@@ -1037,6 +1140,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                     '\$0.00',
                     key: ValueKey('receipt-item-amount-$index'),
                     money: true,
+                    amountItem: item,
                   ),
                 ),
               ],
@@ -1078,11 +1182,39 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       );
 }
 
+/// 음수의 첫 글자를 같은 길이의 달러 기호로 그린다. 필드의 접두사 '-'와
+/// 합쳐 '-$'로 표시하면서 실제 값과 커서 위치는 '-12.34' 기준으로 유지한다.
+class _ItemAmountController extends TextEditingController {
+  _ItemAmountController({super.text});
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final span = super.buildTextSpan(
+      context: context,
+      style: style,
+      withComposing: withComposing,
+    );
+    if (!text.startsWith('-')) return span;
+    TextSpan display(TextSpan value) => TextSpan(
+      text: value.text?.replaceFirst('-', '\$'),
+      style: value.style,
+      children: value.children
+          ?.map((child) => child is TextSpan ? display(child) : child)
+          .toList(),
+    );
+    return display(span);
+  }
+}
+
 class _ItemDraft {
   _ItemDraft([ManualTransactionItem? initial])
     : id = initial?.id,
       name = TextEditingController(text: initial?.name ?? ''),
-      amount = TextEditingController(
+      amount = _ItemAmountController(
         text: initial == null
             ? ''
             : _ReceiptEditorState._decimal(initial.amountCents),
