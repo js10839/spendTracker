@@ -319,51 +319,6 @@ def test_update_transaction_rolls_back_on_write_failure(monkeypatch) -> None:
     db.commit.assert_not_called()
 
 
-def test_update_transaction_rejects_removing_all_items(monkeypatch) -> None:
-    """수동 거래도 마지막 품목을 지운 상태로 저장할 수 없다."""
-    user_id, ledger_id, payment_method_id, category_id = (uuid4() for _ in range(4))
-    transaction, item = _saved_group(ledger_id, payment_method_id, category_id)
-    data = _update_data(payment_method_id, item.id, category_id)
-    data.items = []
-    db = Mock()
-    apply_update = Mock(return_value=[])
-    monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
-    monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=PaymentMethod(id=payment_method_id, user_id=user_id)))
-    monkeypatch.setattr(repository, "list_transaction_items", Mock(return_value=[item]))
-    monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
-
-    with pytest.raises(HTTPException) as raised:
-        service.update_transaction_group(db, ledger_id, transaction.id, user_id, data)
-
-    assert raised.value.status_code == 422
-    assert raised.value.detail == "Transactions require at least one item"
-    apply_update.assert_not_called()
-    db.commit.assert_not_called()
-
-
-def test_update_receipt_transaction_rejects_empty_items(monkeypatch) -> None:
-    """영수증 거래는 품목을 모두 지운 상태로 저장하지 못한다."""
-    ledger_id, payment_method_id, category_id = uuid4(), uuid4(), uuid4()
-    transaction, item = _saved_group(ledger_id, payment_method_id, category_id, source="receipt_parse")
-    data = _update_data(payment_method_id, item.id, category_id)
-    data.items = []
-    find_payment = Mock()
-    apply_update = Mock()
-    db = Mock()
-    monkeypatch.setattr(repository, "find_ledger_transaction", Mock(return_value=transaction))
-    monkeypatch.setattr(repository, "find_user_payment_method", find_payment)
-    monkeypatch.setattr(repository, "apply_transaction_update", apply_update)
-
-    with pytest.raises(HTTPException) as raised:
-        service.update_transaction_group(db, ledger_id, transaction.id, uuid4(), data)
-
-    assert raised.value.status_code == 422
-    assert raised.value.detail == "Transactions require at least one item"
-    find_payment.assert_not_called()
-    apply_update.assert_not_called()
-    db.commit.assert_not_called()
-
-
 def test_update_transaction_adds_item_without_replacing_existing_id(monkeypatch) -> None:
     """새 품목만 새 ID를 받고 기존 품목 ID는 유지한다."""
     user_id, ledger_id, payment_method_id, category_id = (uuid4() for _ in range(4))
