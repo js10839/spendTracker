@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -232,6 +233,10 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool('card_reminders_enabled_user'), isTrue);
   });
   testWidgets('알림 동의에 따라 시트 또는 빈 내역을 열고 게스트는 비활성화한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     final old = AuthService.instance;
     AuthService.instance = _Auth();
@@ -247,6 +252,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.notifications_none));
     await tester.pumpAndSettle();
     expect(find.text('Notifications'), findsOneWidget);
+    final title = tester.getRect(find.text('Notifications'));
+    final action = find.text('Mark all read');
+    final actionRect = tester.getRect(action);
+    expect(tester.renderObject<RenderParagraph>(action).didExceedMaxLines, isFalse);
+    expect(actionRect.right, closeTo(300, .01));
+    expect(actionRect.center.dy, closeTo(title.center.dy, .01));
+    expect(actionRect.left, greaterThanOrEqualTo(title.right));
     await tester.tap(find.bySemanticsLabel('뒤로 가기'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));

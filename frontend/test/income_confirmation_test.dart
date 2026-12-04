@@ -35,6 +35,30 @@ void main() {
     expect(find.text('Did your paycheck arrive?'), findsNothing);
   });
 
+  testWidgets('Different amount는 예상 금액을 미리 채우고 변경된 센트를 확정한다', (tester) async {
+    final date = DateTime(2026, 11, 27);
+    final plan = IncomePlan(id: 'id', type: 'paycheck', amountCents: 10000, frequency: 'monthly', expectedDate: date, displayDate: date, fromName: 'Acme');
+    int? savedCents;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () => showDialog<bool>(context: context, builder: (_) => IncomeConfirmationDialog(
+        plan: plan,
+        onConfirm: () async => fail('Expected confirmation with the actual amount'),
+        onConfirmAmount: (cents) async { savedCents = cents; },
+      )),
+      child: const Text('Open'),
+    )))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Different amount'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '100.00');
+    await tester.enterText(find.byType(TextField), '123.45');
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+    expect(savedCents, 12345);
+    expect(find.text('Did your paycheck arrive?'), findsNothing);
+  });
+
   testWidgets('예정일이 지난 급여를 확인하면 원래 회차와 조정된 입금일로 확정한다', (tester) async {
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
     final previous = CalendarAccess.instance;

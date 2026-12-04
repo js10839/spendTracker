@@ -137,6 +137,7 @@ payday_walk AS (
            (s.income_type = 'cashback' AND s.payment_method_id = p.payment_method_id))
       AND d.day::date >= s.next_expected_date
       AND (d.day::date = s.next_expected_date
+           OR (s.frequency = 'weekly' AND (d.day::date - s.next_expected_date) % 7 = 0)
            OR (s.frequency = 'biweekly' AND (d.day::date - s.next_expected_date) % 14 = 0)
            OR (s.frequency = 'monthly' AND d.day::date =
                date_trunc('month', d.day)::date + LEAST(

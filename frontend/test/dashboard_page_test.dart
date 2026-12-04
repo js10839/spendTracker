@@ -12,6 +12,7 @@ import 'package:spending_tracker/dashboard/dashboard_page.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/home/home_format.dart';
+import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
 import 'package:spending_tracker/design_system/page_indicator.dart';
 import 'package:spending_tracker/main.dart';
@@ -32,16 +33,14 @@ void main() {
       await tester.pumpWidget(const SpendingTrackerApp());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dashboard'));
-      await tester.pumpAndSettle();
-
-      expect(
-        (ModalRoute.of(
-          tester.element(find.byType(DashboardPage)),
-        ) as TransitionRoute).transitionDuration,
-        const Duration(milliseconds: 400),
-      );
+      await tester.pump();
+      // 탭을 누른 직후 새 화면만 표시되고 이전 화면은 유지된다.
+      expect(find.byType(DashboardPage), findsOneWidget);
+      expect(find.byType(HomePage), findsNothing);
+      expect(find.byType(HomePage, skipOffstage: false), findsOneWidget);
       final nav = find.byType(AppBottomNavigation);
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
+      await tester.pumpAndSettle();
       expect(
         find.text(
           formatHomeMoney(
@@ -65,30 +64,22 @@ void main() {
 
       await tester.tap(find.text('Amex'));
       await tester.pumpAndSettle();
-      expect(find.text('Cycle 8/16 – 9/15'), findsOneWidget);
-      expect(
-        (ModalRoute.of(
-          tester.element(find.text('Cycle 8/16 – 9/15')),
-        ) as TransitionRoute).transitionDuration,
-        const Duration(milliseconds: 250),
-      );
-      await tester.pageBack();
+      expect(find.text('Coming soon'), findsOneWidget);
+      expect(find.text('Cycle 8/16 – 9/15'), findsNothing);
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
+      expect(find.text('Coming soon'), findsNothing);
       await tester.tap(find.text('Home'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(find.byType(DashboardPage), findsNothing);
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 0);
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dashboard'));
       await tester.pumpAndSettle();
-      final route = ModalRoute.of(
-        tester.element(find.byType(DashboardPage)),
-      ) as TransitionRoute;
-      expect(route.transitionDuration, const Duration(milliseconds: 250));
-      expect(
-        route.reverseTransitionDuration,
-        const Duration(milliseconds: 400),
-      );
+      // 다른 탭을 거쳐 돌아와도 선택한 카드가 유지된다.
+      expect(tester.widget<AppPageIndicator>(find.byType(AppPageIndicator)).activeIndex, 1);
 
       await tester.tap(find.text('Wallet'));
       await tester.pumpAndSettle();
@@ -108,6 +99,26 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('대시보드 섹션의 제목과 화살표는 화면 이동 없이 공통 토스트를 표시한다', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {})));
+    await tester.pumpAndSettle();
+    final spendingTitle = find.descendant(
+      of: find.byKey(const Key('dashboard-spending-card')),
+      matching: find.text('Spending'),
+    );
+    for (final action in [spendingTitle, find.byTooltip('By card details'), find.byTooltip('Category breakdown details')]) {
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byType(DashboardPage), findsOneWidget);
+      expect(find.text('Coming soon'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Coming soon'), findsNothing);
+    }
+  });
 
   testWidgets('Dashboard changes chart resolution, period and cash month', (
     tester,

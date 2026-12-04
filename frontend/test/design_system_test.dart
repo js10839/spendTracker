@@ -57,6 +57,44 @@ void main() {
     expect((neutral.shape! as StadiumBorder).side, BorderSide.none);
   });
 
+  testWidgets('칩은 물결 없이 배경색을 페이드하고 터치를 떼거나 취소하면 복원한다', (tester) async {
+    var taps = 0;
+    const fade = Duration(milliseconds: 120);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      AppChip(label: 'Light chip', onTap: () => taps++),
+      AppChip(label: 'Dark chip', selected: true, onTap: () => taps++),
+    ]))));
+
+    for (final (label, base, tint, cancel) in [
+      ('Light chip', AppTokens.surface, AppTokens.textPrimary, false),
+      ('Dark chip', AppTokens.textPrimary, AppTokens.background, true),
+    ]) {
+      final chip = find.ancestor(of: find.text(label), matching: find.byType(AppChip));
+      final material = find.descendant(of: chip, matching: find.byType(Material));
+      final ink = tester.widget<InkWell>(find.descendant(of: chip, matching: find.byType(InkWell)));
+      final pressedColor = Color.alphaBlend(tint.withValues(alpha: .08), base);
+      expect(ink.splashFactory, NoSplash.splashFactory);
+      expect(tester.widget<Material>(material).color, base);
+
+      final gesture = await tester.startGesture(tester.getCenter(find.text(label)));
+      await tester.pump();
+      await tester.pump(fade ~/ 2);
+      expect(tester.widget<Material>(material).color, isNot(anyOf(base, pressedColor)));
+      await tester.pump(fade ~/ 2);
+      expect(tester.widget<Material>(material).color, pressedColor);
+
+      if (cancel) {
+        await gesture.cancel();
+      } else {
+        await gesture.up();
+      }
+      await tester.pump();
+      await tester.pump(fade);
+      expect(tester.widget<Material>(material).color, base);
+    }
+    expect(taps, 1);
+  });
+
   testWidgets('카드 배지는 기본 흰색과 지정된 카드사 글자색을 표시한다', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
       const AppCardBadge(letter: 'C'),

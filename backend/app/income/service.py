@@ -1,7 +1,6 @@
 from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from time import sleep
-from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -20,11 +19,14 @@ from app.income.schema import (
     IncomePlanUpdate,
     IncomeRecordCreate,
     IncomeRecordUpdate,
+    RecurringIncomeFrequency,
 )
 
 
-def calculate_next_expected_date(reference_date: date, frequency: Literal["biweekly", "monthly"], anchor_day: int | None = None) -> date:
+def calculate_next_expected_date(reference_date: date, frequency: RecurringIncomeFrequency, anchor_day: int | None = None) -> date:
     """현재 예정일 다음 날짜를 계산하고 월간 일정은 최초 일자를 유지한다."""
+    if frequency == "weekly":
+        return reference_date + timedelta(days=7)
     if frequency == "biweekly":
         return reference_date + timedelta(days=14)
 
@@ -69,7 +71,9 @@ def create_income_record(db: Session, ledger_id: UUID, user_id: UUID, data:Incom
     try:
         income_source_id = None
         if data.income_type == "paycheck" and data.frequency != "never":
-            source = repository.add_income_source(db, ledger_id=ledger_id, from_name=data.from_name, expected_amount_cents=data.amount_cents, frequency=data.frequency, reference_date=data.received_at, next_expected_date=calculate_next_expected_date(data.received_at, data.frequency))
+            # 직접 입력의 예정일은 반복 규칙에 저장해 기존 예정 회차의 확정 기록과 구분한다.
+            reference_date = data.expected_date or data.received_at
+            source = repository.add_income_source(db, ledger_id=ledger_id, from_name=data.from_name, expected_amount_cents=data.amount_cents, frequency=data.frequency, reference_date=reference_date, next_expected_date=calculate_next_expected_date(reference_date, data.frequency))
             income_source_id = source.id
 
         record = repository.add_income_record(db, ledger_id=ledger_id, income_source_id=income_source_id, payment_method_id=payment_method_id, income_type=data.income_type, from_name=data.from_name, amount_cents=data.amount_cents, received_at=data.received_at, memo=data.memo)
