@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import '../calendar/calendar_access.dart';
+import '../calendar/calendar_dates.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
@@ -329,8 +331,13 @@ class _WalletFormState extends State<_WalletForm> {
   late bool _credit;
   int? _day;
   late Color _selectedColor;
+  CalendarWindow? _currentCycle;
+  bool _cycleFailed = false;
   bool _saving = false;
   bool _failed = false;
+
+  /// 서버의 현재 사이클은 저장된 회원 신용카드에만 조회한다.
+  bool get _hasSavedCycle => widget.isMember && widget.method?.type == 'credit';
 
   @override
   void initState() {
@@ -341,12 +348,32 @@ class _WalletFormState extends State<_WalletForm> {
     _selectedColor = widget.method == null
         ? AppPalette.accentRed
         : _color(widget.method!.color);
+    if (_hasSavedCycle) unawaited(_loadCurrentCycle());
   }
 
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  /// 편집 중인 날짜와 별도로 서버에 저장된 카드의 현재 사이클을 조회한다.
+  Future<void> _loadCurrentCycle() async {
+    setState(() => _cycleFailed = false);
+    try {
+      final access = CalendarAccess.instance;
+      if (access == null) throw StateError('Calendar access is unavailable');
+      final cycle = await access.loadCurrentCardCycle(widget.method!.id);
+      if (mounted) setState(() => _currentCycle = cycle);
+    } catch (_) {
+      if (mounted) setState(() => _cycleFailed = true);
+    }
+  }
+
+  /// 서버의 시작일과 마지막 날을 앱의 날짜 형식으로 표시한다.
+  String _formatCurrentCycle(BuildContext context, CalendarWindow cycle) {
+    final formatDate = MaterialLocalizations.of(context).formatShortMonthDay;
+    return '${formatDate(cycle.start)} – ${formatDate(cycle.endInclusive)}';
   }
 
   /// 가입자의 변경 사항은 서버에 저장하고 게스트는 예시 상태만 갱신한다.
@@ -413,6 +440,15 @@ class _WalletFormState extends State<_WalletForm> {
     }
   }
 
+  /// 카드 종류별 배치에 같은 저장 버튼을 사용한다.
+  AppButton get _saveButton => AppButton(
+    label: widget.method == null ? 'Add' : 'Save',
+    variant: AppButtonVariant.wallet,
+    onPressed: _saving || _name.text.trim().isEmpty || (_credit && _day == null)
+        ? null
+        : _save,
+  );
+
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.dark,
@@ -451,9 +487,11 @@ class _WalletFormState extends State<_WalletForm> {
                       selectedIndex: _credit ? 0 : 1,
                       labels: const ['Credit card', 'Debit · Cash-like'],
                       onChanged: (index) {
-                        if (widget.method == null) {
-                          setState(() => _credit = index == 0);
+                        if (widget.method != null) {
+                          showAppToast(context, message: "Can't edit card type");
+                          return;
                         }
+                        setState(() => _credit = index == 0);
                       },
                     ),
                     const SizedBox(height: 14),
@@ -537,7 +575,6 @@ class _WalletFormState extends State<_WalletForm> {
                         },
                       ),
                       const SizedBox(height: 10),
-                      // TODO: 저장 전 현재 사이클 미리보기 API를 연결한다.
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(
@@ -548,11 +585,37 @@ class _WalletFormState extends State<_WalletForm> {
                           color: AppTokens.surface,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          'Current cycle',
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: AppTokens.textSecondary,
-                          ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            Text(
+                              'Current cycle',
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: AppTokens.textSecondary,
+                              ),
+                            ),
+                            // TODO: 카드 저장 전 미리보기는 API가 지원할 때 연결한다.
+                            if (_currentCycle case final cycle?)
+                              Text(
+                                _formatCurrentCycle(context, cycle),
+                                style: AppTypography.bodyMediumStrong,
+                              )
+                            else if (_cycleFailed)
+                              TextButton(
+                                onPressed: _loadCurrentCycle,
+                                child: const Text('Try again'),
+                              )
+                            else if (_hasSavedCycle)
+                              Text(
+                                'Loading…',
+                                style: AppTypography.bodyMedium.copyWith(
+                                  color: AppTokens.textSecondary,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ] else ...[
@@ -591,21 +654,18 @@ class _WalletFormState extends State<_WalletForm> {
                           color: AppTokens.statusDanger,
                         ),
                       ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (_credit) ...[
+                      _saveButton,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                   ],
                 ),
               ),
-              AppButton(
-                label: widget.method == null ? 'Add' : 'Save',
-                variant: AppButtonVariant.wallet,
-                onPressed:
-                    _saving ||
-                        _name.text.trim().isEmpty ||
-                        (_credit && _day == null)
-                    ? null
-                    : _save,
-              ),
-              const SizedBox(height: 12),
+              if (!_credit) ...[
+                _saveButton,
+                const SizedBox(height: AppSpacing.md),
+              ],
             ],
           ),
         ),
