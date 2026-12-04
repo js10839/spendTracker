@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../design_system/components.dart' show showComingSoonToast;
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
@@ -30,22 +31,18 @@ class DashboardAnalytics extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: AppSpacing.md,
     children: [
-      Hero(
-        tag: dashboardCardHero,
-        curve: dashboardEaseInOut,
-        flightShuttleBuilder: dashboardSurfaceFlight,
-        child: Material(
-          type: MaterialType.transparency,
-          child: _SpendingCard(
-            daily: summary.daily,
-            yearly: summary.yearly,
-            rolling: rolling,
-          ),
+      Material(
+        type: MaterialType.transparency,
+        child: _SpendingCard(
+          key: const Key('dashboard-spending-card'),
+          daily: summary.daily,
+          yearly: summary.yearly,
+          rolling: rolling,
         ),
       ),
       _BreakdownCard(title: 'By card', rows: summary.paymentMethods),
       _BreakdownCard(title: 'Category breakdown', rows: summary.categories),
-      Text('Income vs spending', style: AppTypography.bodyMediumStrong),
+      Text('Income vs. spending', style: AppTypography.bodyMediumStrong),
       FutureBuilder<List<DashboardCashMonth>?>(
         future: cashFlow,
         builder: (context, snapshot) {
@@ -89,8 +86,8 @@ class _DashboardCard extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: AppTokens.background,
-      border: Border.all(color: const Color(0xFFDFDFDF)),
-      borderRadius: BorderRadius.circular(AppSpacing.twoXL),
+      border: Border.all(color: AppTokens.borderSubtle),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(
@@ -104,6 +101,7 @@ class _DashboardCard extends StatelessWidget {
 
 class _SpendingCard extends StatefulWidget {
   const _SpendingCard({
+    super.key,
     required this.daily,
     required this.yearly,
     required this.rolling,
@@ -142,16 +140,13 @@ class _SpendingCardState extends State<_SpendingCard> {
 
   @override
   Widget build(BuildContext context) {
-    final buckets = switch (_range) {
+    final range = widget.rolling ? 0 : _range;
+    final buckets = switch (range) {
       1 => _weeks(),
       2 => widget.yearly,
       _ => widget.daily,
     };
 
-    final details = [
-      for (final bucket in buckets)
-        (name: _dateLabel(bucket.date, _range), amount: bucket.cents),
-    ];
     final hasSpending = buckets.any(
       (bucket) =>
           bucket.cents != 0 ||
@@ -174,7 +169,6 @@ class _SpendingCardState extends State<_SpendingCard> {
             children: [
               _DetailsButton(
                 title: 'Spending',
-                rows: details,
                 labelStyle: AppTypography.heading3,
               ),
               FittedBox(
@@ -182,17 +176,15 @@ class _SpendingCardState extends State<_SpendingCard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Merge note: show this selector in calendar-month mode only.
-                    // Past 30 days should use daily buckets. Both modes keep the
-                    // payment-method colors, tap-to-select, and tap-to-clear.
                     _SpendingSelector(
+                      visible: !widget.rolling,
                       selection: _range,
                       onChanged: (index) => setState(() {
                         _range = index;
                         _selected = null;
                       }),
                     ),
-                    _DetailsButton(title: 'Spending', rows: details),
+                    const _DetailsButton(title: 'Spending'),
                   ],
                 ),
               ),
@@ -204,21 +196,29 @@ class _SpendingCardState extends State<_SpendingCard> {
             switchOutCurve: dashboardEaseInOut,
             child: hasSpending
                 ? _SpendingChart(
-                    key: ValueKey(_range),
+                    key: ValueKey(range),
                     buckets: buckets,
-                    range: _range,
+                    range: range,
                     rolling: widget.rolling,
                     selected: _selected,
                     onSelected: (index) => setState(
                       () => _selected = _selected == index ? null : index,
                     ),
                   )
-                : Padding(
-                    key: ValueKey(_range),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: AppSpacing.twoXL,
+                : ConstrainedBox(
+                    key: ValueKey(range),
+                    constraints: const BoxConstraints(
+                      minHeight: _SpendingChart._heightWithLabels,
                     ),
-                    child: Text('No spending for this period', style: _caption),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.twoXL,
+                      ),
+                      child: Text(
+                        'No spending for this period',
+                        style: _caption,
+                      ),
+                    ),
                   ),
           ),
           for (final method in selectedMethods)
@@ -237,8 +237,13 @@ class _SpendingCardState extends State<_SpendingCard> {
 }
 
 class _SpendingSelector extends StatelessWidget {
-  const _SpendingSelector({required this.selection, required this.onChanged});
+  const _SpendingSelector({
+    required this.visible,
+    required this.selection,
+    required this.onChanged,
+  });
 
+  final bool visible;
   final int selection;
   final ValueChanged<int> onChanged;
 
@@ -248,11 +253,20 @@ class _SpendingSelector extends StatelessWidget {
     final duration = dashboardDuration(context, dashboardSpendingDuration);
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final width = 58 * scale;
+    final height = 28 * scale;
+    const inset = 3.0;
+    // 최근 30일에는 버튼 없이 같은 공간을 확보해 헤더 높이를 유지한다.
+    if (!visible) {
+      return SizedBox(
+        width: labels.length * width + 2 * inset,
+        height: height + 2 * inset,
+      );
+    }
     return Material(
       color: AppComponentColors.surface,
       borderRadius: BorderRadius.circular(AppRadius.full),
       child: Padding(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(inset),
         child: Stack(
           children: [
             Positioned.fill(
@@ -285,7 +299,7 @@ class _SpendingSelector extends StatelessWidget {
                       onTap: () => onChanged(index),
                       child: SizedBox(
                         width: width,
-                        height: 28 * scale,
+                        height: height,
                         child: Center(
                           child: Text(label, style: AppTypography.labelSmall),
                         ),
@@ -302,6 +316,9 @@ class _SpendingSelector extends StatelessWidget {
 }
 
 class _SpendingChart extends StatelessWidget {
+  static const _plotHeight = 110.0;
+  static const _heightWithLabels = _plotHeight + 24;
+
   const _SpendingChart({
     super.key,
     required this.buckets,
@@ -336,7 +353,7 @@ class _SpendingChart extends StatelessWidget {
     }
     final high = _axisLimit(highest);
     final low = lowest == 0 ? 0 : -_axisLimit(-lowest);
-    const height = 110.0;
+    const height = _plotHeight;
     final span = high - low;
     final zero = height * high / span;
     final marks = [high, if (low < 0) 0 else (high / 2).round(), low];
@@ -345,7 +362,7 @@ class _SpendingChart extends StatelessWidget {
       children: [
         SizedBox(
           width: 48,
-          height: height + 24,
+          height: _heightWithLabels,
           child: Stack(
             children: [
               for (final mark in marks)
@@ -363,7 +380,7 @@ class _SpendingChart extends StatelessWidget {
               final slot = width / buckets.length;
               final tooltipWidth = math.min(88.0, width);
               return SizedBox(
-                height: height + 24,
+                height: _heightWithLabels,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -551,9 +568,6 @@ class _BreakdownCard extends StatelessWidget {
     final positive = rows.where((row) => row.cents > 0).toList();
     final total = positive.fold<int>(0, (value, row) => value + row.cents);
     final credits = rows.any((row) => row.cents < 0);
-    final details = [
-      for (final row in rows) (name: row.name, amount: row.cents),
-    ];
     return _DashboardCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -565,11 +579,10 @@ class _BreakdownCard extends StatelessWidget {
               Flexible(
                 child: _DetailsButton(
                   title: title,
-                  rows: details,
-                  labelStyle: AppTypography.bodyMediumStrong,
+                  labelStyle: AppTypography.heading3,
                 ),
               ),
-              if (rows.isNotEmpty) _DetailsButton(title: title, rows: details),
+              if (rows.isNotEmpty) _DetailsButton(title: title),
             ],
           ),
           if (rows.isEmpty)
@@ -662,52 +675,36 @@ class _DonutPainter extends CustomPainter {
 }
 
 class _DetailsButton extends StatelessWidget {
-  const _DetailsButton({
-    required this.title,
-    required this.rows,
-    this.labelStyle,
-  });
+  const _DetailsButton({required this.title, this.labelStyle});
 
   final String title;
-  final List<({String name, int amount})> rows;
   final TextStyle? labelStyle;
 
   @override
   Widget build(BuildContext context) {
-    void open() => pushDashboardDetail<void>(
-      context,
-      title: title,
-      builder: (context) => ListView(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-        children: [
-          if (rows.isEmpty)
-            Text('No spending for this period', style: _caption),
-          for (final row in rows)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(row.name, style: AppTypography.bodyMedium),
-              trailing: Text(
-                formatHomeMoney(row.amount),
-                style: AppTypography.bodyMediumStrong,
-              ),
-            ),
-        ],
-      ),
-    );
-
     if (labelStyle != null) {
       return InkWell(
-        onTap: open,
+        onTap: () => showComingSoonToast(context),
         child: Text(title, style: labelStyle),
       );
     }
-    return IconButton(
-      tooltip: '$title details',
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 24, minHeight: 32),
-      icon: SvgPicture.asset('assets/dashboard/statement_chevron.svg'),
-      onPressed: open,
+    return Tooltip(
+      message: '$title details',
+      child: InkWell(
+        onTap: () => showComingSoonToast(context),
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: SvgPicture.asset(
+              'assets/dashboard/statement_chevron.svg',
+              width: 16,
+              height: 16,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -314,13 +314,14 @@ def test_next_payday_combines_same_day_sources_and_ignores_other_income(samples)
     assert len(payday.sources) == 2
 
 
-def test_biweekly_skips_overdue_and_already_shifted_occurrences(samples):
-    samples.plan("biweekly", "2026-11-01", frequency="biweekly")
-    # Nov 15 shifts to Nov 13, which is past as of Nov 14. Next is Nov 29 -> 27.
+@pytest.mark.parametrize(("frequency", "expected_day", "display_day"), [("weekly", 22, 20), ("biweekly", 29, 27)])
+def test_week_based_payday_skips_past_adjusted_occurrences(samples, frequency, expected_day, display_day):
+    """11월 15일 회차의 조정일은 이미 지났으므로 다음 회차를 반환한다."""
+    samples.plan("paycheck", "2026-11-01", frequency=frequency)
     payday = samples.read("2026-11-14").next_payday
-    assert payday.date == date(2026, 11, 27)
-    assert payday.sources[0].expected_date == date(2026, 11, 29)
-    assert payday.days_remaining == 13
+    assert payday.date == date(2026, 11, display_day)
+    assert payday.sources[0].expected_date == date(2026, 11, expected_day)
+    assert payday.days_remaining == display_day - 14
 
 
 def test_monthly_payday_retains_original_day_and_skips_past_adjusted_date(samples):

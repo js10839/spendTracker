@@ -401,7 +401,7 @@ class HomeTransactionSection extends StatelessWidget {
     ),
   );
 
-  /// 품목명과 카테고리는 왼쪽에서 줄바꿈하고 금액은 오른쪽 20px 패딩에 맞춘다.
+  /// 카테고리와 금액의 자리를 확보하고 남은 너비에 맞춰 품목명을 줄인다.
   Widget _item(HomeTransactionItem item, {double rightPadding = 0}) {
     final badge = item.category == null ? null : Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -423,29 +423,42 @@ class HomeTransactionSection extends StatelessWidget {
       key: Key('home-item-${item.name}'),
       padding: EdgeInsets.only(left: 44, top: 10, right: rightPadding),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (item.category != null) ...[AppCategoryIcon(category: item.category!), const SizedBox(width: AppSpacing.sm)],
           Expanded(
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  item.name,
-                  softWrap: true,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: item.category == 'Tax & Tip'
-                        ? AppTokens.textSecondary
-                        : AppTokens.textPrimary,
-                  ),
-                ),
-                ?badge,
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const nameGap = 6.0;
+                // 아주 좁은 행에서도 말줄임표 한 글자와 가격 간격을 확보한다.
+                final ellipsisWidth = MediaQuery.textScalerOf(context).scale(AppTypography.bodyMedium.fontSize!);
+                final badgeWidth = (constraints.maxWidth - nameGap - ellipsisWidth).clamp(0.0, double.infinity);
+                return Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: item.category == 'Tax & Tip'
+                              ? AppTokens.textSecondary
+                              : AppTokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (badge != null) ...[
+                      const SizedBox(width: nameGap),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: badgeWidth),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: badge),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           amount,
         ],
       ),

@@ -253,7 +253,7 @@ WITH RECURSIVE params AS (
     SELECT CAST(:ledger_id AS uuid) AS ledger_id, CAST(:as_of AS date) AS as_of
 ), sources AS (
     SELECT s.*, p.as_of,
-        GREATEST(0, ceil((p.as_of - s.next_expected_date)::numeric / 14))::integer AS biweek,
+        CASE s.frequency WHEN 'weekly' THEN 7 WHEN 'biweekly' THEN 14 END AS interval_days,
         GREATEST(1, (EXTRACT(year FROM p.as_of)::integer -
             EXTRACT(year FROM s.next_expected_date)::integer) * 12 +
             EXTRACT(month FROM p.as_of)::integer -
@@ -266,8 +266,9 @@ WITH RECURSIVE params AS (
            s.next_expected_date AS expected_date FROM sources s
     UNION
     SELECT s.id, s.from_name, s.expected_amount_cents,
-           s.next_expected_date + ((s.biweek + n) * 14)
-    FROM sources s CROSS JOIN generate_series(0, 2) n WHERE s.frequency = 'biweekly'
+           s.next_expected_date + (GREATEST(0, ceil((s.as_of - s.next_expected_date)::numeric /
+               s.interval_days))::integer + n) * s.interval_days
+    FROM sources s CROSS JOIN generate_series(0, 2) n WHERE s.interval_days IS NOT NULL
     UNION
     SELECT s.id, s.from_name, s.expected_amount_cents,
            m.month + LEAST(EXTRACT(day FROM s.reference_date)::integer,

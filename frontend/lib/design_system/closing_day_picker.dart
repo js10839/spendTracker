@@ -79,20 +79,22 @@ class AppDaySelectionGrid extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.emptyHeight = 49,
+    this.spacing = AppSpacing.xs,
   });
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double emptyHeight;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
       for (var row = 0; row < (itemCount + 6) ~/ 7; row++) ...[
-        if (row > 0) const SizedBox(height: AppSpacing.xs),
+        if (row > 0) SizedBox(height: spacing),
         Row(
           children: [
             for (var column = 0; column < 7; column++) ...[
-              if (column > 0) const SizedBox(width: AppSpacing.xs),
+              if (column > 0) SizedBox(width: spacing),
               Expanded(
                 child: row * 7 + column < itemCount
                     ? itemBuilder(context, row * 7 + column)
@@ -117,6 +119,8 @@ class AppDaySelectionTile extends StatelessWidget {
     this.muted = false,
     this.centered = false,
     this.closingStyle = false,
+    this.circular = false,
+    this.semanticLabel,
   });
 
   final String label;
@@ -125,45 +129,55 @@ class AppDaySelectionTile extends StatelessWidget {
   final bool muted;
   final bool centered;
   final bool closingStyle;
+  final bool circular;
+  final String? semanticLabel;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? (closingStyle ? AppTokens.brandLime : AppTokens.brandPurple) : AppTokens.surface,
-    borderRadius: BorderRadius.circular(AppRadius.md),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      onTap: onTap,
-      child: Container(
-        height: 49,
-          padding: closingStyle ? const EdgeInsets.all(8) : EdgeInsets.only(top: 6, bottom: centered ? 5 : 0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: today
-              ? Border.all(
-                  color: closingStyle ? AppTokens.brandPurple : AppTokens.brandPurple.withValues(alpha: 114 / 255),
-                  width: 1.5,
-                )
-              : null,
-        ),
-        alignment: closingStyle ? Alignment.topLeft : centered ? Alignment.center : Alignment.topCenter,
-        child: Text(
-          label,
-          style: AppTypography.bodyMedium.copyWith(
-            fontWeight: closingStyle && selected ? FontWeight.w600 : null,
-            color: closingStyle ? AppTokens.textPrimary : selected
-                ? AppTokens.textInverse
-                : today
-                ? AppTokens.textAccent
-                : muted
-                ? AppTokens.textDisabled
-                : AppTokens.textPrimary,
-          ),
-        ),
+  /// 요일의 원형 타일은 좁은 화면에서도 칸 너비 안에 맞춘다.
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(circular ? AppRadius.full : AppRadius.md);
+    final content = circular
+        ? AspectRatio(
+            aspectRatio: 1,
+            child: Center(child: Text(label, semanticsLabel: semanticLabel, style: AppTypography.bodyLargeStrong.copyWith(height: 1.30, color: selected ? AppTokens.textInverse : AppTokens.textPrimary))),
+          )
+        : Container(
+            height: 49,
+            padding: closingStyle ? const EdgeInsets.all(8) : EdgeInsets.only(top: 6, bottom: centered ? 5 : 0),
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              border: today ? Border.all(color: closingStyle ? AppTokens.brandPurple : AppTokens.brandPurple.withValues(alpha: 114 / 255), width: 1.5) : null,
+            ),
+            alignment: closingStyle ? Alignment.topLeft : centered ? Alignment.center : Alignment.topCenter,
+            child: Text(
+              label,
+              style: AppTypography.bodyMedium.copyWith(
+                fontWeight: closingStyle && selected ? FontWeight.w600 : null,
+                color: closingStyle ? AppTokens.textPrimary : selected
+                    ? AppTokens.textInverse
+                    : today
+                    ? AppTokens.textAccent
+                    : muted
+                    ? AppTokens.textDisabled
+                    : AppTokens.textPrimary,
+              ),
+            ),
+          );
+    final tile = Material(
+      color: selected ? (closingStyle ? AppTokens.brandLime : AppTokens.brandPurple) : AppTokens.surface,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        onTap: onTap,
+        child: content,
       ),
-    ),
-  );
+    );
+    return circular
+        ? Semantics(selected: selected, button: true, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 44), child: tile)))
+        : tile;
+  }
 }
 
 /// 오늘 날짜 테두리의 의미를 설명한다.

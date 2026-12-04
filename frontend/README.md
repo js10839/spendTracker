@@ -26,11 +26,11 @@ Open **Dashboard** from the bottom navigation. Use the calendar selector to
 browse a month, or choose **Past 30 days** to see the 30 days ending today,
 including today. Switching back restores the previously selected calendar month.
 
-The **Day**, **Week**, and **Month** charts stack spending by payment method,
-using the same colors for Cash and each card. Tap a bar to see its net total
-and the exact amount for each method. The other bars turn gray. Tap the same
-bar again to clear the selection and restore all colors. Credits appear below
-zero.
+Calendar months offer **Day**, **Week**, and **Month** charts. **Past 30 days**
+always shows daily bars. All charts stack spending by payment method using
+the same colors for Cash and each card. Tap a bar to see its net total and the
+exact amount for each method. The other bars turn gray. Tap the same bar again
+to clear the selection and restore all colors. Credits appear below zero.
 
 **Income vs spending** shows six calendar months. The chart ends at the selected
 month in calendar mode and at the current month in **Past 30 days** mode. Tap any
