@@ -295,8 +295,10 @@ def test_transaction_routes_require_authentication(monkeypatch) -> None:
         payload["items"][0]["id"] = str(uuid4())
         updated = client.put(f"/ledgers/{ledger_id}/transactions/{uuid4()}", json=payload)
         deleted = client.delete(f"/ledgers/{ledger_id}/transactions/{uuid4()}")
+        restored = client.post(f"/ledgers/{ledger_id}/transactions/{uuid4()}/undo-delete")
 
     assert [created.status_code, listed.status_code, updated.status_code, deleted.status_code] == [401, 401, 401, 401]
+    assert restored.status_code == 401
     create_transaction.assert_not_called()
     list_transactions.assert_not_called()
     update_transaction.assert_not_called()

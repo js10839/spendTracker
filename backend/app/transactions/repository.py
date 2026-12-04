@@ -66,8 +66,8 @@ def mark_transaction_deleted(db: Session, transaction: Transaction, deleted_at: 
     db.flush()
 
 def find_restorable_transaction(db: Session, ledger_id: UUID, transaction_id: UUID, cutoff: datetime) -> Transaction | None:
-    """해당 가계부에서 30일 보관 기간이 남은 삭제 거래를 조회한다."""
-    statement = select(Transaction).where(Transaction.id==transaction_id, Transaction.ledger_id==ledger_id, Transaction.deleted_at.is_not(None), Transaction.deleted_at > cutoff)
+    """동시에 들어온 복구·정리 요청이 같은 삭제 건을 처리하지 않도록 해당 행을 잠근다."""
+    statement = select(Transaction).where(Transaction.id==transaction_id, Transaction.ledger_id==ledger_id, Transaction.deleted_at.is_not(None), Transaction.deleted_at > cutoff).with_for_update()
     return db.execute(statement=statement).scalar_one_or_none()
 
 def restore_transaction(db: Session, transaction: Transaction) -> None:

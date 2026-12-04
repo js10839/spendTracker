@@ -3,9 +3,11 @@
 import os
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
-from uuid import uuid4
+from unittest.mock import Mock
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, insert, text
 from sqlalchemy.orm import Session
@@ -34,6 +36,7 @@ from app.db.session import get_db
 from app.income import service as income_service
 from app.integrations import bankday
 from app.main import app
+from app.transactions import service as transaction_service
 
 
 @pytest.fixture(scope="module")
@@ -700,6 +703,112 @@ def wallet_client(db, data, monkeypatch):
         yield client
 
 
+def test_undo_delete_restores_transaction_items_and_calendar_total(db, data, wallet_client):
+    """삭제와 Undo 전후에 동일 거래·품목이 목록과 달력 합계에 함께 반영되는지 확인한다."""
+    day = "2026-11-06"
+    transaction_id = transaction(db, data, day, amount=110, item_count=2)
+    ledger_path = f"/ledgers/{data['ledger']}"
+    collection = f"{ledger_path}/transactions"
+    path = f"{collection}/{transaction_id}"
+
+    def list_day():
+        """당일 거래 목록을 API로 다시 조회한다."""
+        response = wallet_client.get(
+            collection, params={"start_date": day, "end_date": day}
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    def calendar_day():
+        """달력을 다시 열었을 때 해당 날짜에 표시되는 데이터를 읽는다."""
+        response = wallet_client.get(
+            f"{ledger_path}/calendar", params={"anchor_date": day}
+        )
+        assert response.status_code == 200
+        return next(entry for entry in response.json()["days"] if entry["date"] == day)
+
+    before_list, before_day = list_day(), calendar_day()
+    assert before_list[0]["id"] == str(transaction_id)
+    assert len({item["id"] for item in before_list[0]["items"]}) == 2
+    assert before_day["transactions"][0]["id"] == str(transaction_id)
+    assert before_day["spending_cents"] == 110
+
+    assert wallet_client.delete(path).status_code == 204
+    assert list_day() == []
+    deleted_day = calendar_day()
+    assert deleted_day["transactions"] == []
+    assert deleted_day["spending_cents"] == 0
+    assert (
+        wallet_client.post(
+            f"/ledgers/{data['other_ledger']}/transactions/{transaction_id}/undo-delete"
+        ).status_code
+        == 404
+    )
+    foreign_id = transaction(db, data, day, ledger=data["other_ledger"], deleted=True)
+    for unavailable_id in (foreign_id, uuid4()):
+        assert (
+            wallet_client.post(f"{collection}/{unavailable_id}/undo-delete").status_code
+            == 404
+        )
+
+    # 토스트가 사라진 뒤에도 서버에서는 보관 기간 안이면 복구할 수 있다.
+    db.execute(
+        text(
+            "UPDATE transactions SET deleted_at = now() - interval '1 day' WHERE id = :id"
+        ),
+        {"id": transaction_id},
+    )
+    response = wallet_client.post(f"{path}/undo-delete")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert list_day() == before_list
+    assert calendar_day() == before_day
+    assert wallet_client.post(f"{path}/undo-delete").status_code == 404
+
+
+def test_transaction_restore_and_purge_share_exact_cutoff(
+    db, data, wallet_client, monkeypatch
+):
+    """30일 경계에서 사용자·관리자 복구와 영구 삭제가 같은 기준을 쓰는지 확인한다."""
+    now = datetime.now(UTC)
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = now
+    monkeypatch.setattr(transaction_service, "datetime", clock)
+    cutoff = now - timedelta(days=30)
+    expired, recent = [
+        transaction(db, data, "2026-11-06", item_count=2) for _ in range(2)
+    ]
+    for identifier, deleted_at in (
+        (expired, cutoff),
+        (recent, cutoff + timedelta(microseconds=1)),
+    ):
+        db.execute(
+            text("UPDATE transactions SET deleted_at = :at WHERE id = :id"),
+            {"at": deleted_at, "id": identifier},
+        )
+    path = f"/ledgers/{data['ledger']}/transactions/{expired}/undo-delete"
+    assert wallet_client.post(path).status_code == 404
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException) as error:
+            transaction_service.restore_deleted_transaction_for_admin(
+                session, data["ledger"], expired
+            )
+        assert error.value.status_code == 404
+        transaction_service.restore_deleted_transaction_for_admin(
+            session, data["ledger"], recent
+        )
+        assert transaction_service.purge_expired_transactions(session) == 1
+    assert db.execute(text("SELECT id, deleted_at FROM transactions")).one() == (
+        recent,
+        None,
+    )
+    assert db.scalars(text("SELECT transaction_id FROM transaction_items")).all() == [
+        recent,
+        recent,
+    ]
+    assert wallet_client.post(path).status_code == 404
+
+
 def test_updated_card_color_in_wallet_and_calendar(db, data, wallet_client):
     """카드 색상 변경 후 지갑과 달력의 거래 도트·마감 카드가 같은 색상을 반환한다."""
     transaction(db, data, "2026-11-12", method=data["card"])
@@ -1010,3 +1119,49 @@ def test_dart_adapter_over_http_to_postgres(calendar_db_url, monkeypatch):
             finally:
                 server.should_exit = True
                 thread.join(timeout=10)
+
+
+def test_profile_recovery_request_workflow(db, data, wallet_client):
+    """인증·접수·운영자 복원 후 동일 거래·품목과 달력 합계를 확인한다."""
+    from app.recovery_requests.service import resolve_request
+
+    ledger = f"/ledgers/{data['ledger']}"
+    path = f"{ledger}/recovery-requests"
+    day = "2026-11-06"
+    tx_id = transaction(db, data, day, amount=110, item_count=2)
+    collection = f"{ledger}/transactions"
+    period = {"start_date": day, "end_date": day}
+    original = wallet_client.get(collection, params=period).json()
+    assert wallet_client.delete(f"{collection}/{tx_id}").status_code == 204
+    assert wallet_client.post(path, json={"details": "  "}).status_code == 422
+    assert wallet_client.post(f"/ledgers/{data['other_ledger']}/recovery-requests", json={"details": "Shop"}).status_code == 404
+    response = wallet_client.post(path, json={"details": " Shop "})
+    assert response.status_code == 201
+    receipt = response.json()
+    assert receipt["status"] == "pending" and receipt["created_at"]
+    assert wallet_client.get(collection, params=period).json() == []
+    request_id = UUID(receipt["id"])
+    foreign_id = transaction(db, data, day, ledger=data["other_ledger"], deleted=True)
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, foreign_id)
+        saved = db.execute(text("SELECT user_id, details, status FROM recovery_requests WHERE id=:id"), {"id": request_id}).one()
+        assert tuple(saved) == (data["user"], "Shop", "pending")
+        resolve_request(session, request_id, tx_id)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": request_id}) == "restored"
+        with pytest.raises(HTTPException):
+            resolve_request(session, request_id, None)
+        date_only = wallet_client.post(path, json={"approx_deleted_on": day})
+        assert date_only.status_code == 201
+        second_id = UUID(date_only.json()["id"])
+        resolve_request(session, second_id, None)
+        assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": second_id}) == "closed"
+    assert wallet_client.get(collection, params=period).json() == original
+    calendar = wallet_client.get(f"{ledger}/calendar", params={"anchor_date": day}).json()
+    assert next(entry["spending_cents"] for entry in calendar["days"] if entry["date"] == day) == 110
+
+
+def test_profile_recovery_requires_auth():
+    """로그인 전에는 복구 문의 제출을 거절한다."""
+    with TestClient(app) as client:
+        assert client.post(f"/ledgers/{uuid4()}/recovery-requests", json={"details": "Shop"}).status_code == 401

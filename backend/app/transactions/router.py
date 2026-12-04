@@ -20,6 +20,7 @@ from app.transactions.schema import (
 from app.transactions.service import (
     create_grouped_manual_transaction,
     list_ledger_transactions,
+    restore_deleted_transaction,
     search_ledger_transactions,
     soft_delete_transaction,
     update_ledger_transaction_memo,
@@ -57,3 +58,8 @@ def patch_transaction_memo(transaction_id: UUID, data: TransactionMemoUpdate, le
 def delete_transaction(transaction_id: UUID, ledger: Annotated[Ledger, Depends(get_user_ledger)], db: Annotated[Session, Depends(get_db)]) -> None:
     """가계부 접근 권한을 확인한 뒤 거래 전체를 숨긴다."""
     soft_delete_transaction(db, ledger_id=ledger.id, transaction_id=transaction_id)
+
+@router.post("/{transaction_id}/undo-delete", status_code=status.HTTP_204_NO_CONTENT)
+def undo_transaction_deletion(transaction_id: UUID, ledger: Annotated[Ledger, Depends(get_user_ledger)], db: Annotated[Session, Depends(get_db)]) -> None:
+    """접근 가능한 가계부에서 보관 기간이 남은 거래 전체를 복구한다."""
+    restore_deleted_transaction(db, ledger_id=ledger.id, transaction_id=transaction_id)

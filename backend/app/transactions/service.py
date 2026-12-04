@@ -18,6 +18,8 @@ from app.transactions.schema import (
     TransactionSearchRead,
 )
 
+TRANSACTION_RETENTION = timedelta(days=30)
+
 
 def normalize_item_amount(category_name: str, amount_cents: int) -> int:
     """Refund 품목은 받은 금액의 부호와 관계없이 지출에서 차감한다."""
@@ -140,23 +142,26 @@ def soft_delete_transaction(db: Session, ledger_id: UUID, transaction_id: UUID) 
         db.rollback()
         raise
 
-def restore_deleted_transaction_for_admin(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
-    """관리자 운영 절차에서만 호출해 30일 이내 삭제 거래를 복구한다."""
-    cutoff = datetime.now(UTC) - timedelta(days=30)
-    transaction = repository.find_restorable_transaction(db, ledger_id=ledger_id, transaction_id=transaction_id, cutoff=cutoff)
-    if transaction is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restorable transaction not found")
-
+def restore_deleted_transaction(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
+    """사용자 Undo와 관리자 복구 모두 삭제된 지 30일 미만인 거래만 되살린다."""
+    cutoff = datetime.now(UTC) - TRANSACTION_RETENTION
     try:
+        transaction = repository.find_restorable_transaction(db, ledger_id=ledger_id, transaction_id=transaction_id, cutoff=cutoff)
+        if transaction is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Restorable transaction not found")
         repository.restore_transaction(db, transaction=transaction)
         db.commit()
     except Exception:
         db.rollback()
         raise
 
+def restore_deleted_transaction_for_admin(db: Session, ledger_id: UUID, transaction_id: UUID) -> None:
+    """기존 관리자 호출 경로에서도 같은 보관 기한과 복구 트랜잭션을 사용한다."""
+    restore_deleted_transaction(db, ledger_id, transaction_id)
+
 def purge_expired_transactions(db: Session, batch_size: int = 1000, pause_seconds: float = 0.1) -> int:
     """30일이 지난 거래와 품목을 묶음별로 삭제하고 각각 commit한다."""
-    cutoff = datetime.now(UTC) - timedelta(days=30)
+    cutoff = datetime.now(UTC) - TRANSACTION_RETENTION
     total_deleted = 0
 
     while True:
