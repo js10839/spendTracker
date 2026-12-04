@@ -27,7 +27,7 @@ def receipt(total="10.00"):
     return ReceiptData.model_validate({
         "merchant": "Market", "date": "2026-11-11", "currency": "USD",
         "location": "123 Main St, New York, NY 10001",
-        "items": [{"name": "Bread", "price": "10.00", "category": "Food"}],
+        "items": [{"name": "Bread", "price": "10.00", "category": "Grocery"}],
         "tax": "0", "tip": "0", "total": total,
     })
 

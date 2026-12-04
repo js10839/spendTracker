@@ -37,6 +37,7 @@ enum ItemCategory {
   static ItemCategory? fromLabel(String? label) {
     if (label == 'Food') return grocery;
     if (label == 'Bills') return bills;
+    if (label == 'Utilities & Bills') return bills;
     for (final category in values) {
       if (category.label == label) return category;
     }

@@ -10,11 +10,12 @@ import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../data/transactions/transaction_search.dart';
 import '../data/transactions/transaction_repository.dart';
+import '../data/receipts/receipt_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import 'home_format.dart';
 import 'manual_entry_page.dart';
-import 'receipt_review_page.dart';
+import 'receipt_scan_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
@@ -26,6 +27,7 @@ import 'widgets/home_filter_sheet.dart';
 import 'widgets/home_month_sheet.dart';
 import 'widgets/home_note_sheet.dart';
 import 'widgets/home_add_sheet.dart';
+import 'widgets/category_sheet.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.isMember = false});
@@ -379,29 +381,67 @@ class _HomePageState extends State<HomePage> {
     );
     if (!mounted || action == null) return;
     if (action == HomeAddAction.scanReceipt) {
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => ReceiptReviewPage(date: DateTime.now()),
-      ));
+      final access = CalendarAccess.instance;
+      final controller = _calendarController;
+      final repository =
+          ReceiptRepository.instance ??
+          (access == null ? null : ReceiptRepository(access.ledgers.api));
+      if (repository == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Receipt scanning is not configured.')),
+        );
+        return;
+      }
+      final saved = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => ReceiptScanPage(
+            repository: repository,
+            date: DateTime.now(),
+            methods: widget.isMember
+                ? _calendarState!.paymentMethods
+                : const [],
+            categories: widget.isMember
+                ? _categories
+                : {
+                    for (final category in ItemCategory.values)
+                      category.name: category.label,
+                  },
+            onSave: (transaction) async {
+              if (!widget.isMember || access == null || controller == null) {
+                throw StateError('Sign in to save spending');
+              }
+              await TransactionRepository(access.ledgers.api)
+                  .createManual(controller.ledgerId, transaction);
+            },
+          ),
+        ),
+      );
+      if (mounted && saved != null) await controller?.refresh();
       return;
     }
     if (action == HomeAddAction.enterManually) {
-      final saved = await Navigator.of(context).push<Object?>(MaterialPageRoute(
-        builder: (_) => ManualEntryPage(
-          date: DateTime.now(),
-          methods: widget.isMember ? _calendarState!.paymentMethods : null,
-          categories: widget.isMember ? _categories : null,
-          onSave: (transaction) async {
-            final access = CalendarAccess.instance;
-            final controller = _calendarController;
-            if (access == null || controller == null) throw StateError('Sign in to save spending');
-            await TransactionRepository(access.ledgers.api).createManual(controller.ledgerId, transaction);
-          },
+      final saved = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute(
+          builder: (_) => ManualEntryPage(
+            date: DateTime.now(),
+            methods: widget.isMember ? _calendarState!.paymentMethods : null,
+            categories: widget.isMember ? _categories : null,
+            onSave: (transaction) async {
+              final access = CalendarAccess.instance;
+              final controller = _calendarController;
+              if (access == null || controller == null) {
+                throw StateError('Sign in to save spending');
+              }
+              await TransactionRepository(access.ledgers.api)
+                  .createManual(controller.ledgerId, transaction);
+            },
+          ),
         ),
-      ));
+      );
       if (!mounted || saved == null) return;
       await _calendarController?.refresh();
     }
-    // TODO: 실제 촬영·영수증 인식 및 수입 입력 화면을 연결한다.
+    // TODO: 수입 입력 화면을 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

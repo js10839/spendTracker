@@ -118,7 +118,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       _items.every(
         (item) =>
             item.name.text.trim().isNotEmpty &&
-            item.categoryId != null &&
+            item.categoryId?.isNotEmpty == true &&
             RegExp(r'^-?\d+\.\d{2}$').hasMatch(item.amount.text),
       );
 

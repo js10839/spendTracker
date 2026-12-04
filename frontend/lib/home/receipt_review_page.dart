@@ -29,6 +29,7 @@ class ReceiptReviewPage extends StatelessWidget {
   final Map<String, String>? categories;
   final Future<void> Function(ManualTransaction)? onSave;
 
+  // initialValue가 없으면 예시 데이터 출력
   @override
   Widget build(BuildContext context) {
     final isPreview = initialValue == null;

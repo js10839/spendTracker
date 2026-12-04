@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spending_tracker/api/api_client.dart';
+import 'package:spending_tracker/data/receipts/receipt_repository.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/receipt_review_page.dart';
+import 'package:spending_tracker/home/receipt_scan_page.dart';
 
 void main() {
   setUpAll(() async {
@@ -63,22 +66,33 @@ void main() {
     },
   );
 
-  testWidgets('Scan a receipt opens review and back returns to home', (
+  testWidgets('Guest scan opens photo selection without sign in', (
     tester,
   ) async {
     setSize(tester);
+    final previous = ReceiptRepository.instance;
+    final api = ApiClient(
+      baseUrl: Uri.parse('https://example.com'),
+      accessToken: () => null,
+    );
+    ReceiptRepository.instance = ReceiptRepository(api);
+    addTearDown(() {
+      ReceiptRepository.instance = previous;
+      api.close();
+    });
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bottom-navigation-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-add-scanReceipt')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('receipt-review-page')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('receipt-back')));
-    await tester.pumpAndSettle();
+    // The native gallery stays open until the user selects or cancels.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Sign in to scan a receipt.'), findsNothing);
+    expect(find.byType(ReceiptScanPage), findsOneWidget);
     expect(find.byKey(const Key('receipt-review-page')), findsNothing);
-    expect(find.byType(HomePage), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
