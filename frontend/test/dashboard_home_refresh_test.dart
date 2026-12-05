@@ -9,6 +9,7 @@ import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
 import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
+import 'package:spending_tracker/dashboard/dashboard_models.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';

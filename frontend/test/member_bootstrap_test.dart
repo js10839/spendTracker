@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/core/api_client.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 
 class BootstrapAuth implements AuthService {

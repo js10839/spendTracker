@@ -11,6 +11,7 @@ import 'package:spending_tracker/onboarding/onboarding_page.dart';
 import 'package:spending_tracker/splash/splash_page.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SplashFakeAuth implements AuthService {

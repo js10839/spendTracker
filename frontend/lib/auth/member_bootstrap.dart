@@ -1,5 +1,6 @@
 import '../core/api_client.dart';
 import '../data/users/user_repository.dart';
+import '../models/user_models.dart';
 import 'auth_service.dart';
 
 /// 현재 이동에서만 사용하는 서버 초기화 성공 결과다.

@@ -8,6 +8,7 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
 import 'dashboard_repository.dart';
+import 'dashboard_models.dart';
 import 'dashboard_motion.dart';
 
 typedef DashboardCashMonth = ({DateTime date, int income, int spending});

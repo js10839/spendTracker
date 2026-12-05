@@ -6,6 +6,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/login_code_page.dart';
 import 'package:spending_tracker/auth/login_email_page.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 

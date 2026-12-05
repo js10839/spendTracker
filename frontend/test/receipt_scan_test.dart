@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/data/receipts/receipt_repository.dart';
+import 'package:spending_tracker/models/parsed_receipt.dart';
 import 'package:spending_tracker/home/receipt_scan_page.dart';
 
 Map<String, Object?> parsedJson({Object? total = '11.30'}) => {

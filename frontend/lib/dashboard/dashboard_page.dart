@@ -22,6 +22,7 @@ import 'dashboard_analytics.dart';
 import 'dashboard_motion.dart';
 import 'dashboard_preview_data.dart';
 import 'dashboard_period_switch.dart';
+import 'dashboard_models.dart';
 import 'dashboard_repository.dart';
 import 'dashboard_statement_card.dart';
 

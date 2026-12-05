@@ -1,4 +1,5 @@
 import '../home/home_preview_data.dart';
+import 'dashboard_models.dart';
 import 'dashboard_repository.dart';
 
 typedef DashboardPreviewTransaction = ({

@@ -12,6 +12,7 @@ import 'package:spending_tracker/calendar/calendar_data_source.dart';
 import 'package:spending_tracker/calendar/calendar_dates.dart';
 import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
+import 'package:spending_tracker/models/ledger.dart';
 import 'package:spending_tracker/notifications/card_reminders.dart';
 
 class _Auth extends UnconfiguredAuthService {

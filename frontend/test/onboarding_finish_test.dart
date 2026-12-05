@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/onboarding/onboarding_ready_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_setup_intro_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_motion.dart';

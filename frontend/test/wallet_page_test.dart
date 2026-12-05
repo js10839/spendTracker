@@ -13,6 +13,7 @@ import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
 import 'package:spending_tracker/design_system/color_picker.dart';
 import 'package:spending_tracker/design_system/components.dart';
+import 'package:spending_tracker/models/payment_method.dart';
 import 'package:spending_tracker/wallet/income_date_sheet.dart';
 import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';

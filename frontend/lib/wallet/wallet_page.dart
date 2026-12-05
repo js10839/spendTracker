@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import '../calendar/calendar_access.dart';
 import '../calendar/calendar_dates.dart';
-import '../data/income/income_repository.dart';
 import '../navigation/income_changes.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
@@ -16,6 +15,8 @@ import '../design_system/closing_day_picker.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
+import '../models/income_models.dart';
+import '../models/payment_method.dart';
 import '../notifications/card_reminders.dart';
 import 'income_form_page.dart';
 

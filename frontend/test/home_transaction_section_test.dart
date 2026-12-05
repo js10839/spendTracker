@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/design_system/swipe_actions.dart';
-import 'package:spending_tracker/home/home_transaction_data.dart';
+import 'package:spending_tracker/home/home_transaction_models.dart';
 import 'package:spending_tracker/home/widgets/home_transaction_section.dart';
 
 /// 날짜와 거래의 펼침 상태를 실제 화면처럼 유지한다.

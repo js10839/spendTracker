@@ -3,32 +3,7 @@ import 'package:flutter/material.dart';
 import '../calendar/calendar_models.dart';
 import '../design_system/tokens.dart';
 import 'home_preview_data.dart';
-
-/// 거래 위젯이 데이터 출처와 관계없이 표시할 결제수단이다.
-class HomeTransactionMethod {
-  const HomeTransactionMethod(this.id, this.name, this.color, {this.previewAsset});
-  final String id, name;
-  final Color color;
-  final String? previewAsset;
-}
-
-/// 거래 위젯에 필요한 품목 표시 정보다.
-class HomeTransactionItem {
-  const HomeTransactionItem(this.name, this.category, this.cents);
-  final String name;
-  final String? category;
-  final int cents;
-}
-
-/// API 거래와 예시 거래가 공유하는 화면 표시 모델이다.
-class HomeTransactionData {
-  const HomeTransactionData({required this.id, required this.merchant, required this.method, required this.cents, required this.itemCount, required this.items, this.memo});
-  final String id, merchant;
-  final HomeTransactionMethod method;
-  final int cents, itemCount;
-  final List<HomeTransactionItem> items;
-  final String? memo;
-}
+import 'home_transaction_models.dart';
 
 /// 기존 게스트 예시를 거래 화면의 공통 데이터로 변환한다.
 List<HomeTransactionData> previewHomeTransactions(DateTime date, int card) {

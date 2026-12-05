@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../calendar/calendar_models.dart';
-import '../../data/transactions/manual_transaction.dart';
+import '../../models/manual_transaction.dart';
 import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';

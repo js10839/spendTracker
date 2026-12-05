@@ -9,6 +9,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/core/api_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

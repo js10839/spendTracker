@@ -5,7 +5,7 @@ import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../home_format.dart';
-import '../home_transaction_data.dart';
+import '../home_transaction_models.dart';
 
 /// 선택한 날짜의 요약과 거래별 품목 및 메모를 표시한다.
 class HomeTransactionSection extends StatelessWidget {

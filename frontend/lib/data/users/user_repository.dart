@@ -1,22 +1,9 @@
 import '../../core/api_client.dart';
-
-/// 서버가 계산한 현재 영수증 사용 가능 횟수와 초기화 시각이다.
-class ReceiptQuota {
-  const ReceiptQuota({required this.remaining, required this.limit, required this.resetsAt});
-  final int remaining, limit;
-  final DateTime resetsAt;
-}
+import '../../models/user_models.dart';
 
 /// 프로필에서 사용하는 영수증 사용량 조회 계약이다.
 abstract class ReceiptQuotaRepository {
   Future<ReceiptQuota> getReceiptQuota();
-}
-
-/// 프로필 표시와 닉네임 변경에 필요한 회원 정보다.
-class MemberProfile {
-  const MemberProfile({required this.nickname, required this.quota});
-  final String? nickname;
-  final ReceiptQuota quota;
 }
 
 /// 회원 프로필 조회와 닉네임 변경 계약이다.
@@ -28,13 +15,6 @@ abstract class MemberProfileRepository {
 /// 인증된 사용자 계정 삭제 요청을 화면에서 분리한다.
 abstract class AccountDeletionRepository {
   Future<void> deleteAccount();
-}
-
-/// 서버가 반환한 사용자와 가입 정보 입력 필요 여부다.
-class UserBootstrapResult {
-  const UserBootstrapResult({required this.userId, required this.onboardingRequired});
-  final String userId;
-  final bool onboardingRequired;
 }
 
 /// 앱 사용자 초기화를 화면에서 분리한다.

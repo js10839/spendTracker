@@ -10,6 +10,7 @@ import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
+import 'package:spending_tracker/dashboard/dashboard_models.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/home/home_format.dart';
