@@ -3,6 +3,7 @@ import 'dart:async';
 import '../calendar/calendar_access.dart';
 import '../calendar/calendar_dates.dart';
 import '../navigation/income_changes.dart';
+import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
@@ -407,8 +408,9 @@ class _WalletPageState extends State<WalletPage> {
                   ],
                 ),
         ),
-        bottomNavigationBar: AppBottomNavigation(
+        bottomNavigationBar: MainTabNavigation(
           selectedIndex: 3,
+          isMember: widget.isMember,
           onSelected: (index) {
             final shell = MainTabScope.maybeOf(context);
             if (shell != null) { shell.select(index); return; }
@@ -416,9 +418,6 @@ class _WalletPageState extends State<WalletPage> {
             if (index == 1 || index == 4) {
               context.pop(MainTabSwitch(index, walletChanged: _changed));
             }
-          },
-          onAdd: () {
-            /* TODO: 지출·수입 입력 화면을 연결한다. */
           },
         ),
       ),

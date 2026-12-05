@@ -28,6 +28,7 @@ class HomeAddSheet extends StatelessWidget {
     required int scanLimit,
   }) => showModalBottomSheet<HomeAddAction>(
     context: context,
+    useRootNavigator: true,
     sheetAnimationStyle: const AnimationStyle( // Flutter SDK 기본값: 250ms, 200ms
       duration: Duration(milliseconds: 250),        // 올라오는 시간
       reverseDuration: Duration(milliseconds: 200), // 내려가는 시간
@@ -109,7 +110,7 @@ class HomeAddSheet extends StatelessWidget {
               context,
               action: HomeAddAction.addIncome,
               title: 'Add income',
-              subtitle: 'Paycheck, cashback, refunds',
+              subtitle: 'Paycheck, cashback, and other income',
               icon: AppIconData.dollarCoin,
             ),
           ],
