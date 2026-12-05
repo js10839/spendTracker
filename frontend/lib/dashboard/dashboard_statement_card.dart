@@ -4,7 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
-import 'dashboard_repository.dart';
+import 'dashboard_models.dart';
 
 class DashboardStatementCard extends StatelessWidget {
   const DashboardStatementCard({

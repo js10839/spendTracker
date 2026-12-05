@@ -37,6 +37,9 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const SpendingTrackerApp());
     await tester.pumpAndSettle();
+    final theme = Theme.of(tester.element(find.byKey(const Key('bottom-navigation-add'))));
+    expect(theme.splashFactory, NoSplash.splashFactory);
+    expect(theme.highlightColor, Colors.transparent);
     Future<void> selectTab(String name, int index) async {
       await tester.tap(find.descendant(of: find.byType(AppBottomNavigation), matching: find.text(name)));
       await tester.pumpAndSettle();

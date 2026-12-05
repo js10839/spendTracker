@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
+import 'package:spending_tracker/models/payment_method.dart';
 import 'package:spending_tracker/onboarding/onboarding_setting_up_page.dart';
 import 'package:spending_tracker/onboarding/onboarding_summary.dart';
 import 'package:spending_tracker/onboarding/widgets/onboarding_animation.dart';

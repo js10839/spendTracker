@@ -29,14 +29,29 @@ import 'navigation/swipe_back.dart';
 final swipeBackRouteObserver = SwipeBackRouteObserver();
 Object? _activeTabAccess;
 
+/// 승인된 회원 탭이 이미 있으면 알림에서 홈으로 바로 이동한다.
+bool openHomeFromCardReminder() {
+  final access = _activeTabAccess;
+  if (access is! MemberHomeAccess || !access.matches(AuthService.instance)) return false;
+  // 셸이 유지되므로 루트에서 열린 시트나 입력 화면은 별도로 닫는다.
+  appRouter.routerDelegate.navigatorKey.currentState?.popUntil((route) => route.settings is Page);
+  appRouter.goNamed('home', extra: access);
+  return true;
+}
+
 /// 앱의 화면 경로를 한곳에서 관리한다.
 // TODO: 공유 딥링크가 추가되면 인증 전 목적지를 보관하고 bootstrap 성공 후 유효한 경로로 복원한다.
 final GoRouter appRouter = GoRouter(
   initialLocation: '/splash',
   observers: [swipeBackRouteObserver],
-  // 탭 영역을 떠나면 이전 로그인 또는 게스트 진입 권한을 재사용하지 않는다.
-  redirect: (_, state) {
-    if (!{'/', '/dashboard', '/wallet', '/profile'}.contains(state.uri.path)) _activeTabAccess = null;
+  // 이메일·OTP 화면을 위에 열어도 현재 탭의 권한은 인증 상태가 바뀔 때까지 유지한다.
+  redirect: (_, _) {
+    final access = _activeTabAccess;
+    final auth = AuthService.instance;
+    if ((access is GuestHomeAccess && auth.currentUserId != null) ||
+        (access is MemberHomeAccess && !access.belongsToSession(auth))) {
+      _activeTabAccess = null;
+    }
     return null;
   },
   routes: [
@@ -62,9 +77,15 @@ final GoRouter appRouter = GoRouter(
         return redirect;
       },
       pageBuilder: (context, state, shell) {
-        final child = MainTabShell(shell: shell);
+        final fadeOnEntry = state.extra is OnboardingHomeTransition;
+        // 게스트 탭에서 로그인하면 셸의 인증 구독과 화면 상태를 회원 기준으로 교체한다.
+        final memberId = switch (_activeTabAccess) {
+          MemberHomeAccess(:final userId) => userId,
+          _ => null,
+        };
+        final child = MainTabShell(key: ValueKey(memberId), shell: shell, memberId: memberId, fadeOnEntry: fadeOnEntry);
         // 탭을 바꿀 때도 같은 Page 타입을 유지해 셸의 GlobalKey가 중복되지 않게 한다.
-        return state.extra is OnboardingHomeTransition
+        return fadeOnEntry
             ? onboardingFadePage(context, state, child)
             : CustomTransitionPage<void>(
                 key: state.pageKey,
@@ -75,10 +96,22 @@ final GoRouter appRouter = GoRouter(
               );
       },
       branches: [
-        StatefulShellBranch(routes: [GoRoute(path: '/', name: 'home', builder: (_, state) => HomePage(isMember: _activeTabAccess is MemberHomeAccess))]),
-        StatefulShellBranch(routes: [GoRoute(path: '/dashboard', name: 'dashboard', builder: (context, state) => DashboardPage(isMember: _activeTabAccess is MemberHomeAccess, onHome: () => MainTabScope.maybeOf(context)?.select(0), onWallet: () => MainTabScope.maybeOf(context)?.select(3), onProfile: () => MainTabScope.maybeOf(context)?.select(4)))]),
-        StatefulShellBranch(routes: [GoRoute(path: '/wallet', name: 'wallet', builder: (_, state) => WalletPage(isMember: _activeTabAccess is MemberHomeAccess))]),
-        StatefulShellBranch(routes: [GoRoute(path: '/profile', name: 'profile', builder: (_, state) => ProfilePage(isMember: _activeTabAccess is MemberHomeAccess))]),
+        StatefulShellBranch(routes: [GoRoute(path: '/', name: 'home', builder: (context, state) {
+          final memberId = MainTabScope.maybeOf(context)?.memberId;
+          return HomePage(key: ValueKey(memberId), isMember: memberId != null);
+        })]),
+        StatefulShellBranch(routes: [GoRoute(path: '/dashboard', name: 'dashboard', builder: (context, state) {
+          final memberId = MainTabScope.maybeOf(context)?.memberId;
+          return DashboardPage(key: ValueKey(memberId), isMember: memberId != null, onHome: () => MainTabScope.maybeOf(context)?.select(0), onWallet: () => MainTabScope.maybeOf(context)?.select(3), onProfile: () => MainTabScope.maybeOf(context)?.select(4));
+        })]),
+        StatefulShellBranch(routes: [GoRoute(path: '/wallet', name: 'wallet', builder: (context, state) {
+          final memberId = MainTabScope.maybeOf(context)?.memberId;
+          return WalletPage(key: ValueKey(memberId), isMember: memberId != null);
+        })]),
+        StatefulShellBranch(routes: [GoRoute(path: '/profile', name: 'profile', builder: (context, state) {
+          final memberId = MainTabScope.maybeOf(context)?.memberId;
+          return ProfilePage(key: ValueKey(memberId), isMember: memberId != null);
+        })]),
       ],
     ),
     // TODO: 로그아웃 및 앱 사용 중 세션 무효화 시 온보딩으로 이동한다.

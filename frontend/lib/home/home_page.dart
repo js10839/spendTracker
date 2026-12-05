@@ -9,30 +9,27 @@ import '../calendar/calendar_access.dart';
 import '../calendar/calendar_controller.dart';
 import '../calendar/calendar_models.dart';
 import '../calendar/calendar_dates.dart';
-import '../data/transactions/transaction_search.dart';
-import '../data/transactions/transaction_repository.dart';
-import '../data/receipts/receipt_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
+import '../models/transaction_search.dart';
+import '../navigation/expense_changes.dart';
+import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
 import '../navigation/income_changes.dart';
 import 'home_format.dart';
-import 'manual_entry_page.dart';
-import 'receipt_scan_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
 import 'home_preview_data.dart';
 import 'home_transaction_data.dart';
+import 'home_transaction_models.dart';
 import 'widgets/home_search_results.dart';
 import 'widgets/home_transaction_section.dart';
 import 'widgets/home_filter_sheet.dart';
 import 'widgets/home_month_sheet.dart';
 import 'widgets/home_note_sheet.dart';
-import 'widgets/home_add_sheet.dart';
-import 'widgets/category_sheet.dart';
 import 'widgets/income_confirmation_dialog.dart';
 import '../notifications/card_reminders.dart';
 import '../auth/auth_service.dart';
@@ -102,7 +99,9 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     walletRevision.addListener(_walletDidChange);
-    incomeRevision.addListener(_incomeDidChange);
+    incomeRevision.addListener(_refreshCalendar);
+    expenseRevision.addListener(_refreshCalendar);
+    CardReminders.instance.cardTaps.addListener(_onCardReminderTap);
     _showFirstVisitTooltip();
     // TODO: 수입 회차별로 Not yet 후 24시간이 지난 다음 홈 진입 시 한 번 더 확인하고, 이후에는 수동 확인하도록 처리한다.
     if (widget.isMember) _openCalendar();
@@ -111,14 +110,33 @@ class _HomePageState extends State<HomePage> {
   /// 결제수단 저장이 완료되면 유지 중인 회원 달력을 갱신한다.
   void _walletDidChange() {
     if (!widget.isMember || MainTabScope.maybeOf(context) == null) return;
-    _incomeDidChange();
+    _refreshCalendar();
   }
 
   /// 현재 기간과 필터를 유지하면서 서버에서 집계를 다시 읽는다.
-  void _incomeDidChange() {
+  void _refreshCalendar() {
     if (!widget.isMember) return;
     if (_calendarController == null) { _walletRefreshPending = true; return; }
     unawaited(_calendarController!.refresh());
+  }
+
+  /// 이미 열린 홈에도 알림의 카드 필터를 적용한다.
+  void _onCardReminderTap() {
+    if (!widget.isMember) return;
+    final homeRoute = ModalRoute.of(context);
+    if (homeRoute != null) Navigator.of(context).popUntil((route) => route == homeRoute);
+    unawaited(_applyPendingCardReminder());
+  }
+
+  /// 콜드 스타트와 실행 중 알림이 기존 달력 필터를 공유한다.
+  Future<void> _applyPendingCardReminder() async {
+    final controller = _calendarController;
+    final userId = AuthService.instance.currentUserId;
+    if (!widget.isMember || userId == null || controller == null || controller.state.period == null) return;
+    final cardId = CardReminders.instance.takePendingCard(userId);
+    if (cardId == null || !controller.state.cards.any((card) => card.id == cardId)) return;
+    setState(() { _expanded = false; _expandedTransactions.clear(); _searchTransactionId = null; });
+    await controller.selectCard(cardId);
   }
 
   /// 회원의 가계부를 조회하고 달력 상태 변경을 구독한다.
@@ -132,11 +150,8 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) { controller.dispose(); return; }
       final initialPeriod = controller.state.period;
       if (initialPeriod != null) unawaited(CardReminders.instance.sync(cached: [initialPeriod]).catchError((Object _) {}));
-      final userId = AuthService.instance.currentUserId;
-      final cardId = userId == null ? null : CardReminders.instance.takePendingCard(userId);
-      if (cardId != null && controller.state.paymentMethods.any((item) => item.id == cardId && item.isCredit)) await controller.selectCard(cardId);
-      if (!mounted) { controller.dispose(); return; }
       await _calendarSubscription?.cancel();
+      if (!mounted) { controller.dispose(); return; }
       _calendarController?.dispose();
       _calendarController = controller;
       if (_walletRefreshPending) {
@@ -156,6 +171,8 @@ class _HomePageState extends State<HomePage> {
           }
         }
       });
+      await _applyPendingCardReminder();
+      if (!mounted) return;
       setState(() { _categories = categories; _calendarState = controller.state; _calendarOpening = false; });
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_showDuePaychecks()); });
     } catch (_) {
@@ -308,7 +325,9 @@ class _HomePageState extends State<HomePage> {
   /// 검색 입력 컨트롤러를 화면과 함께 정리한다.
   void dispose() {
     walletRevision.removeListener(_walletDidChange);
-    incomeRevision.removeListener(_incomeDidChange);
+    incomeRevision.removeListener(_refreshCalendar);
+    expenseRevision.removeListener(_refreshCalendar);
+    CardReminders.instance.cardTaps.removeListener(_onCardReminderTap);
     _searchTimer?.cancel();
     _searchRequest++;
     unawaited(_calendarSubscription?.cancel());
@@ -411,10 +430,16 @@ class _HomePageState extends State<HomePage> {
                     clipBehavior: Clip.none,
                     alignment: Alignment.topCenter,
                     children: [
-                      AppBottomNavigation(
+                      MainTabNavigation(
                         selectedIndex: 0,
+                        isMember: widget.isMember,
                         onSelected: _openMainTab,
-                        onAdd: _openAddSheet,
+                        beforeAdd: _dismissAddTooltip,
+                        entryData: (state == null || _calendarController == null) ? null : (
+                          ledgerId: _calendarController!.ledgerId,
+                          methods: state.paymentMethods,
+                          categories: _categories,
+                        ),
                       ),
                       if (_showAddTooltip && !_showSearch && keyboardInset == 0)
                         Positioned(
@@ -471,82 +496,6 @@ class _HomePageState extends State<HomePage> {
       ),
       ),
     );
-  }
-
-  /// 안내를 닫고 오늘 날짜에 거래를 추가하는 방법을 선택한다.
-  Future<void> _openAddSheet() async {
-    await _dismissAddTooltip();
-    if (!mounted) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    final action = await HomeAddSheet.show(
-      context,
-      date: DateTime.now(),
-      scansUsed: HomePreviewData.scansUsed,
-      scanLimit: HomePreviewData.scanLimit,
-    );
-    if (!mounted || action == null) return;
-    if (action == HomeAddAction.scanReceipt) {
-      final access = CalendarAccess.instance;
-      final controller = _calendarController;
-      final repository =
-          ReceiptRepository.instance ??
-          (access == null ? null : ReceiptRepository(access.ledgers.api));
-      if (repository == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Receipt scanning is not configured.')),
-        );
-        return;
-      }
-      final saved = await Navigator.of(context).push<Object?>(
-        MaterialPageRoute(
-          builder: (_) => ReceiptScanPage(
-            repository: repository,
-            date: DateTime.now(),
-            methods: widget.isMember
-                ? _calendarState!.paymentMethods
-                : const [],
-            categories: widget.isMember
-                ? _categories
-                : {
-                    for (final category in ItemCategory.values)
-                      category.name: category.label,
-                  },
-            onSave: (transaction) async {
-              if (!widget.isMember || access == null || controller == null) {
-                throw StateError('Sign in to save spending');
-              }
-              await TransactionRepository(access.ledgers.api)
-                  .createManual(controller.ledgerId, transaction);
-            },
-          ),
-        ),
-      );
-      if (mounted && saved != null) await controller?.refresh();
-      return;
-    }
-    if (action == HomeAddAction.enterManually) {
-      final saved = await Navigator.of(context).push<Object?>(
-        MaterialPageRoute(
-          builder: (_) => ManualEntryPage(
-            date: DateTime.now(),
-            methods: widget.isMember ? _calendarState!.paymentMethods : null,
-            categories: widget.isMember ? _categories : null,
-            onSave: (transaction) async {
-              final access = CalendarAccess.instance;
-              final controller = _calendarController;
-              if (access == null || controller == null) {
-                throw StateError('Sign in to save spending');
-              }
-              await TransactionRepository(access.ledgers.api)
-                  .createManual(controller.ledgerId, transaction);
-            },
-          ),
-        ),
-      );
-      if (!mounted || saved == null) return;
-      await _calendarController?.refresh();
-    }
-    // TODO: 수입 입력 화면을 연결한다.
   }
 
   /// 취소 시 검색어를 지우고 기존 월 선택 헤더와 날짜 요약을 복원한다.

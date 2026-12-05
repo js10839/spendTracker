@@ -1,4 +1,4 @@
-import '../../calendar/calendar_dates.dart';
+import '../calendar/calendar_dates.dart';
 
 /// 서버 검색 결과의 품목과 일치한 필드다.
 class TransactionSearchItem {

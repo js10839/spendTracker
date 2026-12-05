@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../calendar/calendar_models.dart';
-import '../data/income/income_repository.dart';
-import '../data/payment_methods/payment_method_repository.dart';
 import '../design_system/closing_day_picker.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
+import '../models/income_models.dart';
+import '../models/payment_method.dart';
 import 'income_date_sheet.dart';
 
 const _weekdayNames = [
@@ -20,7 +20,7 @@ const _weekdayNames = [
   'Sunday',
 ];
 
-/// 수입 추가와 예정 급여의 실제 금액 확인에 같은 화면을 사용한다.
+/// 수입 추가, 예정 급여 편집, 입금 확인에 같은 폼을 사용한다.
 class IncomeFormPage extends StatefulWidget {
   const IncomeFormPage({
     super.key,
@@ -28,10 +28,20 @@ class IncomeFormPage extends StatefulWidget {
     this.methods = const [],
     this.plan,
     this.loadCalendar,
-  });
+  }) : isEditingPaycheck = false, onUpdatePlan = null;
+
+  /// 지갑에서 고른 급여 규칙을 실제 입금과 별도로 편집한다.
+  const IncomeFormPage.editPaycheck({
+    super.key,
+    required IncomePlan this.plan,
+    required this.onUpdatePlan,
+    this.loadCalendar,
+  }) : isEditingPaycheck = true, methods = const [], onSave = null;
 
   final List<PaymentMethod> methods;
   final IncomePlan? plan;
+  final bool isEditingPaycheck;
+  final Future<void> Function(PaycheckPlanInput)? onUpdatePlan;
   final Future<void> Function(IncomeRecordInput)? onSave;
   final Future<CalendarPeriod> Function(DateTime)? loadCalendar;
 
@@ -56,8 +66,11 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
   bool _saving = false;
   bool _failed = false;
 
+  /// 홈의 입금 확인은 금액만 입력받는 흐름이다.
+  bool get _confirming => widget.plan != null && !widget.isEditingPaycheck;
+
   @override
-  /// 예정 회차를 확인할 때는 서버의 예상 금액과 표시일을 미리 채운다.
+  /// 급여 편집은 원래 예정일로, 입금 확인은 영업일로 조정된 날짜로 시작한다.
   void initState() {
     super.initState();
     final plan = widget.plan;
@@ -67,8 +80,14 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
           ? ''
           : '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}',
     );
-    _date = plan?.displayDate ?? DateUtils.dateOnly(DateTime.now());
+    _date = (widget.isEditingPaycheck ? plan?.expectedDate : plan?.displayDate)
+        ?? DateUtils.dateOnly(DateTime.now());
     _from = plan?.fromName ?? '';
+    if (widget.isEditingPaycheck && plan != null) {
+      _note = plan.memo ?? '';
+      final repeat = _repeatValues.indexOf(plan.frequency);
+      if (repeat >= 0) _repeat = repeat;
+    }
   }
 
   @override
@@ -89,7 +108,7 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
   /// 서버 계약에서 유형별 필수값을 채웠을 때만 저장을 연다.
   bool get _canSave =>
       (_amountCents ?? 0) > 0 &&
-      (widget.plan != null ||
+      (_confirming ||
           switch (_type) {
             0 => _from.isNotEmpty,
             1 => _paymentMethodId != null,
@@ -98,10 +117,15 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
 
   /// 주간 급여에만 별도의 정기 요일을 적용한다.
   bool get _isWeekly =>
-      widget.plan == null && _type == 0 && _repeatValues[_repeat] == 'weekly';
+      !_confirming && _type == 0 && _repeatValues[_repeat] == 'weekly';
 
-  /// 주간 급여의 첫 요일 선택은 오늘 요일에서 시작한다.
-  int get _weeklyDay => _paydayWeekday ?? DateTime.now().weekday;
+  /// 추가는 오늘, 편집은 원래 예정일의 요일을 기본으로 사용한다.
+  int get _weeklyDay => _paydayWeekday ?? (widget.isEditingPaycheck ? _date.weekday : DateTime.now().weekday);
+
+  /// 요일을 바꿨을 때만 기존 예정일을 기준으로 다음 해당 요일을 찾는다.
+  DateTime get _nextPaycheckDate => _isWeekly
+      ? DateTime.utc(_date.year, _date.month, _date.day + (_weeklyDay - _date.weekday) % DateTime.daysPerWeek)
+      : _date;
 
   /// 실제 입금일에 가장 가까운 정기 요일을 이번 회차의 원래 예정일로 사용한다.
   DateTime _weeklyExpectedDate(DateTime receivedDate) {
@@ -113,7 +137,8 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
   Future<void> _save() async {
     if (_saving || !_canSave) return;
     final save = widget.onSave;
-    if (save == null) {
+    final update = widget.onUpdatePlan;
+    if (save == null && update == null) {
       showComingSoonToast(context);
       return;
     }
@@ -122,21 +147,32 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
       _saving = true;
       _failed = false;
     });
-    // Weekly에는 실제 입금일 입력란이 없으므로 저장하는 날로 기록한다.
-    final receivedDate = _isWeekly ? DateUtils.dateOnly(DateTime.now()) : _date;
     try {
-      await save(
-        IncomeRecordInput(
+      final amountCents = _amountCents!;
+      final memo = _note.isEmpty ? null : _note;
+      if (update != null) {
+        final repeat = _repeatValues[_repeat];
+        await update(PaycheckPlanInput(
+          amountCents: amountCents,
+          expectedDate: _nextPaycheckDate,
+          frequency: repeat == 'never' ? 'once' : repeat,
+          fromName: _from,
+          memo: memo,
+        ));
+      } else {
+        // Weekly 추가에는 실제 입금일 입력란이 없으므로 저장하는 날로 기록한다.
+        final receivedDate = _isWeekly ? DateUtils.dateOnly(DateTime.now()) : _date;
+        await save!(IncomeRecordInput(
           type: _types[_type].toLowerCase(),
-          amountCents: _amountCents!,
+          amountCents: amountCents,
           date: receivedDate,
           frequency: _type == 0 ? _repeatValues[_repeat] : 'never',
           expectedDate: _isWeekly ? _weeklyExpectedDate(receivedDate) : null,
           fromName: _type == 0 ? _from : null,
           paymentMethodId: _type == 1 ? _paymentMethodId : null,
-          memo: _note.isEmpty ? null : _note,
-        ),
-      );
+          memo: memo,
+        ));
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       if (mounted) {
@@ -148,7 +184,7 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
     }
   }
 
-  /// 기준일은 실제 수입을 기록한 날짜까지만 선택할 수 있다.
+  /// 실제 입금일과 예정일은 같은 달력을 쓰되 예정일은 미래 날짜도 허용한다.
   Future<void> _pickDate() async {
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
@@ -164,12 +200,18 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
       ),
       builder: (_) => IncomeDateSheet(
         initial: _date,
+        allowFuture: widget.isEditingPaycheck,
         repeating:
             _type == 0 && !_isWeekly && _repeatValues[_repeat] != 'never',
         loadCalendar: widget.loadCalendar,
       ),
     );
-    if (mounted && picked != null) setState(() => _date = picked);
+    if (mounted && picked != null) {
+      setState(() {
+        _date = picked;
+        if (widget.isEditingPaycheck) _paydayWeekday = null;
+      });
+    }
   }
 
   /// Weekly를 누르면 요일을 먼저 고르고 Done에서 주기와 요일을 함께 확정한다.
@@ -217,7 +259,8 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
   @override
   /// 금액과 유형에 맞는 입력을 보여주고 저장 버튼을 아래에 둔다.
   Widget build(BuildContext context) {
-    final confirming = widget.plan != null;
+    final confirming = _confirming;
+    final fixedType = widget.plan != null;
     final dateLabel = MaterialLocalizations.of(context).formatMediumDate(_date);
     final secondary = AppTypography.bodyLarge.copyWith(
       color: AppTokens.textBody,
@@ -247,7 +290,7 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
                           ),
                         ),
                         Text(
-                          'Add income',
+                          widget.isEditingPaycheck ? 'Edit an income' : 'Add income',
                           style: AppTypography.bodyLargeStrong,
                         ),
                       ],
@@ -266,11 +309,11 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
                           runSpacing: AppSpacing.sm,
                           children: [
                             for (var i = 0; i < _types.length; i++)
-                              if (!confirming || i == 0)
+                              if (!fixedType || i == 0)
                                 AppChip(
                                   label: _types[i],
                                   selected: _type == i,
-                                  onTap: _saving || confirming
+                                  onTap: _saving || fixedType
                                       ? null
                                       : () => setState(() => _type = i),
                                 ),

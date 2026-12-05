@@ -3,22 +3,35 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/app_router.dart';
+import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/calendar/calendar_access.dart';
+import 'package:spending_tracker/calendar/calendar_models.dart';
+import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/main.dart';
 import 'package:spending_tracker/home/home_page.dart';
+import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
+import 'package:spending_tracker/home/widgets/home_filter_sheet.dart';
 import 'package:spending_tracker/onboarding/onboarding_page.dart';
 import 'package:spending_tracker/splash/splash_page.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
+import 'package:spending_tracker/notifications/card_reminders.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/calendar_fixtures.dart';
 
 class SplashFakeAuth implements AuthService {
   @override
   String? get currentEmail => 'user@example.com';
   bool signedIn = false;
   bool fails = false;
-  final Object sessionIdentity = Object();
+  Object sessionIdentity = Object();
   @override
   Object? get currentSessionIdentity => signedIn ? sessionIdentity : null;
   @override
@@ -89,6 +102,67 @@ void main() {
     UserRepository.instance = users;
   });
   tearDown(() { AuthService.instance = oldAuth; UserRepository.instance = oldUsers; });
+
+  testWidgets('토큰 갱신 후에도 탭을 전환하고 실행 중 카드 알림은 홈에 바로 적용한다', (tester) async {
+    final oldCalendar = CalendarAccess.instance;
+    final reminders = CardReminders.instance;
+    final oldTap = reminders.onNotificationTap;
+    final api = ApiClient(baseUrl: Uri.parse('https://example.test'), accessToken: () => 'token', client: MockClient((request) async {
+      return http.Response(request.url.path == '/ledgers' ? '[{"id":"personal","name":"Personal"}]' : '[]', 200);
+    }));
+    final source = FakeCalendarDataSource()..loader = (request) async {
+      final json = calendarJson(card: request.paymentMethodId);
+      final amex = <String, Object>{'id': 'amex', 'name': 'Amex', 'type': 'credit', 'closing_day': 15, 'color': '#5AD4FC'};
+      (json['payment_methods'] as List).add(amex);
+      (json['cards'] as List).add(amex);
+      return CalendarPeriod.fromJson(json);
+    };
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: source);
+    reminders.onNotificationTap = openHomeFromCardReminder;
+    addTearDown(() { CalendarAccess.instance = oldCalendar; reminders.onNotificationTap = oldTap; api.close(); });
+    auth.signedIn = true;
+    auth.sessionIdentity = 'same-session';
+    appRouter.goNamed('home', extra: await MemberBootstrap(auth, users).run());
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    final homeState = tester.state(find.byType(HomePage));
+
+    auth.sessionIdentity = String.fromCharCodes('same-session'.codeUnits);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'profile');
+
+    reminders.handleNotificationTap('another-account|chase');
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'profile');
+
+    final filter = find.byKey(const Key('home-card-filter'));
+    reminders.handleNotificationTap('user|chase');
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'home');
+    expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+    expect(tester.state(find.byType(HomePage)), same(homeState));
+    expect(find.descendant(of: filter, matching: find.text('Chase')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeAddSheet), findsOneWidget);
+    reminders.handleNotificationTap('user|amex');
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'home');
+    expect(find.byType(HomeAddSheet), findsNothing);
+    expect(find.descendant(of: filter, matching: find.text('Amex')), findsOneWidget);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeFilterSheet), findsOneWidget);
+    reminders.handleNotificationTap('user|chase');
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeFilterSheet), findsNothing);
+    expect(find.descendant(of: filter, matching: find.text('Chase')), findsOneWidget);
+    expect(source.requests.map((request) => request.paymentMethodId), containsAll(['chase', 'amex']));
+    expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+    expect(users.calls, 1);
+  });
 
   // 실제 앱 경로에서 이전 화면 위로 온보딩이 서서히 나타나는지 확인한다.
   testWidgets('스플래시에서 온보딩으로 페이드 전환', (tester) async {

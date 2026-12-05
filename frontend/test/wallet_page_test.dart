@@ -13,6 +13,7 @@ import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
 import 'package:spending_tracker/design_system/color_picker.dart';
 import 'package:spending_tracker/design_system/components.dart';
+import 'package:spending_tracker/models/payment_method.dart';
 import 'package:spending_tracker/wallet/income_date_sheet.dart';
 import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';
@@ -290,6 +291,128 @@ void main() {
     expect(tester.getRect(arrowSlot).left - tester.getRect(amount).right, 8);
     expect(tester.getRect(arrowSlot).right, tester.getRect(row).right);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('지갑 급여 편집은 기존 일정을 채우고 서버의 급여 규칙만 수정한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final oldWallet = PaymentMethodRepository.instance;
+    final oldCalendar = CalendarAccess.instance;
+    final updates = <Map<String, dynamic>>[];
+    final plan = <String, Object?>{
+      'id': 'salary',
+      'income_type': 'paycheck',
+      'frequency': 'weekly',
+      'expected_amount_cents': 240075,
+      'next_expected_date': '2026-12-25',
+      'adjusted_expected_date': '2026-12-24',
+      'from_name': 'Acme Inc.',
+      'memo': 'Year-end paycheck',
+    };
+    final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
+      if (request.url.path == '/ledgers') return http.Response('[{"id":"ledger","name":"Personal"}]', 200);
+      if (request.method == 'GET' && request.url.path == '/ledgers/ledger/income-plans') {
+        return http.Response(jsonEncode([plan]), 200);
+      }
+      expect(request.method, 'PUT');
+      expect(request.url.path, '/ledgers/ledger/income-plans/salary');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      updates.add(body);
+      if (updates.length == 1) return http.Response('{}', 503);
+      plan['expected_amount_cents'] = body['expected_amount_cents'];
+      plan['next_expected_date'] = body['expected_date'];
+      return http.Response(jsonEncode(plan), 200);
+    }));
+    PaymentMethodRepository.instance = _WalletRepository();
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: FakeCalendarDataSource());
+    addTearDown(() {
+      PaymentMethodRepository.instance = oldWallet;
+      CalendarAccess.instance = oldCalendar;
+      api.close();
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Weekly · Thu 12/24'), findsOneWidget);
+    await tester.tap(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit an income'), findsOneWidget);
+    expect(find.byType(AppBottomNavigation), findsNothing);
+    expect(find.text('Every Friday'), findsOneWidget);
+    expect(find.text('Acme Inc.'), findsOneWidget);
+    expect(find.text('Year-end paycheck'), findsOneWidget);
+    expect(find.text('Cashback'), findsNothing);
+    expect(tester.widget<AppSegmentedControl>(find.byType(AppSegmentedControl)).selectedIndex, 2);
+    final amount = find.byType(TextField);
+    expect(tester.widget<TextField>(amount).controller!.text, '2400.75');
+
+    await tester.enterText(amount, '2450.50');
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to save income. Please try again.'), findsOneWidget);
+    expect(tester.widget<TextField>(amount).controller!.text, '2450.50');
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+
+    expect(updates, List.filled(2, {
+      'expected_amount_cents': 245050,
+      'expected_date': '2026-12-25',
+      'frequency': 'weekly',
+      'from_name': 'Acme Inc.',
+      'memo': 'Year-end paycheck',
+    }));
+    expect(find.text('Edit an income'), findsNothing);
+    expect(find.text('+\$2,450.50'), findsOneWidget);
+
+    await tester.tap(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Payday'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('payday-weekday-7')));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Every Sunday'), findsOneWidget);
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+    expect(updates.last['expected_date'], '2026-12-27');
+
+    await tester.tap(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Irregular'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Irregular'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Date'));
+    await tester.pumpAndSettle();
+    final calendar = find.byType(AppMonthCalendar);
+    expect(tester.widget<AppMonthCalendar>(calendar).lastDate, isNull);
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppMonthCalendar>(calendar).month, DateTime.utc(2027, 1));
+    await tester.tap(find.descendant(of: calendar, matching: find.text('1')));
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save income'));
+    await tester.pumpAndSettle();
+    expect(updates.last['frequency'], 'once');
+    expect(updates.last['expected_date'], '2027-01-01');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('게스트도 예시 급여 값이 채워진 편집 화면을 열 수 있다', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: false)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit an income'), findsOneWidget);
+    expect(find.text('Acme Inc.'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '2400.00');
+    expect(tester.widget<AppSegmentedControl>(find.byType(AppSegmentedControl)).selectedIndex, 1);
   });
 }
 

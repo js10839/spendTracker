@@ -1,36 +1,6 @@
 import '../../api/api_client.dart';
 import '../../calendar/calendar_dates.dart';
-
-/// 서버가 제공하는 다음 수입 예정 회차다.
-class IncomePlan {
-  const IncomePlan({required this.id, required this.type, required this.amountCents, required this.frequency, required this.expectedDate, required this.displayDate, this.fromName});
-  final String id, type, frequency;
-  final String? fromName;
-  final int amountCents;
-  final DateTime expectedDate, displayDate;
-
-  /// 예정일과 은행 영업일로 조정된 표시일을 구분한다.
-  factory IncomePlan.fromJson(Map<String, dynamic> json) => IncomePlan(
-    id: json['id'] as String,
-    type: json['income_type'] as String,
-    fromName: json['from_name'] as String?,
-    amountCents: json['expected_amount_cents'] as int,
-    frequency: json['frequency'] as String,
-    expectedDate: parseCalendarDate(json['next_expected_date'] as String),
-    displayDate: parseCalendarDate((json['adjusted_expected_date'] ?? json['next_expected_date']) as String),
-  );
-}
-
-/// 수입 입력 화면에서 검증한 실제 입금 정보다.
-class IncomeRecordInput {
-  const IncomeRecordInput({required this.type, required this.amountCents, required this.date, required this.frequency, this.fromName, this.paymentMethodId, this.memo, this.expectedDate});
-
-  final String type, frequency;
-  final int amountCents;
-  final DateTime date;
-  final DateTime? expectedDate;
-  final String? fromName, paymentMethodId, memo;
-}
+import '../../models/income_models.dart';
 
 /// 수입 예정 조회와 확정을 화면과 분리한다.
 class IncomeRepository {
@@ -42,6 +12,17 @@ class IncomeRepository {
     final json = await api.getJson(['ledgers', ledgerId, 'income-plans']);
     if (json is! List) throw const FormatException('Expected income plan list');
     return json.map((item) => IncomePlan.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  /// 실제 입금 기록을 생성하지 않고 기존 급여 규칙의 다음 일정을 수정한다.
+  Future<void> updatePaycheckPlan(String ledgerId, String planId, PaycheckPlanInput input) async {
+    await api.putJson(['ledgers', ledgerId, 'income-plans', planId], body: {
+      'expected_amount_cents': input.amountCents,
+      'expected_date': calendarDateKey(input.expectedDate),
+      'frequency': input.frequency,
+      'from_name': input.fromName,
+      'memo': input.memo,
+    });
   }
 
   /// 원래 예정일로 회차를 지정하고 실제 표시일에 입금을 확정한다.

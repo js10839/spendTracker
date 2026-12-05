@@ -5,6 +5,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/core/api_client.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 
 class BootstrapAuth implements AuthService {
   @override
@@ -96,5 +97,14 @@ void main() {
     expect(access.matches(auth), isTrue);
     auth.sessionIdentity = Object();
     expect(access.matches(auth), isFalse);
+  });
+
+  test('초기화가 진행 중일 때 같은 계정으로 다시 로그인해도 이전 결과를 사용하지 않는다', () async {
+    final auth = BootstrapAuth();
+    final users = PendingUsers();
+    final result = MemberBootstrap(auth, users).run();
+    auth.sessionIdentity = Object();
+    users.result.complete(const UserBootstrapResult(userId: 'user', onboardingRequired: false));
+    await expectLater(result, throwsStateError);
   });
 }

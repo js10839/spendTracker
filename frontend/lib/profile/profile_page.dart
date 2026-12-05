@@ -5,11 +5,11 @@ import 'package:go_router/go_router.dart';
 
 import '../auth/auth_service.dart';
 import '../data/users/user_repository.dart';
+import '../models/user_models.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
-import '../home/home_preview_data.dart';
-import '../home/widgets/home_add_sheet.dart';
+import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../notifications/card_reminders.dart';
@@ -197,19 +197,6 @@ class _ProfilePageState extends State<ProfilePage> {
     } finally {
       if (mounted) setState(() => _openingNotifications = false);
     }
-  }
-
-  /// 거래 추가 시트를 현재 프로필 위에 연다.
-  Future<void> _openAddSheet() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    final action = await HomeAddSheet.show(
-      context,
-      date: DateTime.now(),
-      scansUsed: HomePreviewData.scansUsed,
-      scanLimit: HomePreviewData.scanLimit,
-    );
-    if (!mounted || action == null) return;
-    // TODO: 각 입력 화면이 구현되면 선택한 action에 해당하는 경로를 연결한다.
   }
 
   /// 세션 종료에 성공한 경우에만 온보딩으로 이동한다.
@@ -495,9 +482,9 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavigation(
+      bottomNavigationBar: MainTabNavigation(
         selectedIndex: 4,
-        onAdd: _openAddSheet,
+        isMember: widget.isMember,
         onSelected: (index) {
           final shell = MainTabScope.maybeOf(context);
           if (shell != null) { shell.select(index); return; }

@@ -1,82 +1,9 @@
-import 'package:flutter/material.dart';
-
 import '../api/api_client.dart';
 import '../calendar/calendar_dates.dart';
 import '../data/ledgers/ledger_repository.dart';
 import '../design_system/tokens.dart';
-
-class DashboardStatement {
-  const DashboardStatement({
-    required this.name,
-    required this.color,
-    required this.totalCents,
-    required this.start,
-    required this.end,
-    required this.spentThrough,
-    this.topCategories = const [],
-  });
-
-  factory DashboardStatement.fromJson(Map<String, dynamic> json) {
-    final hex = json['color'] as String;
-    return DashboardStatement(
-      name: json['name'] as String,
-      color: _parseColor(hex),
-      totalCents: json['total_cents'] as int,
-      start: parseCalendarDate(json['start_date'] as String),
-      end: parseCalendarDate(json['end_date'] as String),
-      spentThrough: parseCalendarDate(json['spent_through'] as String),
-      topCategories: [
-        for (final entry in json['top_categories'] as List<dynamic>)
-          (
-            name: entry['name'] as String,
-            amountCents: entry['amount_cents'] as int,
-          ),
-      ],
-    );
-  }
-
-  final String name;
-  final Color color;
-  final int totalCents;
-  final DateTime start;
-  final DateTime end;
-  final DateTime spentThrough;
-  final List<({String name, int amountCents})> topCategories;
-}
-
-class DashboardSummary {
-  const DashboardSummary({
-    required this.monthlySpendingCents,
-    required this.rollingSpendingCents,
-    required this.statements,
-    required this.daily,
-    required this.yearly,
-    required this.paymentMethods,
-    required this.categories,
-  });
-
-  final int monthlySpendingCents;
-  final int rollingSpendingCents;
-  final List<DashboardStatement> statements;
-  final List<DashboardBucket> daily;
-  final List<DashboardBucket> yearly;
-  final List<DashboardAmount> paymentMethods;
-  final List<DashboardAmount> categories;
-}
-
-typedef DashboardAmount = ({String name, int cents, Color color});
-
-class DashboardBucket {
-  const DashboardBucket({
-    required this.date,
-    required this.cents,
-    this.paymentMethods = const {},
-  });
-
-  final DateTime date;
-  final int cents;
-  final Map<String, DashboardAmount> paymentMethods;
-}
+import 'dashboard_color.dart';
+import 'dashboard_models.dart';
 
 Map<String, DashboardAmount> sumDashboardPaymentMethods(
   Iterable<DashboardBucket> buckets,
@@ -232,7 +159,7 @@ class DashboardRepository {
   static DashboardAmount _paymentMethodAmount(Map<String, dynamic> method) => (
     name: method['name'] as String,
     cents: method['total_cents'] as int,
-    color: _parseColor(method['color'] as String),
+    color: parseDashboardColor(method['color'] as String),
   );
 
   Future<Map<DateTime, int>> loadReceivedIncome(DateTime today) async {
@@ -252,11 +179,4 @@ class DashboardRepository {
     }
     return monthly;
   }
-}
-
-Color _parseColor(String hex) {
-  if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) {
-    throw const FormatException('Invalid dashboard color');
-  }
-  return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
 }

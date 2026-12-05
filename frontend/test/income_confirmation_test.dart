@@ -9,7 +9,7 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
-import 'package:spending_tracker/data/income/income_repository.dart';
+import 'package:spending_tracker/models/income_models.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/widgets/income_confirmation_dialog.dart';
 

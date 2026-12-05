@@ -14,6 +14,7 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../data/users/user_repository.dart';
 import '../core/api_client.dart';
+import '../onboarding/onboarding_motion.dart';
 import 'auth_service.dart';
 import 'member_bootstrap.dart';
 
@@ -38,7 +39,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
   bool _error = false;
   bool _invalidCode = false;
   bool _verified = false;
-  late final TapGestureRecognizer _changeEmail = TapGestureRecognizer()..onTap = () => context.pop();
+  late final TapGestureRecognizer _changeEmail = TapGestureRecognizer()..onTap = _backToEmail;
 
   @override
   void initState() {
@@ -49,6 +50,12 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
 
   /// 포커스에 맞춰 현재 인증번호 칸을 갱신한다.
   void _focusChanged() => setState(() {});
+
+  /// 인증과 회원 판별이 진행 중이면 이메일 화면으로 돌아가지 않는다.
+  void _backToEmail() {
+    if (_verifying) return;
+    if (context.canPop()) { context.pop(); } else { context.goNamed('login-email'); }
+  }
 
   /// 서버의 기본 발송 간격 동안 재요청을 막는다.
   void _startCooldown() {
@@ -74,21 +81,20 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
     try {
       await AuthService.instance.verifyCode(widget.email, code);
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _invalidCode = error is InvalidOtpException;
-          _message = _invalidCode
-              ? "That code doesn't match. Try again."
-              : 'Unable to verify the code. Please try again.';
-          _error = true;
-          _verifying = false;
-        });
-        if (_invalidCode) {
-          unawaited(HapticFeedback.vibrate());
-          if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
-        }
+      if (!mounted) return;
+      setState(() {
+        _invalidCode = error is InvalidOtpException;
+        _message = _invalidCode
+            ? "That code doesn't match. Try again."
+            : 'Unable to verify the code. Please try again.';
+        _error = true;
+        _loading = false;
+        _verifying = false;
+      });
+      if (_invalidCode) {
+        unawaited(HapticFeedback.vibrate());
+        if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
       }
-      if (mounted) setState(() => _loading = false);
       return;
     }
     if (!mounted) return;
@@ -101,7 +107,14 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
     setState(() { _loading = true; _verifying = true; _message = null; _error = false; });
     try {
       final access = await MemberBootstrap(AuthService.instance, UserRepository.instance).run();
-      if (mounted) context.goNamed(access == null ? 'login-email' : access.onboardingRequired ? 'signup' : 'home', extra: access);
+      if (!mounted) return;
+      if (access == null) {
+        context.goNamed('login-email');
+      } else if (access.onboardingRequired) {
+        context.goNamed('signup', extra: access);
+      } else {
+        context.goNamed('home', extra: OnboardingHomeTransition(access));
+      }
     } catch (error) {
       // 인증 정보와 응답 본문 없이 디버그 환경에서 실패 유형만 확인한다.
       if (kDebugMode) debugPrint(error is ApiException ? 'Bootstrap failed: HTTP ${error.statusCode}' : 'Bootstrap failed: ${error.runtimeType}');
@@ -188,7 +201,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope<void>(canPop: !_verifying, child: Scaffold(
     backgroundColor: AppTokens.background,
     body: SafeArea(
       child: LayoutBuilder(
@@ -210,7 +223,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: Padding(padding: const EdgeInsets.only(left: AppSpacing.xs), child: AppBackButton(onPressed: () => context.pop())),
+                    child: Padding(padding: const EdgeInsets.only(left: AppSpacing.xs), child: AppBackButton(onPressed: _verifying ? null : _backToEmail)),
                   ),
                   const SizedBox(height: AppSpacing.fourXL),
                   Text(
@@ -302,7 +315,7 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
                   ],
                   Text.rich(TextSpan(style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary), children: [
                     const TextSpan(text: 'Didn’t get it? Check your spam folder or '),
-                    TextSpan(text: 'use another email', recognizer: _changeEmail, style: AppTypography.bodyMedium.copyWith(color: AppTokens.brandPurple, fontWeight: FontWeight.w500, decoration: TextDecoration.underline)),
+                    TextSpan(text: 'use another email', recognizer: _verifying ? null : _changeEmail, style: AppTypography.bodyMedium.copyWith(color: _verifying ? AppTokens.textDisabled : AppTokens.brandPurple, fontWeight: FontWeight.w500, decoration: TextDecoration.underline)),
                     const TextSpan(text: '.'),
                   ]), textAlign: TextAlign.center),
                   const SizedBox(height: AppSpacing.lg),
@@ -325,5 +338,5 @@ class _LoginCodePageState extends State<LoginCodePage> with SingleTickerProvider
         ),
       ),
     ),
-  );
+  ));
 }

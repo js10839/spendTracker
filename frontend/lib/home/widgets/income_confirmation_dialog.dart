@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../data/income/income_repository.dart';
+import '../../models/income_models.dart';
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';

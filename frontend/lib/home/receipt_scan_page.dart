@@ -7,7 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../api/api_client.dart';
 import '../calendar/calendar_models.dart';
 import '../data/receipts/receipt_repository.dart';
-import '../data/transactions/manual_transaction.dart';
+import '../models/manual_transaction.dart';
 import '../design_system/tokens.dart';
 import 'receipt_review_page.dart';
 

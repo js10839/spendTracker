@@ -13,11 +13,13 @@ class IncomeDateSheet extends StatefulWidget {
     super.key,
     required this.initial,
     required this.repeating,
+    this.allowFuture = false,
     this.loadCalendar,
   });
 
   final DateTime initial;
   final bool repeating;
+  final bool allowFuture;
   final Future<CalendarPeriod> Function(DateTime)? loadCalendar;
 
   @override
@@ -132,7 +134,7 @@ class _IncomeDateSheetState extends State<IncomeDateSheet> {
               ),
               _monthArrow(
                 previous: false,
-                onTap: _month.isBefore(DateTime.utc(_today.year, _today.month))
+                onTap: widget.allowFuture || _month.isBefore(DateTime.utc(_today.year, _today.month))
                     ? () => setState(
                         () => _changeMonth(
                           DateTime.utc(_month.year, _month.month + 1),
@@ -153,7 +155,7 @@ class _IncomeDateSheetState extends State<IncomeDateSheet> {
                 return AppMonthCalendar(
                   month: _month,
                   selectedDate: _selected,
-                  lastDate: _today,
+                  lastDate: widget.allowFuture ? null : _today,
                   dayHeight: 56,
                   weekdayGap: AppSpacing.sm,
                   showLeadingDate: (date) {

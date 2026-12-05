@@ -6,7 +6,7 @@ import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../home_format.dart';
 import '../home_preview_data.dart';
-import '../../data/transactions/transaction_search.dart';
+import '../../models/transaction_search.dart';
 
 /// 검색어와 선택 범주에 맞는 홈 예시 결과를 표시한다.
 class HomeSearchResults extends StatelessWidget {

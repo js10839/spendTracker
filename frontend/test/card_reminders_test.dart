@@ -12,6 +12,7 @@ import 'package:spending_tracker/calendar/calendar_data_source.dart';
 import 'package:spending_tracker/calendar/calendar_dates.dart';
 import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
+import 'package:spending_tracker/models/ledger.dart';
 import 'package:spending_tracker/notifications/card_reminders.dart';
 
 class _Auth extends UnconfiguredAuthService {
@@ -46,6 +47,32 @@ void main() {
     expect(CardReminders.reminderDate(DateTime.utc(2027, 3, 1)), DateTime.utc(2027, 2, 26));
     expect(CardReminders.reminderDate(DateTime.utc(2028, 3, 1)), DateTime.utc(2028, 2, 27));
     expect(CardReminders.reminderDate(DateTime.utc(2027, 1, 1)), DateTime.utc(2026, 12, 29));
+  });
+
+  testWidgets('알림으로 앱을 새로 열면 홈 카드만 보관하고 실행 중 이동은 호출하지 않는다', (_) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => switch (call.method) {
+      'initialize' => true,
+      'getNotificationAppLaunchDetails' => {
+        'notificationLaunchedApp': true,
+        'notificationResponse': {'notificationId': 1, 'notificationResponseType': 0, 'payload': 'member|chase'},
+      },
+      _ => null,
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var warmTaps = 0;
+    final reminders = CardReminders.testing()..onNotificationTap = () { warmTaps++; return true; };
+    try {
+      await reminders.initialize();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+    expect(warmTaps, 0);
+    expect(reminders.takePendingCard('member'), 'chase');
+    expect(reminders.takePendingCard('member'), isNull);
   });
 
   testWidgets('예약을 재사용하고 조회 실패 시 유지하며 로그아웃에서 취소한다', (tester) async {

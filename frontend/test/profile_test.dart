@@ -9,6 +9,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/core/api_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -69,7 +70,7 @@ class _Auth implements AuthService, SignOutService {
 
 void main() {
   for (final isMember in [false, true]) {
-    testWidgets('프로필 + 버튼으로 추가 시트를 열고 선택 후 프로필을 유지한다: $isMember', (tester) async {
+    testWidgets('프로필 + 버튼을 열고 취소하면 프로필을 유지한다: $isMember', (tester) async {
       await tester.pumpWidget(MaterialApp(home: ProfilePage(isMember: isMember)));
       await tester.tap(find.byKey(const Key('bottom-navigation-add')));
       await tester.pumpAndSettle();
@@ -78,7 +79,7 @@ void main() {
       expect(find.text('Enter manually'), findsOneWidget);
       expect(find.text('Add income'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('home-add-enterManually')));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(HomeAddSheet), findsNothing);
       expect(find.byType(ProfilePage), findsOneWidget);

@@ -1,8 +1,9 @@
 import '../data/ledgers/ledger_repository.dart';
 import '../data/categories/category_repository.dart';
 import '../data/transactions/transaction_repository.dart';
-import '../data/transactions/transaction_search.dart';
 import '../data/income/income_repository.dart';
+import '../models/income_models.dart';
+import '../models/transaction_search.dart';
 import 'calendar_controller.dart';
 import 'calendar_data_source.dart';
 import 'calendar_dates.dart';
@@ -32,6 +33,9 @@ class CalendarAccess {
 
   /// 예정 수입 조회를 수입 저장소에 위임한다.
   Future<List<IncomePlan>> loadIncomePlans(String ledgerId) => IncomeRepository(ledgers.api).listPlans(ledgerId);
+
+  /// 급여 일정 수정을 수입 저장소에 위임한다.
+  Future<void> updatePaycheckPlan(String ledgerId, String planId, PaycheckPlanInput input) => IncomeRepository(ledgers.api).updatePaycheckPlan(ledgerId, planId, input);
 
   /// 실제 수입 입력을 수입 저장소에 위임한다.
   Future<void> createIncomeRecord(String ledgerId, IncomeRecordInput input) => IncomeRepository(ledgers.api).createRecord(ledgerId, input);

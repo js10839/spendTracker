@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 
 /// 사용량 응답과 일시적인 조회 실패를 제어한다.

@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spending_tracker/app_router.dart';
+import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/design_system/bottom_navigation.dart';
+import 'package:spending_tracker/main.dart';
+import 'package:spending_tracker/home/manual_entry_page.dart';
+import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
 
@@ -65,6 +71,40 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byType(HomeAddSheet), findsNothing);
+    await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-add-addIncome')));
+    await tester.pumpAndSettle();
+    expect(find.byType(IncomeFormPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('네 탭의 +는 같은 추가 시트를 열고 취소하면 원래 탭으로 돌아온다', (tester) async {
+    setSize(tester, const Size(402, 874));
+    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+    appRouter.go('/', extra: const GuestHomeAccess());
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    final nav = find.byType(AppBottomNavigation);
+    for (final (tab, index) in [('Home', 0), ('Dashboard', 1), ('Wallet', 3), ('Profile', 4)]) {
+      await tester.tap(find.descendant(of: nav, matching: find.text(tab)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeAddSheet), findsOneWidget);
+      for (final action in HomeAddAction.values) {
+        expect(find.byKey(ValueKey('home-add-${action.name}')), findsOneWidget);
+      }
+
+      final action = index == 3 ? HomeAddAction.addIncome : HomeAddAction.enterManually;
+      await tester.tap(find.byKey(ValueKey('home-add-${action.name}')));
+      await tester.pumpAndSettle();
+      expect(find.byType(index == 3 ? IncomeFormPage : ManualEntryPage), findsOneWidget);
+      expect(nav.hitTestable(), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, index);
+    }
     expect(tester.takeException(), isNull);
   });
 
