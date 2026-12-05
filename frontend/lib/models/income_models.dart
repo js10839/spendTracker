@@ -2,9 +2,9 @@ import '../calendar/calendar_dates.dart';
 
 /// 서버가 제공하는 다음 수입 예정 회차다.
 class IncomePlan {
-  const IncomePlan({required this.id, required this.type, required this.amountCents, required this.frequency, required this.expectedDate, required this.displayDate, this.fromName});
+  const IncomePlan({required this.id, required this.type, required this.amountCents, required this.frequency, required this.expectedDate, required this.displayDate, this.fromName, this.memo});
   final String id, type, frequency;
-  final String? fromName;
+  final String? fromName, memo;
   final int amountCents;
   final DateTime expectedDate, displayDate;
 
@@ -13,11 +13,22 @@ class IncomePlan {
     id: json['id'] as String,
     type: json['income_type'] as String,
     fromName: json['from_name'] as String?,
+    memo: json['memo'] as String?,
     amountCents: json['expected_amount_cents'] as int,
     frequency: json['frequency'] as String,
     expectedDate: parseCalendarDate(json['next_expected_date'] as String),
     displayDate: parseCalendarDate((json['adjusted_expected_date'] ?? json['next_expected_date']) as String),
   );
+}
+
+/// 저장된 급여 규칙을 수정하는 데 필요한 값이다.
+class PaycheckPlanInput {
+  const PaycheckPlanInput({required this.amountCents, required this.expectedDate, required this.frequency, required this.fromName, this.memo});
+
+  final int amountCents;
+  final DateTime expectedDate;
+  final String frequency, fromName;
+  final String? memo;
 }
 
 /// 수입 입력 화면에서 검증한 실제 입금 정보다.

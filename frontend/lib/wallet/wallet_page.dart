@@ -83,23 +83,34 @@ class _WalletPageState extends State<WalletPage> {
     super.dispose();
   }
 
-  /// 기존 지갑을 유지하면서 루트 내비게이터에 수입 입력을 연다.
-  Future<void> _addIncome() async {
+  /// 기존 지갑을 유지하면서 루트 내비게이터에 수입 추가 또는 급여 편집을 연다.
+  Future<void> _openIncomeForm({IncomePlan? paycheck}) async {
     final access = CalendarAccess.instance;
     final methods = _orderedMethods;
+    final loadCalendar = !widget.isMember || access == null ? null : (DateTime month) async {
+      final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+      return access.loadMonth(ledger, month);
+    };
     final saved = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
-      builder: (_) => IncomeFormPage(
-        methods: methods,
-        loadCalendar: !widget.isMember || access == null ? null : (month) async {
-          final ledger = _incomeLedgerId ?? await access.loadLedgerId();
-          return access.loadMonth(ledger, month);
-        },
-        onSave: !widget.isMember ? null : (input) async {
-          if (access == null) throw StateError('Income API is not configured');
-          final ledger = _incomeLedgerId ?? await access.loadLedgerId();
-          await access.createIncomeRecord(ledger, input);
-        },
-      ),
+      builder: (_) => paycheck == null
+          ? IncomeFormPage(
+              methods: methods,
+              loadCalendar: loadCalendar,
+              onSave: !widget.isMember ? null : (input) async {
+                if (access == null) throw StateError('Income API is not configured');
+                final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+                await access.createIncomeRecord(ledger, input);
+              },
+            )
+          : IncomeFormPage.editPaycheck(
+              plan: paycheck,
+              loadCalendar: loadCalendar,
+              onUpdatePlan: !widget.isMember ? null : (input) async {
+                if (access == null) throw StateError('Income API is not configured');
+                final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+                await access.updatePaycheckPlan(ledger, paycheck.id, input);
+              },
+            ),
     ));
     if (saved == true && mounted) notifyIncomeChanged();
   }
@@ -144,7 +155,7 @@ class _WalletPageState extends State<WalletPage> {
     final weekday = MaterialLocalizations.of(context).formatMediumDate(date).split(',').first;
     final subtitle = [?frequency, '$weekday ${date.month}/${date.day}'].join(' · ');
     return InkWell(
-      onTap: () => showComingSoonToast(context),
+      onTap: plan.type == 'paycheck' ? () => _openIncomeForm(paycheck: plan) : () => showComingSoonToast(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
         child: Row(spacing: AppSpacing.lg, children: [
@@ -392,7 +403,7 @@ class _WalletPageState extends State<WalletPage> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    _addRow('Add income', AppTokens.textPrimary, _addIncome),
+                    _addRow('Add income', AppTokens.textPrimary, _openIncomeForm),
                   ],
                 ),
         ),
@@ -415,7 +426,7 @@ class _WalletPageState extends State<WalletPage> {
   );
 }
 
-final _guestIncome = IncomePlan(id: 'sample-paycheck', type: 'paycheck', amountCents: 240000, frequency: 'biweekly', expectedDate: DateTime(2026, 8, 28), displayDate: DateTime(2026, 8, 28));
+final _guestIncome = IncomePlan(id: 'sample-paycheck', type: 'paycheck', amountCents: 240000, frequency: 'biweekly', expectedDate: DateTime(2026, 8, 28), displayDate: DateTime(2026, 8, 28), fromName: 'Acme Inc.');
 
 /// 서버의 RGB 문자열을 표시 색상으로 변환한다.
 Color _color(String value) =>

@@ -14,6 +14,17 @@ class IncomeRepository {
     return json.map((item) => IncomePlan.fromJson(item as Map<String, dynamic>)).toList();
   }
 
+  /// 실제 입금 기록을 생성하지 않고 기존 급여 규칙의 다음 일정을 수정한다.
+  Future<void> updatePaycheckPlan(String ledgerId, String planId, PaycheckPlanInput input) async {
+    await api.putJson(['ledgers', ledgerId, 'income-plans', planId], body: {
+      'expected_amount_cents': input.amountCents,
+      'expected_date': calendarDateKey(input.expectedDate),
+      'frequency': input.frequency,
+      'from_name': input.fromName,
+      'memo': input.memo,
+    });
+  }
+
   /// 원래 예정일로 회차를 지정하고 실제 표시일에 입금을 확정한다.
   Future<void> confirmPlan(String ledgerId, IncomePlan plan, {int? amountCents}) async {
     await api.postJson(['ledgers', ledgerId, 'income-plans', plan.id, 'confirm'], body: {'expected_date': calendarDateKey(plan.expectedDate), 'received_at': calendarDateKey(plan.displayDate), 'amount_cents': ?amountCents});
