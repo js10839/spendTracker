@@ -7,10 +7,10 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 테스트용 만료 시각을 가진 JWT 형태의 세션을 만든다.
-String sessionJson(DateTime expiry) {
+String sessionJson(DateTime expiry, {String sessionId = 'session-one'}) {
   String encode(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
   return jsonEncode({
-    'access_token': '${encode({'alg': 'none'})}.${encode({'exp': expiry.millisecondsSinceEpoch ~/ 1000})}.signature',
+    'access_token': '${encode({'alg': 'none'})}.${encode({'exp': expiry.millisecondsSinceEpoch ~/ 1000, 'session_id': sessionId})}.c2ln',
     'refresh_token': 'test-refresh-token',
     'token_type': 'bearer',
     'user': {'id': 'test-user', 'app_metadata': <String, dynamic>{}, 'user_metadata': <String, dynamic>{}, 'aud': 'authenticated', 'created_at': '2026-01-01T00:00:00Z'},
@@ -31,6 +31,27 @@ void main() {
     await client.auth.setInitialSession(sessionJson(DateTime.now().add(const Duration(hours: 1))));
     expect(await SupabaseAuthService(client).hasUsableSession(), isTrue);
     expect(requests, 0);
+  });
+
+  test('토큰을 바꿔도 세션 식별자는 유지되고 같은 계정의 새 로그인에서만 달라진다', () async {
+    final now = DateTime.now();
+    final client = SupabaseClient('https://example.supabase.co', 'test-key', httpClient: MockClient((request) async {
+      expect(request.url.queryParameters['grant_type'], 'refresh_token');
+      return http.Response(sessionJson(now.add(const Duration(hours: 2))), 200, headers: {'content-type': 'application/json'});
+    }));
+    addTearDown(client.dispose);
+    await client.auth.setInitialSession(sessionJson(now.add(const Duration(hours: 1))));
+    final auth = SupabaseAuthService(client);
+    final originalSession = client.auth.currentSession;
+    final identity = auth.currentSessionIdentity;
+    expect(identity, 'session-one');
+    expect(await auth.refreshUsableSession(), isTrue);
+    expect(client.auth.currentSession, isNot(same(originalSession)));
+    expect(auth.currentSessionIdentity, identity);
+
+    await client.auth.setInitialSession(sessionJson(now.add(const Duration(hours: 1)), sessionId: 'session-two'));
+    expect(auth.currentUserId, 'test-user');
+    expect(auth.currentSessionIdentity, 'session-two');
   });
 
   test('만료된 세션의 무효한 refresh token은 로그인되지 않은 상태로 처리한다', () async {

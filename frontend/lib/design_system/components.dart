@@ -378,17 +378,23 @@ class _AppChipState extends State<AppChip> {
 class AppBackButton extends StatelessWidget {
   const AppBackButton({super.key, required this.onPressed});
 
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   /// 온보딩 상단의 원형 뒤로 가기 SVG를 원본 크기로 표시한다.
   Widget build(BuildContext context) => Semantics(
     button: true,
+    enabled: onPressed != null,
     label: '뒤로 가기',
     child: InkWell(
       customBorder: const CircleBorder(),
       onTap: onPressed,
-      child: SvgPicture.asset('assets/icons/back.svg', width: 36, height: 36),
+      child: SvgPicture.asset(
+        'assets/icons/back.svg',
+        width: 36,
+        height: 36,
+        colorFilter: onPressed == null ? const ColorFilter.mode(AppTokens.textDisabled, BlendMode.srcIn) : null,
+      ),
     ),
   );
 }

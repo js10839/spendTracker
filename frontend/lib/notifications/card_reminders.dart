@@ -24,7 +24,11 @@ class CardReminders {
   Future<void> _queue = Future.value();
   String? _pendingCardId;
   String? _pendingUserId;
-  VoidCallback? onNotificationTap;
+  bool Function()? onNotificationTap;
+  final _cardTaps = ValueNotifier<int>(0);
+
+  /// 이미 열려 있는 홈에도 알림 카드가 바뀌었음을 전달한다.
+  Listenable get cardTaps => _cardTaps;
 
   /// 알림 플러그인과 알림 선택 시 사용할 카드 식별자를 준비한다.
   Future<void> initialize() => _initializing ??= _initialize();
@@ -34,10 +38,17 @@ class CardReminders {
     // TODO: Android 알림 전용 단색 아이콘이 준비되면 기본 앱 아이콘을 교체한다.
     await _notifications.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'), iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false)),
-      onDidReceiveNotificationResponse: (response) { _setPending(response.payload); onNotificationTap?.call(); },
+      onDidReceiveNotificationResponse: (response) => handleNotificationTap(response.payload),
     );
     final launch = await _notifications.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp == true) _setPending(launch?.notificationResponse?.payload);
+  }
+
+  /// 실행 중에는 현재 계정의 알림만 홈으로 보내고 홈이 준비되면 카드를 소비한다.
+  void handleNotificationTap(String? payload) {
+    final userId = AuthService.instance.currentUserId;
+    if (userId == null || !_setPending(payload, userId: userId)) return;
+    if (onNotificationTap?.call() == true) _cardTaps.value++;
   }
 
   /// 알림에서 온 카드가 현재 계정에 속할 때만 전달한다.
@@ -49,10 +60,12 @@ class CardReminders {
   }
 
   /// 기기가 전달한 알림 식별 정보를 메모리에 보관한다.
-  void _setPending(String? payload) {
-    if (payload == null) return;
-    final parts = payload.split('|');
-    if (parts.length == 2) { _pendingUserId = parts[0]; _pendingCardId = parts[1]; }
+  bool _setPending(String? payload, {String? userId}) {
+    final parts = payload?.split('|');
+    if (parts == null || parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty || (userId != null && parts[0] != userId)) return false;
+    _pendingUserId = parts[0];
+    _pendingCardId = parts[1];
+    return true;
   }
 
   /// 시스템 알림 권한을 요청하고 허용되면 계정별 동의를 기록한다.
@@ -170,6 +183,7 @@ class CardReminders {
   /// 로그아웃한 계정의 로컬 알림을 정리한다.
   // TODO: Payday·Receipt 로컬 알림이 추가되면 종류별 취소로 분리한다.
   Future<void> clear(String userId) => _enqueue(() async {
+    if (_pendingUserId == userId) takePendingCard(userId);
     final prefs = await SharedPreferences.getInstance();
     await initialize();
     await _cancelAll(prefs, userId);

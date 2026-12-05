@@ -48,7 +48,7 @@ Future<void> main() async {
   }
   try {
     final reminders = CardReminders.instance;
-    reminders.onNotificationTap = () => appRouter.goNamed('splash');
+    reminders.onNotificationTap = openHomeFromCardReminder;
     await reminders.initialize();
   } catch (_) { /* 알림 초기화 실패가 앱 실행을 막지 않게 한다. */ }
   runApp(const SpendingTrackerApp());

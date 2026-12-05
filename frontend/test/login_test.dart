@@ -2,13 +2,27 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:spending_tracker/api/api_client.dart';
+import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/login_code_page.dart';
 import 'package:spending_tracker/auth/login_email_page.dart';
+import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/auth/signup_page.dart';
+import 'package:spending_tracker/calendar/calendar_access.dart';
+import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
+import 'package:spending_tracker/home/home_page.dart';
+import 'package:spending_tracker/main.dart';
+import 'package:spending_tracker/splash/splash_page.dart';
+
+import 'support/calendar_fixtures.dart';
 
 class FakeUserRepository implements UserRepository {
   @override
@@ -62,7 +76,191 @@ class FakeAuthService implements AuthService {
   }
 }
 
+/// OTP 성공 시 실제 앱처럼 유지된 탭에도 로그인 이벤트를 보낸다.
+class _GuestLoginAuth extends FakeAuthService implements AuthStateObserver {
+  final events = StreamController<void>.broadcast();
+  bool signedIn = false;
+
+  @override
+  String? get currentUserId => signedIn ? super.currentUserId : null;
+
+  @override
+  bool get hasCurrentUsableSession => signedIn;
+
+  @override
+  Stream<void> get authChanges => events.stream;
+
+  @override
+  Future<void> verifyCode(String email, String code) async {
+    await super.verifyCode(email, code);
+    signedIn = true;
+    events.add(null);
+  }
+}
+
 void main() {
+  for (final newUser in [false, true]) {
+    testWidgets('게스트 탭에서 OTP 인증 후 스플래시 없이 ${newUser ? '가입' : '회원 홈'}으로 이동한다', (tester) async {
+      SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+      final oldAuth = AuthService.instance;
+      final oldUsers = UserRepository.instance;
+      final oldCalendar = CalendarAccess.instance;
+      final auth = _GuestLoginAuth();
+      final users = FakeUserRepository()..bootstrapGate = Completer<void>()..onboardingRequired = newUser;
+      final calendar = FakeCalendarDataSource();
+      final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
+        return http.Response(request.url.path == '/ledgers' ? '[{"id":"personal","name":"Personal"}]' : '[]', 200);
+      }));
+      AuthService.instance = auth;
+      UserRepository.instance = users;
+      CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: calendar);
+      addTearDown(() async {
+        AuthService.instance = oldAuth;
+        UserRepository.instance = oldUsers;
+        CalendarAccess.instance = oldCalendar;
+        api.close();
+        await auth.events.close();
+      });
+
+      appRouter.goNamed('home', extra: const GuestHomeAccess());
+      await tester.pumpWidget(const SpendingTrackerApp());
+      await tester.pumpAndSettle();
+      expect(tester.widget<HomePage>(find.byType(HomePage)).isMember, isFalse);
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppButton, 'Create account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'test@example.com');
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('login-code')), '123456');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(appRouter.state.name, 'login-code');
+      expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+      expect(tester.widget<AppCodeVerificationScan>(find.byType(AppCodeVerificationScan)).verifying, isTrue);
+      expect(users.calls, 1);
+      expect(calendar.requests, isEmpty);
+
+      users.bootstrapGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 175));
+      expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+      expect(users.calls, 1);
+      if (newUser) {
+        expect(find.byType(SignupPage), findsOneWidget);
+        expect(calendar.requests, isEmpty);
+      } else {
+        final home = find.byType(HomePage);
+        expect(tester.widget<HomePage>(home).isMember, isTrue);
+        expect(calendar.requests, isNotEmpty);
+        expect(
+          find.ancestor(of: home, matching: find.byWidgetPredicate((widget) =>
+              (widget is Opacity && (widget.opacity - .5).abs() < .05) ||
+              (widget is FadeTransition && (widget.opacity.value - .5).abs() < .05))),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+        expect(appRouter.state.name, 'home');
+        expect(appRouter.canPop(), isFalse);
+        await tester.tap(find.text('Profile'));
+        await tester.pumpAndSettle();
+        expect(find.text('Create your account'), findsNothing);
+      }
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('게스트가 OTP 입력과 이메일 화면을 닫아도 새 탭에 바로 들어간다', (tester) async {
+    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+    final oldAuth = AuthService.instance;
+    final auth = _GuestLoginAuth();
+    AuthService.instance = auth;
+    addTearDown(() async { AuthService.instance = oldAuth; await auth.events.close(); });
+    appRouter.goNamed('home', extra: const GuestHomeAccess());
+    await tester.pumpWidget(const SpendingTrackerApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, 'Create account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'test@example.com');
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'login-code');
+
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'login-email');
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'test@example.com');
+    await tester.tap(find.byType(AppBackButton));
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'profile');
+
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(appRouter.state.name, 'dashboard');
+    expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+    expect(auth.verified, isEmpty);
+  });
+
+  for (final (failure, back) in [
+    (const InvalidOtpException(), 'button'),
+    (StateError('offline'), 'system'),
+    (TimeoutException('OTP request timed out'), 'swipe'),
+  ]) {
+    testWidgets('OTP 검증 중 뒤로가기는 차단되고 오류 후 다시 열린다 ($back)', (tester) async {
+      final oldAuth = AuthService.instance;
+      final pending = Completer<void>();
+      AuthService.instance = FakeAuthService()..verifyGate = pending;
+      addTearDown(() => AuthService.instance = oldAuth);
+      appRouter.goNamed('login-email');
+      await tester.pumpWidget(const SpendingTrackerApp());
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'test@example.com');
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(appRouter.state.name, 'login-code');
+
+      final code = find.byKey(const Key('login-code'));
+      final button = find.byType(AppBackButton);
+      await tester.enterText(code, '123456');
+      await tester.pump();
+      expect(tester.widget<AppCodeVerificationScan>(find.byType(AppCodeVerificationScan)).verifying, isTrue);
+      expect(tester.widget<AppBackButton>(button).onPressed, isNull);
+      await tester.tap(button, warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.dragFrom(const Offset(60, 102), const Offset(180, 0));
+      await tester.pump();
+      expect(appRouter.state.name, 'login-code');
+
+      pending.completeError(failure);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppCodeVerificationScan>(find.byType(AppCodeVerificationScan)).verifying, isFalse);
+      expect(tester.widget<TextField>(code).readOnly, isFalse);
+      expect(tester.widget<AppBackButton>(button).onPressed, isNotNull);
+      expect(find.text(failure is InvalidOtpException ? "That code doesn't match. Try again." : 'Unable to verify the code. Please try again.'), findsOneWidget);
+
+      switch (back) {
+        case 'button':
+          await tester.tap(button);
+        case 'system':
+          await tester.binding.handlePopRoute();
+        case 'swipe':
+          await tester.dragFrom(const Offset(60, 102), const Offset(180, 0));
+      }
+      await tester.pumpAndSettle();
+      expect(appRouter.state.name, 'login-email');
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'test@example.com');
+      expect(find.byType(SplashPage, skipOffstage: false), findsNothing);
+    });
+  }
+
   testWidgets('이메일 화면은 디자인 간격과 뒤로 가기 대체 경로를 사용한다', (tester) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;

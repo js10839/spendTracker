@@ -13,6 +13,8 @@ abstract class AuthService {
   String? get currentUserId;
   String? get currentEmail;
   bool get hasCurrentUsableSession;
+
+  /// 토큰을 갱신해도 유지되는 로그인 세션의 식별자다.
   Object? get currentSessionIdentity;
 
   /// 이메일로 로그인 또는 가입 인증 코드를 발송한다.
@@ -82,8 +84,18 @@ class SupabaseAuthService implements AuthService, SignOutService, AuthStateObser
   String? get currentUserId => client.auth.currentSession?.user.id;
   @override
   String? get currentEmail => client.auth.currentSession?.user.email;
+  /// SDK가 관리하는 세션에서 토큰 갱신과 새 로그인을 구분한다.
   @override
-  Object? get currentSessionIdentity => client.auth.currentSession;
+  Object? get currentSessionIdentity {
+    final session = client.auth.currentSession;
+    if (session == null) return null;
+    try {
+      final sessionId = decodeJwt(session.accessToken).payload.claims['session_id'];
+      return sessionId is String && sessionId.isNotEmpty ? sessionId : session;
+    } on AuthInvalidJwtException {
+      return session;
+    }
+  }
   @override
   bool get hasCurrentUsableSession {
     final session = client.auth.currentSession;

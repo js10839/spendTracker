@@ -104,6 +104,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     walletRevision.addListener(_walletDidChange);
     incomeRevision.addListener(_incomeDidChange);
+    CardReminders.instance.cardTaps.addListener(_onCardReminderTap);
     _showFirstVisitTooltip();
     // TODO: 수입 회차별로 Not yet 후 24시간이 지난 다음 홈 진입 시 한 번 더 확인하고, 이후에는 수동 확인하도록 처리한다.
     if (widget.isMember) _openCalendar();
@@ -122,6 +123,25 @@ class _HomePageState extends State<HomePage> {
     unawaited(_calendarController!.refresh());
   }
 
+  /// 이미 열린 홈에도 알림의 카드 필터를 적용한다.
+  void _onCardReminderTap() {
+    if (!widget.isMember) return;
+    final homeRoute = ModalRoute.of(context);
+    if (homeRoute != null) Navigator.of(context).popUntil((route) => route == homeRoute);
+    unawaited(_applyPendingCardReminder());
+  }
+
+  /// 콜드 스타트와 실행 중 알림이 기존 달력 필터를 공유한다.
+  Future<void> _applyPendingCardReminder() async {
+    final controller = _calendarController;
+    final userId = AuthService.instance.currentUserId;
+    if (!widget.isMember || userId == null || controller == null || controller.state.period == null) return;
+    final cardId = CardReminders.instance.takePendingCard(userId);
+    if (cardId == null || !controller.state.cards.any((card) => card.id == cardId)) return;
+    setState(() { _expanded = false; _expandedTransactions.clear(); _searchTransactionId = null; });
+    await controller.selectCard(cardId);
+  }
+
   /// 회원의 가계부를 조회하고 달력 상태 변경을 구독한다.
   Future<void> _openCalendar() async {
     setState(() { _calendarOpening = true; _calendarOpenFailed = false; });
@@ -133,11 +153,8 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) { controller.dispose(); return; }
       final initialPeriod = controller.state.period;
       if (initialPeriod != null) unawaited(CardReminders.instance.sync(cached: [initialPeriod]).catchError((Object _) {}));
-      final userId = AuthService.instance.currentUserId;
-      final cardId = userId == null ? null : CardReminders.instance.takePendingCard(userId);
-      if (cardId != null && controller.state.paymentMethods.any((item) => item.id == cardId && item.isCredit)) await controller.selectCard(cardId);
-      if (!mounted) { controller.dispose(); return; }
       await _calendarSubscription?.cancel();
+      if (!mounted) { controller.dispose(); return; }
       _calendarController?.dispose();
       _calendarController = controller;
       if (_walletRefreshPending) {
@@ -157,6 +174,8 @@ class _HomePageState extends State<HomePage> {
           }
         }
       });
+      await _applyPendingCardReminder();
+      if (!mounted) return;
       setState(() { _categories = categories; _calendarState = controller.state; _calendarOpening = false; });
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_showDuePaychecks()); });
     } catch (_) {
@@ -310,6 +329,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     walletRevision.removeListener(_walletDidChange);
     incomeRevision.removeListener(_incomeDidChange);
+    CardReminders.instance.cardTaps.removeListener(_onCardReminderTap);
     _searchTimer?.cancel();
     _searchRequest++;
     unawaited(_calendarSubscription?.cancel());
