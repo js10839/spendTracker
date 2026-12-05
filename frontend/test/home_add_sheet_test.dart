@@ -79,14 +79,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('홈·지갑·프로필의 +를 열고 뒤로 가면 원래 탭으로 돌아온다', (tester) async {
+  testWidgets('네 탭의 +는 같은 추가 시트를 열고 취소하면 원래 탭으로 돌아온다', (tester) async {
     setSize(tester, const Size(402, 874));
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
     appRouter.go('/', extra: const GuestHomeAccess());
     await tester.pumpWidget(const SpendingTrackerApp());
     await tester.pumpAndSettle();
     final nav = find.byType(AppBottomNavigation);
-    for (final (tab, index) in [('Home', 0), ('Wallet', 3), ('Profile', 4)]) {
+    for (final (tab, index) in [('Home', 0), ('Dashboard', 1), ('Wallet', 3), ('Profile', 4)]) {
       await tester.tap(find.descendant(of: nav, matching: find.text(tab)));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('bottom-navigation-add')));

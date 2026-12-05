@@ -12,6 +12,8 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
 import '../home/widgets/home_month_sheet.dart';
+import '../navigation/expense_changes.dart';
+import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
@@ -70,6 +72,7 @@ class _DashboardPageState extends State<DashboardPage> {
     super.initState();
     walletRevision.addListener(_sharedDataDidChange);
     incomeRevision.addListener(_sharedDataDidChange);
+    expenseRevision.addListener(_sharedDataDidChange);
     _month = _currentMonth;
     _scroll.addListener(_updateStatusBar);
     _refreshData();
@@ -79,6 +82,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void dispose() {
     walletRevision.removeListener(_sharedDataDidChange);
     incomeRevision.removeListener(_sharedDataDidChange);
+    expenseRevision.removeListener(_sharedDataDidChange);
     _carousel.dispose();
     _scroll.dispose();
     super.dispose();
@@ -435,8 +439,9 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         )),
       )),
-      bottomNavigationBar: AppBottomNavigation(
+      bottomNavigationBar: MainTabNavigation(
         selectedIndex: 1,
+        isMember: widget.isMember,
         onSelected: (index) {
           final shell = MainTabScope.maybeOf(context);
           if (shell != null) { shell.select(index); return; }
