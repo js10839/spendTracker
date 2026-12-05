@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import 'app_icon.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
@@ -31,12 +31,8 @@ class AppBottomNavigation extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _tab(0, 'Home', 'imgHome4HomeHouseRoofShelter.svg'),
-            _tab(
-              1,
-              'Dashboard',
-              'imgSignalFullPhoneMobileDeviceSignalWirelessSmartphoneIphoneBarBarsFullAndroid.svg',
-            ),
+            _tab(0, 'Home', AppIconData.home4),
+            _tab(1, 'Dashboard', AppIconData.signalFull),
             Expanded(
               child: Center(
                 child: SizedBox(
@@ -49,23 +45,19 @@ class AppBottomNavigation extends StatelessWidget {
                       key: const Key('bottom-navigation-add'),
                       customBorder: const CircleBorder(),
                       onTap: onAdd,
-                      child: const Icon(
-                        Icons.add,
-                        semanticLabel: 'Add to today',
-                        size: 27,
-                        color: AppTokens.textPrimary,
+                      child: const Center(
+                        child: AppIcon.bottomBarAdd(
+                          semanticLabel: 'Add to today',
+                          color: AppTokens.textPrimary,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-            _tab(3, 'Wallet', 'imgWalletMoneyPaymentFinanceWallet.svg'),
-            _tab(
-              4,
-              'Profile',
-              'imgUserMultipleGroupCloseGeometricHumanMultiplePersonUpUser.svg',
-            ),
+            _tab(3, 'Wallet', AppIconData.wallet),
+            _tab(4, 'Profile', AppIconData.user),
           ],
         ),
       ),
@@ -73,24 +65,20 @@ class AppBottomNavigation extends StatelessWidget {
   );
 
   /// 선택된 탭의 색을 강조하고 화면 이동은 호출자에게 맡긴다.
-  Widget _tab(int index, String label, String icon) => Expanded(
+  Widget _tab(int index, String label, AppIconData icon) => Expanded(
     child: InkWell(
       onTap: onSelected == null ? null : () => onSelected!(index),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SvgPicture.asset(
-            'assets/home/$icon',
-            width: 22,
-            height: 22,
-            colorFilter: ColorFilter.mode(
-              index == selectedIndex
-                  ? AppTokens.brandPurple
-                  : AppTokens.textSecondary,
-              BlendMode.srcIn,
-            ),
+          AppIcon(
+            icon,
+            color: index == selectedIndex
+                ? AppTokens.brandPurple
+                : AppTokens.textSecondary,
           ),
-          const SizedBox(height: 3),
+          // 아이콘 프레임이 2px 커져도 아이콘과 라벨을 합친 높이는 유지한다.
+          const SizedBox(height: 1),
           Text(
             label,
             maxLines: 1,

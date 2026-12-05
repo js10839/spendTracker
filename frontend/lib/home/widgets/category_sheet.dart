@@ -1,49 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../design_system/app_icon.dart';
+import '../../design_system/category_icon.dart';
 import '../../design_system/page_indicator.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 
-/// UI 미리보기 전용 목록. 서버 카테고리 ID를 생성하거나 저장하지 않는다.
-enum ItemCategory {
-  grocery('Grocery', AppIconData.shoppingCart1),
-  dining('Dining', AppIconData.forkSpoon),
-  living('Living', AppIconData.home3),
-  electronics('Electronics', AppIconData.laptopCharging),
-  fashion('Fashion', AppIconData.shoppingBagHandBag2),
-  transport('Transport', AppIconData.schoolBusSide),
-  subscription('Subscription', AppIconData.subscriptionCashflow),
-  bills('Utilities·Bills', AppIconData.bill4),
-  health('Health', AppIconData.healthCare2),
-  entertainment('Entertainment', AppIconData.filmSlate),
-  travel('Travel', AppIconData.earthAirplane),
-  education('Education', AppIconData.graduationCap),
-  coffee('Coffee', AppIconData.coffeeTakeawayCup),
-  gifts('Gifts', AppIconData.gift),
-  pets('Pets', AppIconData.petPaw),
-  kids('Kids', AppIconData.balloon),
-  beauty('Beauty', AppIconData.paintbrush2),
-  hobbies('Hobbies', AppIconData.paintPalette),
-  drinks('Drinks', AppIconData.beerPitch),
-  smoking('Smoking', AppIconData.smokingArea),
-  refund('Refund', AppIconData.return2),
-  etc('Etc', AppIconData.horizontalMenuCircle);
-
-  const ItemCategory(this.label, this.icon);
-  final String label;
-  final AppIconData icon;
-
-  static ItemCategory? fromLabel(String? label) {
-    if (label == 'Food') return grocery;
-    if (label == 'Bills') return bills;
-    if (label == 'Utilities & Bills') return bills;
-    for (final category in values) {
-      if (category.label == label) return category;
-    }
-    return null;
-  }
-}
+export '../../design_system/category_icon.dart' show ItemCategory;
 
 class CategorySheet extends StatefulWidget {
   const CategorySheet({super.key, required this.itemName, this.selected});

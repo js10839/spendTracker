@@ -262,11 +262,11 @@ class HomeTransactionSection extends StatelessWidget {
           showHint: showSwipeHint && index == 0,
           onHintFinished: onSwipeHintFinished,
           actions: [
-            _swipeAction('Edit expense', 'assets/home/swipe_edit.svg', AppTokens.surface, () {
+            _swipeAction('Edit expense', AppIconData.pencilChubby, AppTokens.surface, AppTokens.textPrimary, () {
               // TODO: 팀원이 만든 공통 거래 입력 화면을 수정 모드로 연결한다.
             }),
             const SizedBox(width: 6),
-            _swipeAction('Delete expense', 'assets/home/swipe_delete.svg', AppTokens.statusDanger, () => onDeleteTransaction?.call(transaction)),
+            _swipeAction('Delete expense', AppIconData.delete1, AppTokens.statusDanger, AppTokens.textInverse, () => onDeleteTransaction?.call(transaction)),
           ],
           childBuilder: (context, reveal) => Column(mainAxisSize: MainAxisSize.min, children: [
           InkWell(
@@ -306,9 +306,11 @@ class HomeTransactionSection extends StatelessWidget {
                   style: AppTypography.bodyMediumStrong,
                 ),
                 const SizedBox(width: 8),
-                SizedBox(width: 28, height: 28, child: Center(child: SvgPicture.asset(
-                  'assets/home/${expanded ? 'imgDayChevronUp.svg' : 'imgDayChevron.svg'}',
+                SizedBox(width: 28, height: 28, child: Center(child: AppIcon(
+                  expanded ? AppIconData.chevronUp : AppIconData.chevronDown,
                   key: Key('home-merchant-chevron-$index'),
+                  size: 16,
+                  color: AppPalette.neutral600,
                 ))),
               ],
             ),
@@ -354,7 +356,7 @@ class HomeTransactionSection extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          SvgPicture.asset('assets/home/imgDayNote.svg'),
+                          const AppIcon(AppIconData.chatBubbleOval, size: 16, color: AppTokens.textPrimary),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
@@ -386,17 +388,17 @@ class HomeTransactionSection extends StatelessWidget {
         ]);
 
   /// 스와이프 후 표시할 거래 동작 아이콘을 같은 크기로 제공한다.
-  Widget _swipeAction(String label, String asset, Color color, VoidCallback onTap) => Semantics(
+  Widget _swipeAction(String label, AppIconData icon, Color background, Color foreground, VoidCallback onTap) => Semantics(
     label: label,
     button: true,
     child: Material(
-      color: color,
+      color: background,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         key: Key('home-swipe-$label'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: SizedBox(width: 40, height: 40, child: Center(child: SvgPicture.asset(asset))),
+        child: SizedBox(width: 40, height: 40, child: Center(child: AppIcon(icon, size: 20, color: foreground))),
       ),
     ),
   );

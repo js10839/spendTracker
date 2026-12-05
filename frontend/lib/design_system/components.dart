@@ -10,7 +10,7 @@ export 'app_icon.dart';
 export 'code_verification_scan.dart';
 export 'calendar_pager.dart';
 export 'bottom_navigation.dart';
-export 'category_icon.dart';
+export 'category_icon.dart' show AppCategoryIcon;
 export 'chevron.dart';
 export 'tooltip.dart';
 export 'page_indicator.dart';

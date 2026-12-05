@@ -94,16 +94,17 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
     await tester.pumpAndSettle();
     expect(users.reads, 1);
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    final nicknameAction = find.byKey(const Key('profile-nickname-action'));
+    await tester.tap(nicknameAction);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '  New Name  ');
     users.saveFails = true;
-    await tester.tap(find.byIcon(Icons.check));
+    await tester.tap(nicknameAction);
     await tester.pump();
     expect(find.text('  New Name  '), findsOneWidget);
     expect(users.nickname, 'Mellow Otter');
     users.saveFails = false;
-    await tester.tap(find.byIcon(Icons.check));
+    await tester.tap(nicknameAction);
     await tester.pumpAndSettle();
     expect(find.text('New Name'), findsOneWidget);
     expect(users.writes, 2);
@@ -243,14 +244,14 @@ void main() {
     AuthService.instance = _Auth();
     addTearDown(() => AuthService.instance = old);
     await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
-    await tester.tap(find.byIcon(Icons.notifications_none));
+    await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
     expect(find.text('Enable notifications?'), findsOneWidget);
     await tester.tap(find.text('No'));
     await tester.pumpAndSettle();
     expect((await SharedPreferences.getInstance()).getBool('card_reminders_enabled_user'), isNull);
     await (await SharedPreferences.getInstance()).setBool('card_reminders_enabled_user', true);
-    await tester.tap(find.byIcon(Icons.notifications_none));
+    await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
     expect(find.text('Notifications'), findsOneWidget);
     final title = tester.getRect(find.text('Notifications'));
@@ -263,7 +264,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('뒤로 가기'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: false)));
-    expect(find.byIcon(Icons.notifications_none), findsNothing);
+    expect(find.byTooltip('Notifications'), findsNothing);
     expect(find.text('15 free AI receipt scans every month'), findsOneWidget);
   });
 

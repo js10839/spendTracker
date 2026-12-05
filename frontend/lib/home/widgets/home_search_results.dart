@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
@@ -217,10 +216,10 @@ class HomeSearchResults extends StatelessWidget {
             color: AppTokens.surface,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: SvgPicture.asset(
-            'assets/home/imgIconDining.svg',
-            width: 16,
-            height: 16,
+          child: const AppIcon(
+            AppIconData.forkSpoon,
+            size: 16,
+            color: AppPalette.neutral600,
           ),
         ),
         const SizedBox(width: AppSpacing.md),
