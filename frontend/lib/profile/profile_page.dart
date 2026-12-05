@@ -443,7 +443,7 @@ class _ProfilePageState extends State<ProfilePage> {
             if (!widget.isMember) ...[
               // TODO: 게스트 SQLite 보관이 완성되면 실제 저장 안내를 연결한다.
               const _ProfileNotice(
-                icon: Icons.shield_outlined,
+                icon: AppIconData.shieldCheck,
                 title: 'Saved on this phone only',
                 subtitle: 'Sign in to keep your data if you switch or lose your phone.',
               ),
@@ -454,7 +454,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 if (widget.isMember) ...[
                   Expanded(
                     child: _ProfileTile(
-                      icon: Icons.auto_awesome_outlined,
+                      icon: AppIconData.star2,
                       title: 'Go Pro',
                       onTap: _showComingSoon,
                     ),
@@ -463,7 +463,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ],
                 Expanded(
                   child: _ProfileTile(
-                    icon: Icons.lock_outline,
+                    icon: AppIconData.lock,
                     title: 'Privacy',
                     onTap: _showComingSoon,
                   ),
@@ -471,7 +471,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _ProfileTile(
-                    icon: Icons.description_outlined,
+                    icon: AppIconData.document,
                     title: 'Terms',
                     onTap: _showComingSoon,
                   ),
@@ -510,8 +510,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   color: AppTokens.textInverse,
                 ),
               )
-            : const Icon(
-                Icons.account_circle_outlined,
+            : const AppIcon(
+                AppIconData.userCircleSingle,
                 size: 24,
                 color: AppTokens.textSecondary,
               ),
@@ -535,13 +535,14 @@ class _ProfilePageState extends State<ProfilePage> {
                 if (widget.isMember) ...[
                   const SizedBox(width: AppSpacing.sm),
                   InkWell(
+                    key: const Key('profile-nickname-action'),
                     onTap: _savingNickname ? null : (_editingNickname ? () => _saveNickname(_nicknameController.text) : _editNickname),
                     borderRadius: BorderRadius.circular(AppRadius.full),
                     child: CircleAvatar(
                       radius: 14,
                       backgroundColor: AppTokens.surface,
-                      child: Icon(
-                        _editingNickname ? Icons.check : Icons.edit_outlined,
+                      child: AppIcon(
+                        _editingNickname ? AppIconData.check : AppIconData.pencilChubby,
                         size: 16,
                         color: AppTokens.textPrimary,
                       ),
@@ -609,7 +610,8 @@ class _ProfilePageState extends State<ProfilePage> {
             backgroundColor: AppTokens.surface,
             fixedSize: const Size(44, 44),
           ),
-          icon: const Icon(Icons.notifications_none, size: 20),
+          tooltip: 'Notifications',
+          icon: const AppIcon(AppIconData.ringingBellNotification, size: 20),
         ),
     ],
   );
@@ -752,8 +754,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 const CircleAvatar(
                   radius: 11,
                   backgroundColor: AppTokens.textPrimary,
-                  child: Icon(
-                    Icons.check,
+                  child: AppIcon(
+                    AppIconData.check,
                     size: 16,
                     color: AppTokens.background,
                   ),
@@ -1064,8 +1066,8 @@ class _ProfileRow extends StatelessWidget {
               ),
             ),
             if (title != 'Delete account')
-              const Icon(
-                Icons.chevron_right,
+              const AppIcon(
+                AppIconData.chevronRight,
                 size: 16,
                 color: AppTokens.textSecondary,
               ),
@@ -1083,7 +1085,7 @@ class _ProfileTile extends StatelessWidget {
     required this.title,
     required this.onTap,
   });
-  final IconData icon;
+  final AppIconData icon;
   final String title;
   final VoidCallback onTap;
   @override
@@ -1103,7 +1105,7 @@ class _ProfileTile extends StatelessWidget {
               backgroundColor: title == 'Go Pro'
                   ? AppTokens.brandLime
                   : AppTokens.background,
-              child: Icon(icon, color: AppTokens.textPrimary, size: 20),
+              child: AppIcon(icon, color: AppTokens.textPrimary, size: 20),
             ),
             const SizedBox(height: 12),
             Text(
@@ -1126,7 +1128,7 @@ class _ProfileNotice extends StatelessWidget {
     required this.title,
     required this.subtitle,
   });
-  final IconData icon;
+  final AppIconData icon;
   final String title, subtitle;
   @override
   Widget build(BuildContext context) => _Surface(
@@ -1137,7 +1139,7 @@ class _ProfileNotice extends StatelessWidget {
         CircleAvatar(
           radius: 20,
           backgroundColor: AppTokens.background,
-          child: Icon(icon, color: AppTokens.textPrimary, size: 20),
+          child: AppIcon(icon, color: AppTokens.textPrimary, size: 20),
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(

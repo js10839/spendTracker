@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:spending_tracker/design_system/app_icon.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/design_system/swipe_actions.dart';
 import 'package:spending_tracker/home/home_transaction_models.dart';
 import 'package:spending_tracker/home/widgets/home_transaction_section.dart';
 
 /// 날짜와 거래의 펼침 상태를 실제 화면처럼 유지한다.
-Widget _fixture(List<HomeTransactionData> transactions) {
+Widget _fixture(List<HomeTransactionData> transactions, {double sidePadding = 0}) {
   var dayExpanded = true;
   final expanded = <int>{};
-  return MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) => HomeTransactionSection(
+  return MaterialApp(home: Scaffold(body: Padding(padding: EdgeInsets.symmetric(horizontal: sidePadding), child: StatefulBuilder(builder: (context, setState) => HomeTransactionSection(
     selectedDate: DateTime(2026, 8, 24), transactions: transactions, isToday: true, view: 1,
     expanded: dayExpanded, expandedTransactions: expanded, merchantNotes: const {},
     onExpand: () => setState(() => dayExpanded = true), onCollapse: () => setState(() => dayExpanded = false),
     onCollapseAll: () => setState(expanded.clear),
     onToggleTransaction: (index) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),
     onOpenNoteEditor: (_) {},
-  ))));
+  )))));
 }
 
 void main() {
@@ -160,11 +162,11 @@ void main() {
     final row = find.byKey(const Key('home-merchant-0-Empty'));
     final group = find.byKey(const Key('home-merchant-group-0'));
     final arrow = find.byKey(const Key('home-merchant-chevron-0'));
-    final original = tester.widget<SvgPicture>(arrow).bytesLoader;
+    expect(tester.widget<AppIcon>(arrow).icon, AppIconData.chevronDown);
     expect(find.text('Saved note'), findsNothing);
     await tester.tap(row);
     await tester.pump();
-    expect(tester.widget<SvgPicture>(arrow).bytesLoader, isNot(original));
+    expect(tester.widget<AppIcon>(arrow).icon, AppIconData.chevronUp);
     expect(group, findsOneWidget);
     expect(find.text('Saved note'), findsOneWidget);
     expect(find.text('+ Add note'), findsNothing);
@@ -211,5 +213,41 @@ void main() {
   testWidgets('펼친 카드에는 결제수단 비율 바가 없다', (tester) async {
     await tester.pumpWidget(_fixture([transaction('A', chase, 100), transaction('B', amex, 100)]));
     expect(find.byKey(const Key('home-day-method-bar')), findsNothing);
+  });
+
+  testWidgets('375px에서 16px 카테고리 아이콘과 품목·가격을 한 줄에 표시한다', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final font = FontLoader('Outfit')..addFont(rootBundle.load('assets/fonts/Outfit-Variable.ttf'));
+    await font.load();
+    const shortName = 'Paper towels';
+    const longName = 'Kirkland Signature Organic Chicken Breast Family Pack';
+    await tester.pumpWidget(_fixture([
+      transaction('Costco', chase, 4649, items: const [
+        HomeTransactionItem(shortName, 'Living', 2199),
+        HomeTransactionItem(longName, 'Food', 2450),
+      ]),
+    ], sidePadding: AppSpacing.xl));
+    await tester.tap(find.byKey(const Key('home-merchant-0-Costco')));
+    await tester.pumpAndSettle();
+
+    final shortTitle = find.text(shortName);
+    final longTitle = find.text(longName);
+    expect(tester.renderObject<RenderParagraph>(shortTitle).didExceedMaxLines, isFalse);
+    expect(tester.renderObject<RenderParagraph>(longTitle).didExceedMaxLines, isTrue);
+    final longRow = find.byKey(const Key('home-item-$longName'));
+    final icon = find.descendant(of: longRow, matching: find.byType(AppIcon));
+    final badge = find.ancestor(of: find.text('Food'), matching: find.byType(Container)).first;
+    final longPrice = find.byKey(const Key('home-item-amount-$longName'));
+    final shortPrice = find.byKey(const Key('home-item-amount-$shortName'));
+    expect(tester.getSize(icon), const Size.square(16));
+    expect(tester.widget<AppIcon>(icon).icon, AppIconData.shoppingCart1);
+    expect(tester.getRect(badge).left - tester.getRect(longTitle).right, closeTo(6, .01));
+    expect(tester.getRect(longPrice).left - tester.getRect(badge).right, greaterThanOrEqualTo(AppSpacing.md - .01));
+    expect(tester.getCenter(icon).dy, closeTo(tester.getCenter(longPrice).dy, .01));
+    expect(tester.getRect(longPrice).right, tester.getRect(shortPrice).right);
+    expect(tester.takeException(), isNull);
   });
 }

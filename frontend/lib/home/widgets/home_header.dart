@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
@@ -176,7 +175,7 @@ class HomeHeader extends StatelessWidget {
                 ),
               )
             else
-              Opacity(opacity: searchEnabled ? 1 : .5, child: IgnorePointer(ignoring: !searchEnabled, child: _headerCircle('imgIconSearch.svg', onOpenSearch))),
+              Opacity(opacity: searchEnabled ? 1 : .5, child: IgnorePointer(ignoring: !searchEnabled, child: _searchButton())),
           ],
         )),
       ],
@@ -220,10 +219,15 @@ class HomeHeader extends StatelessWidget {
                 style: AppTypography.bodyLarge.copyWith(color: _lightHeader ? AppTokens.textInverse : AppTokens.textPrimary),
               )),
               const SizedBox(width: 6),
-              SvgPicture.asset(
-                'assets/home/imgIconFilter.svg',
-                width: 18,
-                height: 18,
+              SizedBox.square(
+                dimension: 18,
+                child: Center(
+                  child: AppIcon(
+                    AppIconData.sliderHorizontal,
+                    size: 16,
+                    color: _lightHeader ? AppTokens.textInverse : AppTokens.textPrimary,
+                  ),
+                ),
               ),
             ],
           ),
@@ -257,13 +261,10 @@ class HomeHeader extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28),
           style: IconButton.styleFrom(minimumSize: const Size(28, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-          icon: SvgPicture.asset(
-            active
-                ? 'assets/home/imgMonthPickerPrev.svg'
-                : 'assets/home/imgPrev.svg',
-            width: 7,
-            height: 12,
-            colorFilter: _lightHeader && !active ? const ColorFilter.mode(AppTokens.textPrimary, BlendMode.srcIn) : null,
+          icon: AppIcon(
+            AppIconData.chevronLeft,
+            size: 16,
+            color: active ? AppTokens.textPrimary : _controlColor,
           ),
           onPressed: () => onMoveMonth(-1),
         ),
@@ -286,13 +287,10 @@ class HomeHeader extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 28),
           style: IconButton.styleFrom(minimumSize: const Size(28, 40), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-          icon: SvgPicture.asset(
-            active
-                ? 'assets/home/imgMonthPickerNext.svg'
-                : 'assets/home/imgNext.svg',
-            width: 7,
-            height: 12,
-            colorFilter: _lightHeader && !active ? const ColorFilter.mode(AppTokens.textPrimary, BlendMode.srcIn) : null,
+          icon: AppIcon(
+            AppIconData.chevronRight,
+            size: 16,
+            color: active ? AppTokens.textPrimary : _controlColor,
           ),
           onPressed: () => onMoveMonth(1),
         ),
@@ -311,10 +309,10 @@ class HomeHeader extends StatelessWidget {
       ? '${homeMonths[month.month - 1]} ${month.year}'
       : '${homeMonths[month.month - 1]} - ${homeMonths[month.month % 12]} ${month.year}');
 
-  /// 헤더의 원형 아이콘 버튼을 Figma 크기로 만든다.
-  Widget _headerCircle(String asset, VoidCallback onTap) => InkWell(
+  /// 원형 검색 버튼은 헤더 배경에 맞는 아이콘 색을 사용한다.
+  Widget _searchButton() => InkWell(
     key: const Key('home-search-button'),
-    onTap: onTap,
+    onTap: onOpenSearch,
     customBorder: const CircleBorder(),
     child: Container(
       width: 40,
@@ -326,7 +324,7 @@ class HomeHeader extends StatelessWidget {
         border: Border.all(color: _controlColor, width: _lightHeader ? 1 : 1.2),
         boxShadow: [AppShadows.headerControl],
       ),
-      child: SvgPicture.asset('assets/home/$asset', width: 18, height: 18),
+      child: AppIcon(AppIconData.magnifyingGlass, size: 20, color: _controlColor),
     ),
   );
 
@@ -342,12 +340,7 @@ class HomeHeader extends StatelessWidget {
     ),
     child: Row(
       children: [
-        SvgPicture.asset(
-          'assets/home/imgIconSearch.svg',
-          width: 18,
-          height: 18,
-          colorFilter: _lightHeader ? const ColorFilter.mode(AppTokens.textPrimary, BlendMode.srcIn) : null,
-        ),
+        AppIcon(AppIconData.magnifyingGlass, size: 20, color: _controlColor),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: TextField(

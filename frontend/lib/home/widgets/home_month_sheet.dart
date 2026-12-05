@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 
@@ -128,11 +128,11 @@ class _HomeMonthSheetState extends State<HomeMonthSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _yearButton(-1, 'imgPrevYear.svg'),
+                    _yearButton(-1),
                     const SizedBox(width: 22),
                     Text('${_selected.year}', style: AppTypography.heading3),
                     const SizedBox(width: 22),
-                    _yearButton(1, 'imgNextYear.svg'),
+                    _yearButton(1),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -192,13 +192,26 @@ class _HomeMonthSheetState extends State<HomeMonthSheet> {
   );
 
   /// 연도 화살표를 누르면 같은 월을 이전 또는 다음 연도에서 볼 수 있다.
-  Widget _yearButton(int delta, String asset) => InkWell(
-    key: Key('home-year-${delta < 0 ? 'previous' : 'next'}'),
-    customBorder: const CircleBorder(),
-    onTap: () => setState(() {
-      _selected = DateTime(_selected.year + delta, _selected.month);
-    }),
-    child: SvgPicture.asset('assets/home/$asset', width: 30, height: 30),
+  Widget _yearButton(int delta) => Material(
+    color: AppTokens.surface,
+    shape: const CircleBorder(),
+    child: InkWell(
+      key: Key('home-year-${delta < 0 ? 'previous' : 'next'}'),
+      customBorder: const CircleBorder(),
+      onTap: () => setState(() {
+        _selected = DateTime(_selected.year + delta, _selected.month);
+      }),
+      child: SizedBox.square(
+        dimension: 30,
+        child: Center(
+          child: AppIcon(
+            delta < 0 ? AppIconData.chevronLeft : AppIconData.chevronRight,
+            size: 16,
+            color: AppTokens.brandPurple,
+          ),
+        ),
+      ),
+    ),
   );
 
   /// 미래 월도 선택 가능하게 두고 예시 금액은 2026년의 해당 월에만 보여준다.

@@ -37,6 +37,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const SpendingTrackerApp());
     await tester.pumpAndSettle();
+    final navigation = find.byType(AppBottomNavigation);
+    final icons = find.descendant(of: navigation, matching: find.byType(AppIcon));
+    expect(tester.getSize(navigation).height, 66);
+    expect(tester.widgetList<AppIcon>(icons).map((icon) => icon.icon), [
+      AppIconData.home4, AppIconData.signalFull, AppIconData.add1, AppIconData.wallet, AppIconData.user,
+    ]);
+    for (final element in icons.evaluate()) {
+      expect(tester.getSize(find.byWidget(element.widget)), const Size.square(24));
+    }
     final theme = Theme.of(tester.element(find.byKey(const Key('bottom-navigation-add'))));
     expect(theme.splashFactory, NoSplash.splashFactory);
     expect(theme.highlightColor, Colors.transparent);
@@ -225,7 +234,7 @@ void main() {
       tester.view.padding = FakeViewPadding(bottom: inset);
       await tester.pumpWidget(const MaterialApp(home: HomePage()));
       await tester.pumpAndSettle();
-      offsets.add(tester.getTopLeft(find.byIcon(Icons.add)).dy - tester.getBottomRight(find.byKey(const Key('home-add-tooltip'))).dy);
+      offsets.add(tester.getTopLeft(find.byKey(const Key('bottom-navigation-add'))).dy - tester.getBottomRight(find.byKey(const Key('home-add-tooltip'))).dy);
       await tester.pumpWidget(const SizedBox.shrink());
     }
     expect(offsets[0], closeTo(offsets[1], 0.01));
@@ -274,7 +283,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     expect(tooltip, findsOneWidget);
-    await tester.tap(find.descendant(of: find.byType(AppBottomNavigation), matching: find.byIcon(Icons.add)));
+    await tester.tap(find.byKey(const Key('bottom-navigation-add')));
     await tester.pumpAndSettle();
     expect(tooltip, findsNothing);
     final preferences = await SharedPreferences.getInstance();
@@ -532,10 +541,10 @@ void main() {
     );
     final dayChevron = find.descendant(
       of: find.byKey(const Key('home-day-detail-chevron')),
-      matching: find.byType(SvgPicture),
+      matching: find.byType(AppIcon),
     );
-    expect(tester.getSize(dayChevron).width, closeTo(15.1667, 0.01));
-    expect(tester.getSize(dayChevron).height, closeTo(8.66667, 0.01));
+    expect(tester.widget<AppIcon>(dayChevron).icon, AppIconData.chevronDown);
+    expect(tester.getSize(dayChevron), const Size.square(24));
     expect(
       tester.getTopLeft(find.byKey(const Key('home-day-divider-0-Target'))).dy -
           tester
@@ -588,7 +597,7 @@ void main() {
     expect(find.byType(AppCategoryIcon), findsWidgets);
     expect(
       tester.getSize(find.byType(AppCategoryIcon).first),
-      const Size(13, 13),
+      const Size(16, 16),
     );
     expect(find.text('Harvest bowl'), findsNothing);
     expect(find.byKey(const Key('home-day-expand-all')), findsNothing);
@@ -632,7 +641,7 @@ void main() {
     expect(find.descendant(of: second, matching: item), findsNothing);
     expect(
       tester.getSize(find.byKey(const Key('home-merchant-chevron-0'))),
-      const Size(12, 7),
+      const Size(16, 16),
     );
     expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
     final addNote = tester.widget<Text>(find.text('+ Add note'));
