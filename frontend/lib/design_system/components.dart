@@ -243,7 +243,7 @@ class AppCodeDigit extends StatelessWidget {
   );
 }
 
-class AppChip extends StatefulWidget {
+class AppChip extends StatelessWidget {
   const AppChip({
     super.key,
     required this.label,
@@ -262,34 +262,11 @@ class AppChip extends StatefulWidget {
   final VoidCallback? onTap;
 
   @override
-  /// 칩별 누름 상태를 관리한다.
-  State<AppChip> createState() => _AppChipState();
-}
-
-class _AppChipState extends State<AppChip> {
-  bool _pressed = false;
-
-  @override
-  /// 눌린 동안 비활성화돼도 다음에 이전 누름 상태가 남지 않게 한다.
-  void didUpdateWidget(AppChip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.onTap == null) _pressed = false;
-  }
-
-  /// InkWell의 터치 종료와 취소를 같은 배경색 전환으로 처리한다.
-  void _onHighlightChanged(bool pressed) {
-    if (widget.onTap == null || _pressed == pressed) return;
-    setState(() => _pressed = pressed);
-  }
-
-  @override
   /// 용도에 따라 거래 칩과 둥근 상태 칩을 표시한다.
   Widget build(BuildContext context) {
-    final compact = widget.size == AppChipSize.compact;
-    final tone = widget.tone;
-    final selected = widget.selected;
-    final leadingColor = widget.leadingColor;
-    final label = widget.label;
+    final compact = size == AppChipSize.compact;
+    final selected = this.selected;
+    final leadingColor = this.leadingColor;
     final status = tone == AppChipTone.status;
     final selection = selected != null;
     final color = selection ? (selected ? AppTokens.textPrimary : AppTokens.surface) : switch (tone) {
@@ -306,22 +283,13 @@ class _AppChipState extends State<AppChip> {
       AppChipTone.status => AppPalette.neutral600,
     };
     final shape = selection || status ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(selection ? AppSpacing.md : AppRadius.md)) : StadiumBorder(side: tone == AppChipTone.outline ? const BorderSide(color: AppTokens.borderStrong) : BorderSide.none);
-    final tint = ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-        ? AppTokens.background : AppTokens.textPrimary;
-    final chip = TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: _pressed ? .08 : 0.0),
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 120),
-      curve: Curves.easeOut,
-      builder: (context, opacity, child) => Material(
-        color: Color.alphaBlend(tint.withValues(alpha: opacity), color),
-        shape: shape,
-        animationDuration: Duration.zero,
-        child: child,
-      ),
+    final chip = Material(
+      color: color,
+      shape: shape,
+      animationDuration: Duration.zero,
       child: InkWell(
         customBorder: shape,
-        onTap: widget.onTap,
-        onHighlightChanged: _onHighlightChanged,
+        onTap: onTap,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
         child: selection ? ConstrainedBox(

@@ -89,6 +89,8 @@ class _SpendingTrackerAppState extends State<SpendingTrackerApp> with WidgetsBin
     return MaterialApp.router(
       title: 'Spending Tracker',
       routerConfig: appRouter,
+      // 누르는 순간의 리플과 배경 변화만 끈다.
+      theme: ThemeData(splashFactory: NoSplash.splashFactory, highlightColor: Colors.transparent),
       builder: (context, child) => SwipeBack(onBack: _swipeBack, canStart: _canSwipeBack, child: child ?? const SizedBox.shrink()),
     );
   }

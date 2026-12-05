@@ -57,39 +57,35 @@ void main() {
     expect((neutral.shape! as StadiumBorder).side, BorderSide.none);
   });
 
-  testWidgets('칩은 물결 없이 배경색을 페이드하고 터치를 떼거나 취소하면 복원한다', (tester) async {
+  testWidgets('칩은 누르는 동안에도 배경색을 유지하고 탭을 처리한다', (tester) async {
     var taps = 0;
-    const fade = Duration(milliseconds: 120);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
       AppChip(label: 'Light chip', onTap: () => taps++),
       AppChip(label: 'Dark chip', selected: true, onTap: () => taps++),
     ]))));
 
-    for (final (label, base, tint, cancel) in [
-      ('Light chip', AppTokens.surface, AppTokens.textPrimary, false),
-      ('Dark chip', AppTokens.textPrimary, AppTokens.background, true),
+    for (final (label, base, cancel) in [
+      ('Light chip', AppTokens.surface, false),
+      ('Dark chip', AppTokens.textPrimary, true),
     ]) {
       final chip = find.ancestor(of: find.text(label), matching: find.byType(AppChip));
       final material = find.descendant(of: chip, matching: find.byType(Material));
       final ink = tester.widget<InkWell>(find.descendant(of: chip, matching: find.byType(InkWell)));
-      final pressedColor = Color.alphaBlend(tint.withValues(alpha: .08), base);
       expect(ink.splashFactory, NoSplash.splashFactory);
+      expect(ink.highlightColor, Colors.transparent);
       expect(tester.widget<Material>(material).color, base);
 
       final gesture = await tester.startGesture(tester.getCenter(find.text(label)));
       await tester.pump();
-      await tester.pump(fade ~/ 2);
-      expect(tester.widget<Material>(material).color, isNot(anyOf(base, pressedColor)));
-      await tester.pump(fade ~/ 2);
-      expect(tester.widget<Material>(material).color, pressedColor);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.widget<Material>(material).color, base);
 
       if (cancel) {
         await gesture.cancel();
       } else {
         await gesture.up();
       }
-      await tester.pump();
-      await tester.pump(fade);
+      await tester.pumpAndSettle();
       expect(tester.widget<Material>(material).color, base);
     }
     expect(taps, 1);
