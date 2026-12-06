@@ -85,7 +85,9 @@ void main() {
     final patches = <String>[];
     final searches = <Uri>[];
     var secondMemo = 'Second note';
+    var calendarUnavailable = true;
     source.loader = (request) async {
+      if (calendarUnavailable) throw StateError('Calendar unavailable');
       if (request.paymentMethodId == 'chase') {
         return CalendarPeriod.fromJson(calendarJson(start: '2026-10-13', end: '2026-11-12', card: 'chase'));
       }
@@ -116,6 +118,11 @@ void main() {
     CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: source);
     addTearDown(() => CalendarAccess.instance = oldAccess);
     await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load your calendar.'), findsOneWidget);
+    expect(find.byKey(const Key('home-day-summary')), findsNothing);
+    calendarUnavailable = false;
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('\$812.45'), findsNothing);
     expect(source.requests.last.paymentMethodId, isNull);

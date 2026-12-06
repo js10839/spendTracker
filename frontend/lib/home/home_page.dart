@@ -24,7 +24,6 @@ import 'expense_edit_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
-import 'home_preview_data.dart';
 import 'home_transaction_data.dart';
 import 'home_transaction_models.dart';
 import 'widgets/home_search_results.dart';
@@ -65,9 +64,8 @@ class _HomePageState extends State<HomePage> {
   bool _deleteDialogOpen = false;
   String? _searchPeriodKey;
   String? _searchTransactionId;
-  DateTime _month = DateTime(2026, 8);
-  DateTime _selectedDate = DateTime(2026, 8, 24);
-  int _card = 0;
+  late DateTime _month = DateTime(_selectedDate.year, _selectedDate.month);
+  DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
   int _view = 1;
   HomeTotalMode _totalMode = HomeTotalMode.spending;
   bool _showSearch = false;
@@ -75,7 +73,6 @@ class _HomePageState extends State<HomePage> {
   bool _expanded = false;
   bool _waitingForDayExpansion = false;
   final Set<int> _expandedTransactions = {};
-  final Set<(DateTime, String)> _deletedPreviewTransactions = {};
   bool _filterOpen = false;
   bool _monthPickerOpen = false;
   bool _showAddTooltip = false;
@@ -86,9 +83,6 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey _monthAnchorKey = GlobalKey();
   double _monthControlWidth = 0;
   double _filterControlWidth = 0;
-  final Map<(DateTime, String), String> _merchantNotes = {
-    (DateTime(2026, 8, 24), '0'): HomePreviewData.initialNote,
-  };
   final TextEditingController _search = TextEditingController();
   final ScrollController _calendarScroll = ScrollController();
   final GlobalKey _daySummaryAnchor = GlobalKey();
@@ -349,20 +343,18 @@ class _HomePageState extends State<HomePage> {
     if (widget.isMember && state!.period == null) return Scaffold(body: _calendarError(_calendarController!.refresh));
     final methods = state?.paymentMethods.where((method) => method.id == state.selectedCardId);
     final color = switch (_totalMode) {
-      HomeTotalMode.spending => widget.isMember ? _memberBackground(state!) : HomePreviewData.cardColors[_card],
+      HomeTotalMode.spending => state == null ? AppTokens.brandPurple : _memberBackground(state),
       HomeTotalMode.net => Colors.black,
       HomeTotalMode.income => AppPalette.lime600,
     };
     // 서버가 집계한 날짜별 금액만 현재 조회 기간의 헤더 합계에 사용한다.
-    final removed = _deletedPreviewTransactions.where((entry) => entry.$1.year == _month.year && entry.$1.month == _month.month).fold<int>(0, (sum, entry) => sum + previewHomeTransactions(entry.$1, _card).where((item) => item.id == entry.$2).fold<int>(0, (total, item) => total + item.cents));
-    final spending = widget.isMember ? state!.days.values.fold<int>(0, (total, day) => total + day.spendingCents) : (HomePreviewData.amounts[_card] - removed).clamp(0, HomePreviewData.amounts[_card]);
-    final income = widget.isMember ? state!.days.values.fold<int>(0, (total, day) => total + day.receivedIncomeCents) : HomePreviewData.incomeFor(_card);
+    final spending = state?.days.values.fold<int>(0, (total, day) => total + day.spendingCents) ?? 0;
+    final income = state?.days.values.fold<int>(0, (total, day) => total + day.receivedIncomeCents) ?? 0;
     final header = HomeHeader(
       amount: spending,
       income: income,
       totalMode: _totalMode,
       onTotalTap: () => setState(() => _totalMode = HomeTotalMode.values[(_totalMode.index + 1) % HomeTotalMode.values.length]),
-      card: _card,
       view: _view,
       month: widget.isMember ? state!.selectedDate : _month,
       showSearch: _showSearch,
@@ -390,7 +382,7 @@ class _HomePageState extends State<HomePage> {
       liveRangeLabel: widget.isMember ? _memberRangeLabel(state!) : null,
       liveSpendingLabel: widget.isMember && state!.period!.mode == 'card' ? '${state.window!.start.month}/${state.window!.start.day} – ${state.window!.endInclusive.month}/${state.window!.endInclusive.day}' : null,
       // 새 조회가 끝나기 전에는 이전 기간의 합계를 표시하지 않는다.
-      hideExampleTotals: widget.isMember && (state!.isLoading || state.error != null),
+      hideTotals: widget.isMember && (state!.isLoading || state.error != null),
       totalsEnabled: !widget.isMember || (!state!.isLoading && state.error == null),
       searchEnabled: true,
       onLightBackground: widget.isMember ? ThemeData.estimateBrightnessForColor(color) == Brightness.light : null,
@@ -405,7 +397,7 @@ class _HomePageState extends State<HomePage> {
       child: Listener(
         onPointerDown: (_) {
           if (_showAddTooltip) unawaited(_dismissAddTooltip());
-          if (_showSwipeHint && _expanded && (widget.isMember ? (state!.selectedDay?.transactions.isNotEmpty ?? false) : previewHomeTransactions(_selectedDate, _card).isNotEmpty)) _finishSwipeHint();
+          if (_showSwipeHint && _expanded && (state?.selectedDay?.transactions.isNotEmpty ?? false)) _finishSwipeHint();
         },
         child: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -520,21 +512,19 @@ class _HomePageState extends State<HomePage> {
     final calendar = HomeCalendar(
       month: widget.isMember ? state!.selectedDate : _month,
       selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
-      card: _card,
       view: _view,
       showSearch: _showSearch,
       search: _search.text,
       onDateSelected: _selectDate,
       liveState: widget.isMember ? state : null,
-      matchedDates: widget.isMember && _showSearch ? _searchResult?.dates ?? const {} : const {},
-      deletedPreviewTransactions: _deletedPreviewTransactions,
+      matchedDates: _searchResult?.dates ?? const {},
     );
     // 현재 달력과 같은 위젯으로 인접 기간을 표시한다.
     HomeCalendar? adjacent(CalendarPeriod? period, int delta) {
       if (widget.isMember && period == null) return null;
       final month = widget.isMember ? period!.window.start : DateTime(_month.year, _month.month + delta);
       final adjacentState = widget.isMember ? CalendarState(selectedDate: month, period: period, selectedCardId: period!.paymentMethodId) : null;
-      return HomeCalendar(month: month, selectedDate: month, card: _card, view: _view, showSearch: false, search: '', onDateSelected: (_) {}, liveState: adjacentState, deletedPreviewTransactions: _deletedPreviewTransactions);
+      return HomeCalendar(month: month, selectedDate: month, view: _view, showSearch: false, search: '', onDateSelected: (_) {}, liveState: adjacentState);
     }
     final previous = adjacent(state?.previousPeriod, -1);
     final next = adjacent(state?.nextPeriod, 1);
@@ -571,16 +561,14 @@ class _HomePageState extends State<HomePage> {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           HomeSearchResults(
             search: _search.text,
-            card: _card,
-            month: _month,
+            month: state?.selectedDate ?? _month,
             searchCategory: _searchCategory,
             onCategoryChanged: (value) =>
                 setState(() => _searchCategory = value),
-            liveResult: widget.isMember ? _searchResult : null,
+            result: _searchResult ?? const TransactionSearchResult.empty(),
             methodColors: widget.isMember ? _searchMethodColors(state!) : const {},
             rangeLabel: widget.isMember ? _memberRangeLabel(state!) : null,
             onItemTap: _openSearchTransaction,
-            deletedPreviewTransactions: _deletedPreviewTransactions,
           ),
           if (_searchTransactionId != null) ...[const SizedBox(height: AppSpacing.sm), _daySection(state)],
           ])
@@ -603,14 +591,12 @@ class _HomePageState extends State<HomePage> {
             type: MaterialType.transparency,
             child: HomeTransactionSection(
               selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
-              // 같은 거래 위젯에 회원의 서버 데이터 또는 게스트의 예시 데이터만 전달한다.
-              transactions: widget.isMember ? memberHomeTransactions(state!.selectedDay, state.paymentMethods, _categories) : _activePreviewTransactions(_selectedDate, _card),
-              isToday: widget.isMember ? DateUtils.isSameDay(state!.selectedDate, DateTime.now()) : DateUtils.isSameDay(_selectedDate, DateTime(2026, 8, 24)),
+              transactions: state == null ? const [] : memberHomeTransactions(state.selectedDay, state.paymentMethods, _categories),
+              isToday: DateUtils.isSameDay(state?.selectedDate ?? _selectedDate, DateTime.now()),
               noteEditable: true,
               view: _view,
               expanded: _expanded,
               expandedTransactions: _expandedTransactions,
-              merchantNotes: _merchantNotes,
               highlightTransactionId: _searchTransactionId,
               highlightTransactionKey: _searchTransactionAnchor,
               onExpand: () {
@@ -631,7 +617,7 @@ class _HomePageState extends State<HomePage> {
                 }
               }),
               onOpenNoteEditor: _openNoteEditor,
-              onEditTransaction: widget.isMember ? _openEditExpense : null,
+              onEditTransaction: _openEditExpense,
               onDeleteTransaction: _confirmDeleteTransaction,
               showSwipeHint: _showSwipeHint && _expanded,
               onSwipeHintFinished: _finishSwipeHint,
@@ -640,9 +626,6 @@ class _HomePageState extends State<HomePage> {
       ),
     ),
   );
-
-  /// 삭제되지 않은 예시 거래를 원래 ID 그대로 반환한다.
-  List<HomeTransactionData> _activePreviewTransactions(DateTime date, int card) => previewHomeTransactions(date, card).where((transaction) => !_deletedPreviewTransactions.contains((DateUtils.dateOnly(date), transaction.id))).toList();
 
   /// 선택한 거래 원본으로 공통 편집기를 열고 저장에 성공하면 집계를 갱신한다.
   Future<void> _openEditExpense(HomeTransactionData transaction) async {
@@ -674,8 +657,8 @@ class _HomePageState extends State<HomePage> {
     if (_deleteDialogOpen) return false;
     final controller = _calendarController;
     final access = CalendarAccess.instance;
-    if (widget.isMember && (controller == null || access == null)) return false;
-    final transactionDate = DateUtils.dateOnly(date ?? controller?.state.selectedDate ?? _selectedDate);
+    if (controller == null || access == null) return false;
+    final transactionDate = DateUtils.dateOnly(date ?? controller.state.selectedDate);
     _deleteDialogOpen = true;
     try {
       final confirmed = await showDialog<bool>(
@@ -683,14 +666,11 @@ class _HomePageState extends State<HomePage> {
         barrierColor: AppTokens.overlayDim,
         builder: (_) => ExpenseDeleteDialog(
           description: '${transaction.merchant} · ${formatHomeMoney(transaction.cents)} on ${homeMonths[transactionDate.month - 1]} ${transactionDate.day} will be removed from your calendar and totals.',
-          onDelete: () async {
-            if (widget.isMember) await access!.deleteTransaction(controller!.ledgerId, transaction.id);
-          },
+          onDelete: () => access.deleteTransaction(controller.ledgerId, transaction.id),
         ),
       );
       if (!mounted || confirmed != true) return false;
       setState(() {
-        if (!widget.isMember) _deletedPreviewTransactions.add((transactionDate, transaction.id));
         _expandedTransactions.clear();
         if (_searchTransactionId == transaction.id) _searchTransactionId = null;
       });
@@ -705,10 +685,10 @@ class _HomePageState extends State<HomePage> {
         duration: const Duration(seconds: 4),
         content: AppToast(message: '${transaction.merchant} deleted · ${transaction.itemCount} items', actionLabel: 'Undo', actionColor: AppTokens.brandLime, onAction: () {
           messenger.hideCurrentSnackBar();
-          unawaited(_undoDeleteTransaction(transaction, transactionDate));
+          unawaited(_undoDeleteTransaction(transaction, controller.ledgerId, access));
         }),
       ));
-      if (widget.isMember) notifyExpenseChanged();
+      notifyExpenseChanged();
       return true;
     } finally {
       _deleteDialogOpen = false;
@@ -716,25 +696,22 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 삭제된 거래를 복구한 후 달력과 검색 결과를 다시 조회한다.
-  Future<void> _undoDeleteTransaction(HomeTransactionData transaction, DateTime date) async {
-    final controller = _calendarController;
+  Future<void> _undoDeleteTransaction(HomeTransactionData transaction, String ledgerId, CalendarAccess access) async {
     try {
-      if (widget.isMember) {
-        await CalendarAccess.instance!.undoDeleteTransaction(controller!.ledgerId, transaction.id);
-        if (mounted) notifyExpenseChanged();
-      } else if (mounted) {
-        setState(() => _deletedPreviewTransactions.remove((date, transaction.id)));
-      }
+      await access.undoDeleteTransaction(ledgerId, transaction.id);
+      if (mounted) notifyExpenseChanged();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to restore this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _undoDeleteTransaction(transaction, date))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to restore this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _undoDeleteTransaction(transaction, ledgerId, access))));
     }
   }
 
   /// 검색 결과의 거래를 해당 날짜에서 찾아 펼치고 결과 목록은 유지한다.
   void _openSearchTransaction(DateTime date, String transactionId) {
-    if (widget.isMember) _calendarController!.selectDate(date);
-    final state = widget.isMember ? _calendarController!.state : null;
-    final transactions = widget.isMember ? memberHomeTransactions(state!.selectedDay, state.paymentMethods, _categories) : _activePreviewTransactions(date, _card);
+    final controller = _calendarController;
+    if (controller == null) return;
+    controller.selectDate(date);
+    final state = controller.state;
+    final transactions = memberHomeTransactions(state.selectedDay, state.paymentMethods, _categories);
     final index = transactions.indexWhere((transaction) => transaction.id == transactionId);
     if (index < 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to find this transaction.')));
@@ -742,7 +719,7 @@ class _HomePageState extends State<HomePage> {
     }
     setState(() {
       _selectedDate = date;
-      if (widget.isMember) _calendarState = state;
+      _calendarState = state;
       _searchTransactionId = transactionId;
       _expanded = true;
       _expandedTransactions..clear()..add(index);
@@ -789,34 +766,32 @@ class _HomePageState extends State<HomePage> {
 
   /// 거래 ID로 메모를 저장하고 성공한 뒤 현재 달력을 갱신한다.
   Future<void> _openNoteEditor(HomeTransactionData transaction) async {
-    final date = DateUtils.dateOnly(widget.isMember ? _calendarState!.selectedDate : _selectedDate);
-    final key = (date, transaction.id);
+    final controller = _calendarController;
+    final access = CalendarAccess.instance;
+    if (controller == null || access == null) return;
+    final date = DateUtils.dateOnly(controller.state.selectedDate);
     final note = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      isDismissible: !widget.isMember,
-      enableDrag: !widget.isMember,
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: AppTokens.background.withValues(alpha: 0),
       barrierColor: AppTokens.overlayDim,
       builder: (context) => HomeNoteSheet(
         date: date,
-        initialText: widget.isMember ? transaction.memo ?? '' : _merchantNotes[key] ?? '',
-        onSave: widget.isMember ? (text) => CalendarAccess.instance!.updateTransactionMemo(_calendarController!.ledgerId, transaction.id, text) : null,
+        initialText: transaction.memo ?? '',
+        onSave: (text) => access.updateTransactionMemo(controller.ledgerId, transaction.id, text),
       ),
     );
     if (!mounted || note == null) return;
-    if (widget.isMember) {
-      await _calendarController!.refresh();
-    } else {
-      setState(() => _merchantNotes[key] = note);
-    }
+    await controller.refresh();
   }
 
   /// 필터 시트를 열어 선택을 Show로 확정하고 버튼 강조를 닫는다.
   Future<void> _openFilter() async {
     final state = _calendarState;
-    final methods = widget.isMember ? state!.paymentMethods : null;
-    final initialSelection = methods == null ? _card : methods.indexWhere((method) => method.id == state!.selectedCardId) + 1;
+    final methods = state?.paymentMethods ?? const <CalendarPaymentMethod>[];
+    final initialSelection = methods.indexWhere((method) => method.id == state?.selectedCardId) + 1;
     final filterBox =
         _filterAnchorKey.currentContext!.findRenderObject()! as RenderBox;
     final filterBottom = filterBox
@@ -836,15 +811,8 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (!mounted) return;
-    setState(() {
-      if (selected != null && !widget.isMember) {
-        _card = selected;
-        _expandedTransactions.clear();
-        _searchTransactionId = null;
-      }
-      _filterOpen = false;
-    });
-    if (selected != null && methods != null) {
+    setState(() => _filterOpen = false);
+    if (selected != null && widget.isMember) {
       setState(() { _expanded = false; _expandedTransactions.clear(); });
       await _calendarController!.selectCard(selected == 0 ? null : methods[selected - 1].id);
     }
@@ -896,7 +864,6 @@ class _HomePageState extends State<HomePage> {
       barrierColor: AppTokens.background.withValues(alpha: 0),
       builder: (context) => HomeMonthSheet(
         initialMonth: widget.isMember ? _calendarState!.selectedDate : _month,
-        showPreviewTotals: !widget.isMember,
         maxHeight: MediaQuery.sizeOf(context).height - monthBottom - 16,
       ),
     );

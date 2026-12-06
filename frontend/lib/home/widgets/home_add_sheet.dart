@@ -12,20 +12,20 @@ class HomeAddSheet extends StatelessWidget {
   const HomeAddSheet({
     super.key,
     required this.date,
-    required this.scansUsed,
-    required this.scanLimit,
-  }) : assert(scansUsed >= 0),
-       assert(scanLimit > 0);
+    this.scansUsed,
+    this.scanLimit,
+  }) : assert(scansUsed == null || scansUsed >= 0),
+       assert(scanLimit == null || scanLimit > 0);
 
   final DateTime date;
-  final int scansUsed;
-  final int scanLimit;
+  final int? scansUsed;
+  final int? scanLimit;
 
   static Future<HomeAddAction?> show(
     BuildContext context, {
     required DateTime date,
-    required int scansUsed,
-    required int scanLimit,
+    int? scansUsed,
+    int? scanLimit,
   }) => showModalBottomSheet<HomeAddAction>(
     context: context,
     useRootNavigator: true,
@@ -158,7 +158,7 @@ class HomeAddSheet extends StatelessWidget {
                     color: AppTokens.textSecondary,
                   ),
                 ),
-                if (usage) _scanUsage(),
+                if (usage && scansUsed != null && scanLimit != null) _scanUsage(scansUsed!, scanLimit!),
               ],
             ),
           ),
@@ -172,7 +172,7 @@ class HomeAddSheet extends StatelessWidget {
     ),
   );
 
-  Widget _scanUsage() => Padding(
+  Widget _scanUsage(int scansUsed, int scanLimit) => Padding(
     padding: const EdgeInsets.only(top: 4),
     child: Wrap(
       spacing: 8,

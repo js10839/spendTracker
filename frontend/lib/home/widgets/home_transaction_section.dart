@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
@@ -18,7 +17,6 @@ class HomeTransactionSection extends StatelessWidget {
     required this.view,
     required this.expanded,
     required this.expandedTransactions,
-    required this.merchantNotes,
     required this.onExpand,
     required this.onCollapse,
     required this.onCollapseAll,
@@ -38,7 +36,6 @@ class HomeTransactionSection extends StatelessWidget {
   final bool isToday, noteEditable;
   final bool expanded;
   final Set<int> expandedTransactions;
-  final Map<(DateTime, String), String> merchantNotes;
   final VoidCallback onExpand, onCollapse, onCollapseAll;
   final ValueChanged<int> onToggleTransaction;
   final ValueChanged<HomeTransactionData> onOpenNoteEditor;
@@ -253,8 +250,7 @@ class HomeTransactionSection extends StatelessWidget {
     int index,
   ) {
     final expanded = expandedTransactions.contains(index);
-    final date = DateUtils.dateOnly(selectedDate);
-    final note = merchantNotes[(date, transaction.id)] ?? transaction.memo;
+    final note = transaction.memo;
     return Column(
       key: Key('home-merchant-group-$index'),
       children: [
@@ -276,10 +272,7 @@ class HomeTransactionSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(
               children: [
-                if (transaction.method.previewAsset != null)
-                  SvgPicture.asset('assets/home/${transaction.method.previewAsset}', key: Key('home-merchant-icon-$index-${transaction.merchant}'))
-                else
-                  Container(key: Key('home-merchant-icon-$index-${transaction.merchant}'), width: 34, height: 34, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: transaction.method.color, shape: BoxShape.circle))),
+                Container(key: Key('home-merchant-icon-$index-${transaction.merchant}'), width: 34, height: 34, alignment: Alignment.center, decoration: const BoxDecoration(color: AppTokens.surface, shape: BoxShape.circle), child: Container(width: 10, height: 10, decoration: BoxDecoration(color: transaction.method.color, shape: BoxShape.circle))),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

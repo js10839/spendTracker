@@ -24,7 +24,7 @@ void main() {
     both['income'] = [{'status':'planned','income_type':'paycheck','amount_cents':240000,'display_date':bothDate}];
     both['closing_cards'] = [(json['cards'] as List).first];
     final state = CalendarState(selectedDate: month, period: CalendarPeriod.fromJson(json));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: month, selectedDate: month, card: 0, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: month, selectedDate: month, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
     Container cell(int day) => tester.widget(find.byKey(Key('home-day-${month.year}-${month.month}-$day')));
     final ordinary = cell(1);
     expect((ordinary.decoration! as BoxDecoration).color, AppTokens.background);
@@ -56,7 +56,7 @@ void main() {
     day['dots'] = [{'payment_method_id':'chase','label':'Chase','color':'#1234AB','transaction_count':1}];
     final state = CalendarState(selectedDate: month, period: CalendarPeriod.fromJson(json));
     for (final view in [0, 1]) {
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: month, selectedDate: month, card: 0, view: view, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: month, selectedDate: month, view: view, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
       await tester.pumpAndSettle();
       expect(find.text('+\$10.00'), findsOneWidget);
       expect(find.text('+\$2400.00'), findsNothing);

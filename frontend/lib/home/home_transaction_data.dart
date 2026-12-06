@@ -3,19 +3,7 @@ import 'package:flutter/material.dart';
 import '../calendar/calendar_models.dart';
 import '../design_system/tokens.dart';
 import '../models/manual_transaction.dart';
-import 'home_preview_data.dart';
 import 'home_transaction_models.dart';
-
-/// 기존 게스트 예시를 거래 화면의 공통 데이터로 변환한다.
-List<HomeTransactionData> previewHomeTransactions(DateTime date, int card) {
-  const assets = ['', 'imgDayMethodChase.svg', 'imgDayMethodAmex.svg', 'imgDayMethodCash.svg', 'imgDayMethodDebit.svg'];
-  final transactions = HomePreviewData.transactionsFor(date);
-  return [for (final (index, transaction) in transactions.indexed) if (card == 0 || card == transaction.card) HomeTransactionData(
-    id: '$index', merchant: transaction.merchant, cents: transaction.cents, itemCount: transaction.itemCount,
-    method: HomeTransactionMethod('${transaction.card}', HomePreviewData.cardNames[transaction.card], HomePreviewData.cardColors[transaction.card], previewAsset: assets[transaction.card]),
-    items: [for (final item in HomePreviewData.itemsFor(transaction)) HomeTransactionItem(item.name, item.category, item.cents)],
-  )];
-}
 
 /// 서버 거래의 결제수단과 카테고리를 실제 조회 결과로 연결한다.
 List<HomeTransactionData> memberHomeTransactions(CalendarDay? day, List<CalendarPaymentMethod> methods, Map<String, String> categories) {

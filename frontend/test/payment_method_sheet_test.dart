@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/calendar/calendar_models.dart';
-import 'package:spending_tracker/home/home_page.dart';
-import 'package:spending_tracker/home/home_preview_data.dart';
 import 'package:spending_tracker/home/manual_entry_page.dart';
 import 'package:spending_tracker/home/widgets/payment_method_sheet.dart';
+
+import 'support/home_fixtures.dart';
 
 void main() {
   setUpAll(() async {
@@ -27,20 +26,21 @@ void main() {
     matching: find.text(value),
   );
 
-  testWidgets('게스트 홈에서 예시 카드를 보여주고 Done으로 확정하며 취소 시 유지한다', (tester) async {
+  testWidgets('가입자의 결제수단 선택은 Done으로 확정하고 취소 시 유지한다', (tester) async {
     setSize(tester, const Size(402, 874));
-    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
-    await tester.pumpWidget(const MaterialApp(home: HomePage()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('bottom-navigation-add')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-add-enterManually')));
+    await tester.pumpWidget(MaterialApp(
+      home: ManualEntryPage(
+        date: DateTime(2026, 8, 24),
+        methods: HomeFixtureData.paymentMethods,
+        onSave: (_) async {},
+      ),
+    ));
     await tester.pumpAndSettle();
     final fieldRect = tester.getRect(find.byKey(const Key('receipt-payment')));
     await tester.tap(find.byKey(const Key('receipt-payment')));
     await tester.pumpAndSettle();
     expect(find.byType(PaymentMethodSheet), findsOneWidget);
-    for (final name in HomePreviewData.cardNames.skip(1)) {
+    for (final name in HomeFixtureData.cardNames.skip(1)) {
       expect(
         find.descendant(
           of: find.byType(PaymentMethodSheet),
@@ -80,26 +80,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Add new는 생성 화면 없이 비활성 상태로 남긴다', (tester) async {
+  testWidgets('등록 카드가 없으면 안내하고 Done을 비활성화한다', (tester) async {
     setSize(tester, const Size(402, 874));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ManualEntryPage(
-          date: DateTime(2026, 8, 24),
-          onSave: (_) async {},
-        ),
-      ),
-    );
+    await tester.pumpWidget(MaterialApp(
+      home: ManualEntryPage(date: DateTime(2026, 8, 24), onSave: (_) async {}),
+    ));
     await tester.tap(find.byKey(const Key('receipt-payment')));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<InkWell>(find.byKey(const Key('payment-method-add-new')))
-          .onTap,
-      isNull,
-    );
-    expect(find.byKey(const Key('onboarding-custom-card-name')), findsNothing);
-    expect(find.text('Statement closing day'), findsNothing);
+    expect(find.textContaining('No cards available'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('payment-method-done'))).onPressed, isNull);
+    expect(find.byKey(const Key('payment-method-add-new')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -143,6 +133,7 @@ void main() {
         ),
         home: ManualEntryPage(
           date: DateTime(2026, 8, 24),
+          methods: HomeFixtureData.paymentMethods,
           onSave: (_) async {},
         ),
       ),

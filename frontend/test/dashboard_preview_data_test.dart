@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
+
+import 'support/dashboard_fixtures.dart';
 
 void main() {
   test(
     'monthly preview includes full month and reconciles purchases and stacks',
     () {
-      final chart = DashboardPreviewData.monthlySpending;
+      final chart = DashboardFixtureData.monthlySpending;
       expect(chart['start_date'], '2026-08-01');
       expect(chart['end_date'], '2026-08-31');
       final buckets = chart['buckets'] as List;
@@ -13,7 +14,7 @@ void main() {
       final methods = <String>{};
       for (var day = 1; day <= 31; day++) {
         final bucket = buckets[day - 1] as Map;
-        final purchases = DashboardPreviewData.transactions.where(
+        final purchases = DashboardFixtureData.transactions.where(
           (t) => t.date == DateTime(2026, 8, day),
         );
         final segments = bucket['payment_methods'] as List;
@@ -37,7 +38,7 @@ void main() {
           methods.add(segment['name'] as String);
           expect(segment['color'], matches(RegExp(r'^#[0-9A-F]{6}$')));
           expect(
-            DashboardPreviewData.paymentMethodIds,
+            DashboardFixtureData.paymentMethodIds,
             contains(segment['payment_method_id']),
           );
         }

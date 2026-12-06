@@ -12,17 +12,17 @@ import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
 import 'package:spending_tracker/dashboard/dashboard_models.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
-import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/home/home_format.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
-import 'package:spending_tracker/design_system/page_indicator.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/main.dart';
 
+import 'support/dashboard_fixtures.dart';
+
 void main() {
   testWidgets(
-    'Dashboard opens from Home and shows a swipeable statement carousel',
+    '게스트 대시보드는 홈에서 열리고 지출·내역·수입 차트를 빈 상태로 표시한다',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(402, 874);
@@ -44,35 +44,25 @@ void main() {
       final nav = find.byType(AppBottomNavigation);
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          formatHomeMoney(
-            dashboardGuestSummary(DateTime(2026, 8)).monthlySpendingCents,
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Statement so far · Cycle 8/6 – 9/5'), findsOneWidget);
-
-      final carousel = find.byKey(const Key('dashboard-statement-carousel'));
-      final indicator = find.byType(AppPageIndicator);
-      await tester.timedDrag(
-        carousel,
-        const Offset(-300, 0),
-        const Duration(milliseconds: 350),
-      );
+      expect(find.text(r'$0.00'), findsWidgets);
+      expect(find.byKey(const Key('dashboard-statement-carousel')), findsNothing);
+      expect(find.descendant(of: find.byKey(const Key('dashboard-spending-card')), matching: find.text('Spending')), findsOneWidget);
+      expect(find.text('By card'), findsOneWidget);
+      expect(find.text('Category breakdown'), findsOneWidget);
+      expect(find.text('No spending for this period'), findsNWidgets(3));
+      for (final period in ['Week', 'Month', 'Day']) {
+        final toggle = find.text(period);
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      final cashFlow = find.text('Net by month');
+      await tester.ensureVisible(cashFlow);
       await tester.pumpAndSettle();
-      expect(tester.widget<AppPageIndicator>(indicator).activeIndex, 1);
-      expect(find.text(r'$96.20'), findsOneWidget);
-
-      await tester.tap(find.text('Amex'));
-      await tester.pumpAndSettle();
-      expect(find.text('Coming soon'), findsOneWidget);
-      expect(find.text('Cycle 8/16 – 9/15'), findsNothing);
-      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-      expect(find.text('Coming soon'), findsNothing);
+      expect(cashFlow.hitTestable(), findsOneWidget);
+      expect(find.text('Cash flow unavailable'), findsNothing);
+      expect(find.textContaining('NaN'), findsNothing);
       await tester.tap(find.text('Home'));
       await tester.pump();
       expect(find.byType(DashboardPage), findsNothing);
@@ -81,8 +71,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Dashboard'));
       await tester.pumpAndSettle();
-      // 다른 탭을 거쳐 돌아와도 선택한 카드가 유지된다.
-      expect(tester.widget<AppPageIndicator>(find.byType(AppPageIndicator)).activeIndex, 1);
+      expect(find.text('No spending for this period'), findsWidgets);
 
       await tester.tap(find.text('Wallet'));
       await tester.pumpAndSettle();
@@ -104,7 +93,8 @@ void main() {
   );
 
   testWidgets('대시보드 섹션의 제목과 화살표는 화면 이동 없이 공통 토스트를 표시한다', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {})));
+    installDashboardFixture();
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {})));
     await tester.pumpAndSettle();
     final spendingTitle = find.descendant(
       of: find.byKey(const Key('dashboard-spending-card')),
@@ -126,13 +116,14 @@ void main() {
   testWidgets('Dashboard changes chart resolution, period and cash month', (
     tester,
   ) async {
+    installDashboardFixture();
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -173,13 +164,14 @@ void main() {
   testWidgets('Day, Week and Month keep the selected bar in color', (
     tester,
   ) async {
+    installDashboardFixture();
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -322,13 +314,14 @@ void main() {
   testWidgets('Period pills resize and restore the applied month', (
     tester,
   ) async {
+    installDashboardFixture();
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -364,8 +357,8 @@ void main() {
     );
     expect(find.text('7/26'), findsOneWidget);
 
-    final firstDay = dashboardGuestSummary(
-      dashboardGuestToday,
+    final firstDay = dashboardFixtureSummary(
+      dashboardFixtureToday,
       rolling: true,
     ).daily.first;
     final dayBar = find.byWidgetPredicate(
@@ -412,13 +405,14 @@ void main() {
   testWidgets('Past 30 days anchors cash flow to the current month', (
     tester,
   ) async {
+    installDashboardFixture();
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        home: DashboardPage(isMember: false, onHome: () {}, onProfile: () {}),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
       ),
     );
     await tester.pumpAndSettle();

@@ -3,6 +3,7 @@ import 'dart:async';
 import '../calendar/calendar_access.dart';
 import '../calendar/calendar_dates.dart';
 import '../navigation/income_changes.dart';
+import '../navigation/guest_save_prompt.dart';
 import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
 import '../navigation/main_tab_shell.dart';
@@ -86,9 +87,13 @@ class _WalletPageState extends State<WalletPage> {
 
   /// 기존 지갑을 유지하면서 루트 내비게이터에 수입 추가 또는 급여 편집을 연다.
   Future<void> _openIncomeForm({IncomePlan? paycheck}) async {
+    if (!widget.isMember) {
+      await showGuestSavePrompt(context);
+      return;
+    }
     final access = CalendarAccess.instance;
     final methods = _orderedMethods;
-    final loadCalendar = !widget.isMember || access == null ? null : (DateTime month) async {
+    final loadCalendar = access == null ? null : (DateTime month) async {
       final ledger = _incomeLedgerId ?? await access.loadLedgerId();
       return access.loadMonth(ledger, month);
     };
@@ -97,7 +102,7 @@ class _WalletPageState extends State<WalletPage> {
           ? IncomeFormPage(
               methods: methods,
               loadCalendar: loadCalendar,
-              onSave: !widget.isMember ? null : (input) async {
+              onSave: (input) async {
                 if (access == null) throw StateError('Income API is not configured');
                 final ledger = _incomeLedgerId ?? await access.loadLedgerId();
                 await access.createIncomeRecord(ledger, input);
@@ -106,7 +111,7 @@ class _WalletPageState extends State<WalletPage> {
           : IncomeFormPage.editPaycheck(
               plan: paycheck,
               loadCalendar: loadCalendar,
-              onUpdatePlan: !widget.isMember ? null : (input) async {
+              onUpdatePlan: (input) async {
                 if (access == null) throw StateError('Income API is not configured');
                 final ledger = _incomeLedgerId ?? await access.loadLedgerId();
                 await access.updatePaycheckPlan(ledger, paycheck.id, input);
@@ -184,39 +189,10 @@ class _WalletPageState extends State<WalletPage> {
     );
   }
 
-  /// 회원은 서버에서 조회하고 게스트는 임시 예시 목록을 사용한다.
+  /// 회원 결제수단을 서버에서 불러오고 게스트는 빈 목록으로 시작한다.
   Future<void> _load() async {
     if (!widget.isMember) {
-      setState(
-        () => _methods = [
-          const PaymentMethod(
-            id: 'chase',
-            name: 'Chase Sapphire',
-            type: 'credit',
-            closingDay: 5,
-            color: '#5A8BFC',
-          ),
-          const PaymentMethod(
-            id: 'amex',
-            name: 'Amex Gold',
-            type: 'credit',
-            closingDay: 15,
-            color: '#5AD4FC',
-          ),
-          const PaymentMethod(
-            id: 'debit',
-            name: 'BofA Debit',
-            type: 'cash-like',
-            color: '#FC5B9C',
-          ),
-          const PaymentMethod(
-            id: 'cash',
-            name: 'Cash',
-            type: 'cash-like',
-            color: '#FCA05A',
-          ),
-        ],
-      );
+      setState(() => _methods = const []);
       return;
     }
     setState(() {
@@ -234,25 +210,16 @@ class _WalletPageState extends State<WalletPage> {
 
   /// 저장 후 목록과 홈 달력을 갱신할 수 있게 변경 여부를 보관한다.
   Future<void> _edit([PaymentMethod? method]) async {
+    if (!widget.isMember) {
+      await showGuestSavePrompt(context);
+      return;
+    }
     final result = await Navigator.of(context, rootNavigator: true).push<PaymentMethod>(
-      MaterialPageRoute(
-        builder: (_) => _WalletForm(method: method, isMember: widget.isMember),
-      ),
+      MaterialPageRoute(builder: (_) => _WalletForm(method: method)),
     );
     if (!mounted || result == null) return;
-    if (widget.isMember) {
-      _changed = true;
-      notifyWalletChanged();
-    } else {
-      setState(() {
-        final index = _methods!.indexWhere((item) => item.id == result.id);
-        if (index < 0) {
-          _methods!.add(result);
-        } else {
-          _methods![index] = result;
-        }
-      });
-    }
+    _changed = true;
+    notifyWalletChanged();
   }
 
   /// 날짜의 영문 서수를 표시한다.
@@ -301,7 +268,9 @@ class _WalletPageState extends State<WalletPage> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Container(
+                    if (_methods!.isEmpty)
+                      Text('No payment methods yet', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary))
+                    else Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 6,
@@ -390,15 +359,18 @@ class _WalletPageState extends State<WalletPage> {
                     if (_incomeFailed) ...[
                       Text('Unable to load upcoming income.', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)),
                       TextButton(onPressed: _loadIncome, child: const Text('Try again')),
+                    ] else if (!widget.isMember || _incomePlans?.isEmpty == true) ...[
+                      Text('No upcoming income', style: AppTypography.bodyMedium.copyWith(color: AppTokens.textSecondary)),
+                      const SizedBox(height: AppSpacing.md),
                     ],
-                    if (!widget.isMember || (_incomePlans?.isNotEmpty ?? false)) ...[
+                    if (_incomePlans?.isNotEmpty ?? false) ...[
                       Material(
                         color: AppTokens.background,
                         borderRadius: BorderRadius.circular(AppRadius.lg),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: 6),
                           child: Column(children: [
-                            for (final plan in widget.isMember ? _incomePlans! : [_guestIncome]) _incomeRow(plan),
+                            for (final plan in _incomePlans!) _incomeRow(plan),
                           ]),
                         ),
                       ),
@@ -425,17 +397,14 @@ class _WalletPageState extends State<WalletPage> {
   );
 }
 
-final _guestIncome = IncomePlan(id: 'sample-paycheck', type: 'paycheck', amountCents: 240000, frequency: 'biweekly', expectedDate: DateTime(2026, 8, 28), displayDate: DateTime(2026, 8, 28), fromName: 'Acme Inc.');
-
 /// 서버의 RGB 문자열을 표시 색상으로 변환한다.
 Color _color(String value) =>
     Color(int.parse(value.substring(1), radix: 16) | 0xFF000000);
 
 /// 카드 추가와 기존 카드 수정을 같은 입력 화면에서 처리한다.
 class _WalletForm extends StatefulWidget {
-  const _WalletForm({this.method, required this.isMember});
+  const _WalletForm({this.method});
   final PaymentMethod? method;
-  final bool isMember;
   @override
   State<_WalletForm> createState() => _WalletFormState();
 }
@@ -451,7 +420,7 @@ class _WalletFormState extends State<_WalletForm> {
   bool _failed = false;
 
   /// 서버의 현재 사이클은 저장된 회원 신용카드에만 조회한다.
-  bool get _hasSavedCycle => widget.isMember && widget.method?.type == 'credit';
+  bool get _hasSavedCycle => widget.method?.type == 'credit';
 
   @override
   void initState() {
@@ -490,7 +459,7 @@ class _WalletFormState extends State<_WalletForm> {
     return '${formatDate(cycle.start)} – ${formatDate(cycle.endInclusive)}';
   }
 
-  /// 가입자의 변경 사항은 서버에 저장하고 게스트는 예시 상태만 갱신한다.
+  /// 추가하거나 수정한 결제수단을 서버에 저장한다.
   Future<void> _save() async {
     if (_saving || _name.text.trim().isEmpty || (_credit && _day == null)) {
       return;
@@ -504,17 +473,7 @@ class _WalletFormState extends State<_WalletForm> {
         '#${_selectedColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
     try {
       PaymentMethod result;
-      if (!widget.isMember) {
-        result = PaymentMethod(
-          id:
-              widget.method?.id ??
-              DateTime.now().microsecondsSinceEpoch.toString(),
-          name: name,
-          type: _credit ? 'credit' : 'cash-like',
-          closingDay: _credit ? _day : null,
-          color: color,
-        );
-      } else if (widget.method != null) {
+      if (widget.method != null) {
         result = await PaymentMethodRepository.instance.updatePaymentMethod(
           paymentMethodId: widget.method!.id,
           name: name,
@@ -542,7 +501,7 @@ class _WalletFormState extends State<_WalletForm> {
           color: color,
         );
       }
-      if (widget.isMember) unawaited(CardReminders.instance.sync().catchError((Object _) {}));
+      unawaited(CardReminders.instance.sync().catchError((Object _) {}));
       if (mounted) Navigator.of(context).pop(result);
     } catch (_) {
       if (mounted) {

@@ -31,7 +31,6 @@ class ReceiptEditor extends StatefulWidget {
     this.methods = const [],
     this.categories = const {},
     required this.onSave,
-    this.showAddNewMethod = false,
     this.isExpenseEdit = false,
     this.footer,
     this.receiptTotalCents,
@@ -45,7 +44,6 @@ class ReceiptEditor extends StatefulWidget {
   final List<CalendarPaymentMethod> methods;
   final Map<String, String> categories;
   final Future<void> Function(ManualTransaction) onSave;
-  final bool showAddNewMethod;
   final bool isExpenseEdit;
   final Widget? footer;
 
@@ -256,7 +254,6 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         methods: widget.methods,
         selectedId: _method?.id,
         maxHeight: (height - fieldBottom - 16).clamp(120, height),
-        showAddNew: widget.showAddNewMethod,
       );
       if (mounted && picked != null) setState(() => _method = picked);
     } finally {

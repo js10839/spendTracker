@@ -46,20 +46,12 @@ For signed-in members, `DashboardRepository` reads spending from
 calendar month that overlaps the rolling range. Income comes from
 `GET /ledgers/{ledger_id}/income-records` and is grouped by month received.
 
-### Guest preview and test data
+### Guest mode and test data
 
-The guest dashboard uses local data with a fixed date of August 24, 2026, so
-**Past 30 days** covers July 26 through August 24. It runs without a backend,
-Supabase credentials, or network access.
-
-`lib/dashboard/dashboard_preview_data.dart` provides local August 2026 sample
-transactions and `DashboardPreviewData.monthlySpending`, a map matching the
-dashboard API's `monthly_spending` section. Import it with
-`package:spending_tracker/dashboard/dashboard_preview_data.dart`.
-It contains 2–4 purchases on 29 days, with two empty days, four payment methods
-(including Cash), daily totals, and colored payment-method breakdowns.
-The full-month fixture ends August 31, 2026. It reuses Home's card names and
-colors and has its own transaction set.
+Guest Home, Dashboard, and Wallet start empty. Saving requires an account until
+guest storage is available. Widget tests load sample data from `test/support/`.
+For device testing, use a development account with transactions and payment
+methods created through the app.
 
 ## Calendar requests
 

@@ -10,10 +10,9 @@ import '../models/payment_method.dart';
 import '../navigation/expense_changes.dart';
 import '../navigation/income_changes.dart';
 import '../wallet/income_form_page.dart';
-import 'home_preview_data.dart';
+import '../navigation/guest_save_prompt.dart';
 import 'manual_entry_page.dart';
 import 'receipt_scan_page.dart';
-import 'widgets/category_sheet.dart';
 import 'widgets/home_add_sheet.dart';
 
 /// 홈에서 준비된 입력 데이터를 추가 흐름에서 재사용한다.
@@ -35,10 +34,12 @@ Future<void> showTransactionAddFlow(
   final action = await HomeAddSheet.show(
     context,
     date: date,
-    scansUsed: HomePreviewData.scansUsed,
-    scanLimit: HomePreviewData.scanLimit,
   );
   if (!context.mounted || action == null) return;
+  if (!isMember) {
+    await showGuestSavePrompt(context);
+    return;
+  }
 
   final access = CalendarAccess.instance;
   final needsCategories = action != HomeAddAction.addIncome;
@@ -51,27 +52,15 @@ Future<void> showTransactionAddFlow(
   }
 
   try {
-    if (isMember && access == null) {
-      throw StateError('Calendar API is not configured');
-    }
-    final ledger = isMember
-        ? entryData?.ledgerId ?? await access!.loadLedgerId()
-        : null;
-    final methods = ledger == null
-        ? null
-        : entryData?.methods ??
-              (await access!.loadMonth(ledger, date)).paymentMethods;
-    final categories = ledger == null || !needsCategories
-        ? null
-        : entryData?.categories ?? await access!.loadCategoryNames();
+    if (access == null) throw StateError('Calendar API is not configured');
+    final ledger = entryData?.ledgerId ?? await access.loadLedgerId();
+    final methods = entryData?.methods ?? (await access.loadMonth(ledger, date)).paymentMethods;
+    final categories = needsCategories ? entryData?.categories ?? await access.loadCategoryNames() : const <String, String>{};
     // 조회 중 다른 탭으로 이동했다면 이전 탭의 입력 화면을 띄우지 않는다.
     if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
 
     /// 직접 입력과 영수증 검토에서 같은 지출 저장 API를 사용한다.
     Future<void> saveExpense(ManualTransaction transaction) async {
-      if (access == null || ledger == null) {
-        throw StateError('Sign in to save spending');
-      }
       await TransactionRepository(access.ledgers.api)
           .createManual(ledger, transaction);
     }
@@ -80,13 +69,8 @@ Future<void> showTransactionAddFlow(
       HomeAddAction.scanReceipt => ReceiptScanPage(
         repository: receiptRepository!,
         date: date,
-        methods: methods ?? const [],
-        categories:
-            categories ??
-            {
-              for (final category in ItemCategory.values)
-                category.name: category.label,
-            },
+        methods: methods,
+        categories: categories,
         onSave: saveExpense,
       ),
       HomeAddAction.enterManually => ManualEntryPage(
@@ -97,7 +81,7 @@ Future<void> showTransactionAddFlow(
       ),
       HomeAddAction.addIncome => IncomeFormPage(
         methods: [
-          for (final method in methods ?? HomePreviewData.paymentMethods)
+          for (final method in methods)
             PaymentMethod(
               id: method.id,
               name: method.name,
@@ -106,12 +90,8 @@ Future<void> showTransactionAddFlow(
               closingDay: method.closingDay,
             ),
         ],
-        loadCalendar: ledger == null
-            ? null
-            : (month) => access!.loadMonth(ledger, month),
-        onSave: ledger == null
-            ? null
-            : (input) => access!.createIncomeRecord(ledger, input),
+        loadCalendar: (month) => access.loadMonth(ledger, month),
+        onSave: (input) => access.createIncomeRecord(ledger, input),
       ),
     };
     final saved = await navigator.push<Object?>(

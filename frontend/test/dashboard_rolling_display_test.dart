@@ -5,10 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
-import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/dashboard/dashboard_models.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
+
+import 'support/dashboard_fixtures.dart';
 
 void main() {
   testWidgets('Spending 박스는 기간과 데이터 유무가 바뀌어도 같은 크기를 유지한다', (tester) async {
@@ -35,9 +36,9 @@ void main() {
 
     for (final width in [320.0, 402.0]) {
       tester.view.physicalSize = Size(width, 874);
-      final monthly = await cardSize(dashboardGuestSummary(dashboardGuestToday), rolling: false);
+      final monthly = await cardSize(dashboardFixtureSummary(dashboardFixtureToday), rolling: false);
       expect(find.text('Week'), findsOneWidget);
-      expect(await cardSize(dashboardGuestSummary(dashboardGuestToday, rolling: true), rolling: true), monthly);
+      expect(await cardSize(dashboardFixtureSummary(dashboardFixtureToday, rolling: true), rolling: true), monthly);
       expect(find.text('Week'), findsNothing);
       expect(await cardSize(empty, rolling: true), monthly);
       expect(await cardSize(empty, rolling: false), monthly);

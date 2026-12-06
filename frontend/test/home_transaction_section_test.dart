@@ -14,7 +14,7 @@ Widget _fixture(List<HomeTransactionData> transactions, {double sidePadding = 0}
   final expanded = <int>{};
   return MaterialApp(home: Scaffold(body: Padding(padding: EdgeInsets.symmetric(horizontal: sidePadding), child: StatefulBuilder(builder: (context, setState) => HomeTransactionSection(
     selectedDate: DateTime(2026, 8, 24), transactions: transactions, isToday: true, view: 1,
-    expanded: dayExpanded, expandedTransactions: expanded, merchantNotes: const {},
+    expanded: dayExpanded, expandedTransactions: expanded,
     onExpand: () => setState(() => dayExpanded = true), onCollapse: () => setState(() => dayExpanded = false),
     onCollapseAll: () => setState(expanded.clear),
     onToggleTransaction: (index) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),

@@ -8,7 +8,6 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
-import 'package:spending_tracker/dashboard/dashboard_preview_data.dart';
 import 'package:spending_tracker/dashboard/dashboard_models.dart';
 import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
@@ -16,6 +15,7 @@ import 'package:spending_tracker/data/payment_methods/payment_method_repository.
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/navigation/wallet_changes.dart';
 import 'support/calendar_fixtures.dart';
+import 'support/dashboard_fixtures.dart';
 
 /// 저장 성공 여부를 달력 응답에 반영하는 결제수단 저장소다.
 class _Cards extends UnconfiguredPaymentMethodRepository {
@@ -32,7 +32,7 @@ class _Cards extends UnconfiguredPaymentMethodRepository {
 class _Dashboard extends DashboardRepository {
   _Dashboard(super.api);
   @override
-  Future<DashboardSummary> load(DateTime today, {DateTime? month}) async => dashboardGuestSummary(DateTime(2026, 8));
+  Future<DashboardSummary> load(DateTime today, {DateTime? month}) async => dashboardFixtureSummary(DateTime(2026, 8));
   @override
   Future<Map<DateTime, int>> loadReceivedIncome(DateTime today) async => {};
 }

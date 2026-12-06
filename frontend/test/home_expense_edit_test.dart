@@ -208,6 +208,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('게스트 빈 거래 카드에서는 수정 및 삭제 동작이 나타나지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    final day = find.byKey(const Key('home-day-detail-toggle'));
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    await tester.drag(day, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('0 payment methods · 0 items'), findsOneWidget);
+    expect(find.text('Edit expense'), findsNothing);
+    expect(find.text('Delete expense'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// 실제 홈 거래를 스와이프하여 편집 화면을 연다.

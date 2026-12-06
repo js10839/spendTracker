@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:go_router/go_router.dart';
 
 import '../calendar/calendar_dates.dart';
 import '../data/payment_methods/payment_method_repository.dart';
@@ -15,6 +14,7 @@ import '../home/widgets/home_month_sheet.dart';
 import '../navigation/expense_changes.dart';
 import '../navigation/main_tab_navigation.dart';
 import '../navigation/main_tab_switch.dart';
+import '../navigation/guest_save_prompt.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
 import '../navigation/income_changes.dart';
@@ -22,7 +22,6 @@ import '../onboarding/onboarding_card_color.dart';
 import '../onboarding/widgets/onboarding_custom_card_sheet.dart';
 import 'dashboard_analytics.dart';
 import 'dashboard_motion.dart';
-import 'dashboard_preview_data.dart';
 import 'dashboard_period_switch.dart';
 import 'dashboard_models.dart';
 import 'dashboard_repository.dart';
@@ -34,6 +33,7 @@ class DashboardPage extends StatefulWidget {
     required this.isMember,
     required this.onHome,
     required this.onProfile,
+    this.referenceDate,
     this.onWallet,
   });
 
@@ -41,6 +41,7 @@ class DashboardPage extends StatefulWidget {
   final VoidCallback onHome;
   final VoidCallback onProfile;
   final VoidCallback? onWallet;
+  final DateTime? referenceDate;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -60,8 +61,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late Future<Map<DateTime, int>?> _income;
   late Future<List<DashboardCashMonth>?> _cashFlow;
   late DateTime _month;
-  DateTime get _today =>
-      widget.isMember ? calendarDate(DateTime.now()) : dashboardGuestToday;
+  DateTime get _today => calendarDate(widget.referenceDate ?? DateTime.now());
   DateTime get _currentMonth => DateTime.utc(_today.year, _today.month);
   var _cardIndex = 0;
   var _addingCard = false;
@@ -108,7 +108,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<DashboardSummary> _load(DateTime month) {
     if (!widget.isMember) {
-      return SynchronousFuture(dashboardGuestSummary(month));
+      return SynchronousFuture(const DashboardSummary.empty());
     }
     final repository = DashboardRepository.instance;
     if (repository == null) {
@@ -119,7 +119,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<DashboardSummary> _loadRolling() async {
     if (!widget.isMember) {
-      return dashboardGuestSummary(_currentMonth, rolling: true);
+      return const DashboardSummary.empty();
     }
     final repository = DashboardRepository.instance;
     if (repository == null) throw StateError('Dashboard API is not configured');
@@ -141,7 +141,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Future<Map<DateTime, int>?> _loadIncome() async {
-    if (!widget.isMember) return dashboardGuestIncome();
+    if (!widget.isMember) return const {};
     try {
       return await DashboardRepository.instance?.loadReceivedIncome(_today);
     } catch (_) {
@@ -224,7 +224,6 @@ class _DashboardPageState extends State<DashboardPage> {
       builder: (context) => HomeMonthSheet(
         initialMonth: _month,
         maxHeight: MediaQuery.sizeOf(context).height * .75,
-        showPreviewTotals: false,
       ),
     );
     if (mounted && selected != null) _selectMonth(selected);
@@ -232,7 +231,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Future<void> _addCard() async {
     if (!widget.isMember) {
-      await context.push('/login', extra: dashboardDetailOrigin);
+      await showGuestSavePrompt(context);
       return;
     }
 
@@ -455,7 +454,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   Widget _header(BuildContext context, DashboardSummary summary) {
     final statements = summary.statements;
-    final itemCount = statements.length + 1;
+    final itemCount = statements.length + (widget.isMember ? 1 : 0);
     final scaled = MediaQuery.textScalerOf(context).scale(28);
     final cardHeight = 208.0 + (scaled - 28).clamp(0.0, double.infinity) * 5;
     return Padding(
@@ -489,36 +488,38 @@ class _DashboardPageState extends State<DashboardPage> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpacing.xl),
-            child: SizedBox(
-              height: cardHeight,
-              child: PageView.builder(
-                key: const Key('dashboard-statement-carousel'),
-                controller: _carousel,
-                padEnds: false,
-                itemCount: itemCount,
-                onPageChanged: (index) => setState(() => _cardIndex = index),
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.md),
-                  child: index < statements.length
-                      ? DashboardStatementCard(
-                          statement: statements[index],
-                          onTap: () => showComingSoonToast(context),
-                        )
-                      : _AddCardTile(onTap: _addingCard ? null : _addCard),
+          if (itemCount > 0) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.xl),
+              child: SizedBox(
+                height: cardHeight,
+                child: PageView.builder(
+                  key: const Key('dashboard-statement-carousel'),
+                  controller: _carousel,
+                  padEnds: false,
+                  itemCount: itemCount,
+                  onPageChanged: (index) => setState(() => _cardIndex = index),
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.md),
+                    child: index < statements.length
+                        ? DashboardStatementCard(
+                            statement: statements[index],
+                            onTap: () => showComingSoonToast(context),
+                          )
+                        : _AddCardTile(onTap: _addingCard ? null : _addCard),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppPageIndicator(
-            count: itemCount,
-            activeIndex: _cardIndex.clamp(0, itemCount - 1).toInt(),
-            color: AppTokens.textPrimary,
-            inactiveColor: AppTokens.borderSubtle,
-          ),
+            const SizedBox(height: AppSpacing.xl),
+            AppPageIndicator(
+              count: itemCount,
+              activeIndex: _cardIndex.clamp(0, itemCount - 1).toInt(),
+              color: AppTokens.textPrimary,
+              inactiveColor: AppTokens.borderSubtle,
+            ),
+          ],
         ],
       ),
     );

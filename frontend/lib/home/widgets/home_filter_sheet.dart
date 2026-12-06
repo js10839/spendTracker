@@ -12,13 +12,13 @@ class HomeFilterSheet extends StatefulWidget {
     required this.initialSelection,
     required this.month,
     required this.maxHeight,
-    this.methods,
+    this.methods = const [],
   });
 
   final int initialSelection;
   final DateTime month;
   final double maxHeight;
-  final List<CalendarPaymentMethod>? methods;
+  final List<CalendarPaymentMethod> methods;
 
   @override
   /// 필터 선택을 Show 전까지 시트 안에서만 유지한다.
@@ -42,29 +42,6 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
     'Nov',
     'Dec',
   ];
-  static const _titles = [
-    'All',
-    'Chase Sapphire',
-    'Amex Gold',
-    'Cash',
-    'BofA Debit',
-  ];
-  static const _amounts = [
-    '\$812.45',
-    '\$482.30',
-    '\$96.20',
-    '\$64.50',
-    '\$28.00',
-  ];
-  static const _badges = ['', 'C', 'A', 'Ca', 'B'];
-  static const _badgeColors = [
-    AppTokens.textPrimary,
-    AppPalette.accentBlue,
-    AppPalette.accentSky,
-    AppPalette.accentOrange,
-    AppPalette.accentPink,
-  ];
-
   @override
   /// 현재 홈 필터를 처음 선택된 행으로 표시한다.
   void initState() {
@@ -76,21 +53,14 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
   /// 카드별 청구 주기와 월 기준 범위를 Figma 행 스타일로 보여준다.
   Widget build(BuildContext context) {
     final monthName = _months[widget.month.month - 1];
-    final nextMonthName = _months[widget.month.month % 12];
     final lastDay = DateUtils.getDaysInMonth(
       widget.month.year,
       widget.month.month,
     );
     final calendarRange = '$monthName 1 – $lastDay';
-    final descriptions = widget.methods == null ? [
+    final descriptions = [
       'Cards & cash combined ·\n$calendarRange',
-      'Cycle $monthName 6 – $nextMonthName 5',
-      'Cycle $monthName 16 – $nextMonthName 15',
-      calendarRange,
-      calendarRange,
-    ] : [
-      'Cards & cash combined ·\n$calendarRange',
-      for (final method in widget.methods!) method.isCredit ? 'Closes on day ${method.closingDay}' : calendarRange,
+      for (final method in widget.methods) method.isCredit ? 'Closes on day ${method.closingDay}' : calendarRange,
     ];
 
     return Material(
@@ -185,8 +155,8 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
 
   /// 선택 행만 회색 바탕과 Figma의 라디오 SVG로 강조한다.
   Widget _filterRow(int index, String description) {
-    final method = widget.methods != null && index > 0 ? widget.methods![index - 1] : null;
-    final title = widget.methods == null ? _titles[index] : method?.name ?? 'All';
+    final method = index > 0 ? widget.methods[index - 1] : null;
+    final title = method?.name ?? 'All';
     final hex = method?.color;
     final color = hex != null && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex) ? Color(int.parse('FF${hex.substring(1)}', radix: 16)) : AppTokens.textSecondary;
     return Material(
@@ -212,11 +182,11 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: widget.methods == null ? _badgeColors[index] : color,
+                  color: color,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
-                  widget.methods == null ? _badges[index] : title.substring(0, 1).toUpperCase(),
+                  title.characters.firstOrNull?.toUpperCase() ?? '?',
                   style: AppTypography.bodyMediumStrong.copyWith(
                     color: index == 1
                         ? AppTokens.background
@@ -247,12 +217,6 @@ class _HomeFilterSheetState extends State<HomeFilterSheet> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            if (widget.methods == null) Text(
-              _amounts[index],
-              style: AppTypography.bodyMediumStrong.copyWith(
-                color: AppPalette.neutral600,
-              ),
-            ),
             const SizedBox(width: AppSpacing.md),
             if (_selected == index)
               SvgPicture.asset(
