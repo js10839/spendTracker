@@ -23,9 +23,16 @@ import 'support/calendar_fixtures.dart';
 void main() {
   testWidgets('지갑은 추가 순서를 유지하며 신용카드와 현금성 수단을 구분한다', (tester) async {
     final original = PaymentMethodRepository.instance;
-    PaymentMethodRepository.instance = _OrderedWalletRepository();
+    final repository = _OrderedWalletRepository();
+    PaymentMethodRepository.instance = repository;
     addTearDown(() => PaymentMethodRepository.instance = original);
     await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('No payment methods yet'), findsNothing);
+    expect(find.text('Cash'), findsNothing);
+    repository.available = true;
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Free · 2 / 2 credit cards'), findsOneWidget);
     final positions = ['First credit', 'Second credit', 'Debit', 'Cash'].map((name) => tester.getTopLeft(find.text(name)).dy).toList();
@@ -119,24 +126,26 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
-  testWidgets('게스트 지갑에 예시 결제수단을 보여주고 새 현금성 수단을 추가한다', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: WalletPage(isMember: false)),
-    );
+  testWidgets('게스트 지갑은 빈 결제수단을 표시하고 추가 전에 가입을 안내한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: false)));
     await tester.pumpAndSettle();
-    expect(find.text('Chase Sapphire'), findsOneWidget);
-    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('No payment methods yet'), findsOneWidget);
+    expect(find.text('Free · 0 / 2 credit cards'), findsOneWidget);
+    expect(find.text('Chase Sapphire'), findsNothing);
+    expect(find.text('Cash'), findsNothing);
     await tester.tap(find.text('Add to wallet'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Debit · Cash-like'));
+    expect(find.text('Create an account to save'), findsOneWidget);
+    expect(find.text('Add a card'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'My debit');
-    final addButton = find.widgetWithText(AppButton, 'Add');
-    expect(find.ancestor(of: addButton, matching: find.byType(ListView)), findsNothing);
-    await tester.tap(addButton);
-    await tester.pumpAndSettle();
-    expect(find.text('My debit'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('My debit', skipOffstage: false)).dy, lessThan(tester.getTopLeft(find.text('Cash', skipOffstage: false)).dy));
+    expect(find.text('No payment methods yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('수입 금액의 접두사는 입력 전후에 계속 표시되고 자리도 유지된다', (tester) async {
@@ -402,28 +411,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('게스트도 예시 급여 값이 채워진 편집 화면을 열 수 있다', (tester) async {
+  testWidgets('게스트 지갑은 예정 수입을 비우고 입력 전에 가입을 안내한다', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: false)));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Paycheck'));
+    await tester.ensureVisible(find.text('Add income'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Paycheck'));
+    expect(find.text('No upcoming income'), findsOneWidget);
+    expect(find.text('Paycheck'), findsNothing);
+    await tester.tap(find.text('Add income'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit an income'), findsOneWidget);
-    expect(find.text('Acme Inc.'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '2400.00');
-    expect(tester.widget<AppSegmentedControl>(find.byType(AppSegmentedControl)).selectedIndex, 1);
+    expect(find.text('Create an account to save'), findsOneWidget);
+    expect(find.byType(IncomeFormPage), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
 
 class _OrderedWalletRepository extends _WalletRepository {
+  bool available = false;
+
   @override
-  Future<List<PaymentMethod>> listPaymentMethods() async => const [
-    PaymentMethod(id: 'cash', name: 'Cash', type: 'cash-like', color: '#FCA05A'),
-    PaymentMethod(id: 'first', name: 'First credit', type: 'credit', closingDay: 5, color: '#5A8BFC'),
-    PaymentMethod(id: 'debit', name: 'Debit', type: 'cash-like', color: '#FC5B9C'),
-    PaymentMethod(id: 'second', name: 'Second credit', type: 'credit', closingDay: 15, color: '#5AD4FC'),
-  ];
+  Future<List<PaymentMethod>> listPaymentMethods() async {
+    if (!available) throw StateError('Wallet unavailable');
+    return const [
+      PaymentMethod(id: 'cash', name: 'Cash', type: 'cash-like', color: '#FCA05A'),
+      PaymentMethod(id: 'first', name: 'First credit', type: 'credit', closingDay: 5, color: '#5A8BFC'),
+      PaymentMethod(id: 'debit', name: 'Debit', type: 'cash-like', color: '#FC5B9C'),
+      PaymentMethod(id: 'second', name: 'Second credit', type: 'credit', closingDay: 15, color: '#5AD4FC'),
+    ];
+  }
 }
 
 class _WalletRepository implements PaymentMethodRepository {

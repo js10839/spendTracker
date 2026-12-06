@@ -4,7 +4,6 @@ import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../home_format.dart';
-import '../home_preview_data.dart';
 
 /// 헤더에서 순서대로 보여 줄 금액 종류다.
 enum HomeTotalMode { spending, net, income }
@@ -17,7 +16,6 @@ class HomeHeader extends StatelessWidget {
     required this.income,
     required this.totalMode,
     required this.onTotalTap,
-    required this.card,
     required this.view,
     required this.month,
     required this.showSearch,
@@ -37,12 +35,12 @@ class HomeHeader extends StatelessWidget {
     this.liveFilterName,
     this.liveRangeLabel,
     this.liveSpendingLabel,
-    this.hideExampleTotals = false,
+    this.hideTotals = false,
     this.searchEnabled = true,
     this.totalsEnabled = true,
     this.onLightBackground,
   });
-  final int amount, income, card, view;
+  final int amount, income, view;
   final HomeTotalMode totalMode;
   final VoidCallback onTotalTap;
   final DateTime month;
@@ -58,7 +56,7 @@ class HomeHeader extends StatelessWidget {
       onCancelSearch;
   final ValueChanged<String> onSearchChanged;
   final String? liveFilterName, liveRangeLabel, liveSpendingLabel;
-  final bool hideExampleTotals;
+  final bool hideTotals;
   final bool searchEnabled;
   final bool totalsEnabled;
   final bool? onLightBackground;
@@ -94,7 +92,7 @@ class HomeHeader extends StatelessWidget {
                       children: [
                         Flexible(child: Text(
                       switch (totalMode) {
-                        HomeTotalMode.spending => liveSpendingLabel ?? (card == 0 ? 'Spent this month' : '8/5~9/4'),
+                        HomeTotalMode.spending => liveSpendingLabel ?? 'Spent this month',
                         HomeTotalMode.net => 'Total Spending + Income',
                         HomeTotalMode.income => 'Total Income',
                       },
@@ -126,7 +124,7 @@ class HomeHeader extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      hideExampleTotals ? '—' : formatHomeMoney(switch (totalMode) {
+                      hideTotals ? '—' : formatHomeMoney(switch (totalMode) {
                         HomeTotalMode.spending => amount,
                         HomeTotalMode.net => income - amount,
                         HomeTotalMode.income => income,
@@ -213,7 +211,7 @@ class HomeHeader extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(child: Text(
-                liveFilterName ?? HomePreviewData.cardNames[card],
+                liveFilterName ?? 'All',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodyLarge.copyWith(color: _lightHeader ? AppTokens.textInverse : AppTokens.textPrimary),
@@ -305,9 +303,7 @@ class HomeHeader extends StatelessWidget {
   );
 
   /// 헤더와 강조 표시에서 같은 월 문구를 사용한다.
-  String get _monthLabel => liveRangeLabel ?? (card == 0
-      ? '${homeMonths[month.month - 1]} ${month.year}'
-      : '${homeMonths[month.month - 1]} - ${homeMonths[month.month % 12]} ${month.year}');
+  String get _monthLabel => liveRangeLabel ?? '${homeMonths[month.month - 1]} ${month.year}';
 
   /// 원형 검색 버튼은 헤더 배경에 맞는 아이콘 색을 사용한다.
   Widget _searchButton() => InkWell(

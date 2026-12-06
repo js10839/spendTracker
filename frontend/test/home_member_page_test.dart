@@ -9,6 +9,7 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
+import 'package:spending_tracker/design_system/components.dart' show AppDestructiveWarningBadge;
 import 'package:spending_tracker/home/home_page.dart';
 
 import 'support/calendar_fixtures.dart';
@@ -20,6 +21,7 @@ void main() {
     final source = FakeCalendarDataSource();
     final requests = <String>[];
     var deleted = false;
+    var failDelete = true;
     source.loader = (request) async {
       final json = calendarJson();
       if (!deleted) (json['days'] as List)[19] = detailedDayJson();
@@ -28,6 +30,7 @@ void main() {
     final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
       if (request.method == 'DELETE' || request.url.path.endsWith('/undo-delete')) {
         requests.add('${request.method} ${request.url.path}');
+        if (request.method == 'DELETE' && failDelete) return http.Response('{}', 500);
         deleted = request.method == 'DELETE';
         return http.Response('', 204);
       }
@@ -48,16 +51,30 @@ void main() {
     await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
     await tester.pumpAndSettle();
     expect(find.text('Delete this expense?'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
+    expect(tester.getSize(find.byType(AppDestructiveWarningBadge)), const Size.square(56));
+    expect(find.text('Cafe · \$6.50 on Oct 20 will be removed from your calendar and totals.'), findsOneWidget);
+    await tester.tap(find.text('No, keep it'));
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    await tester.drag(merchant, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes, delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to delete this expense. Please try again.'), findsOneWidget);
+    expect(merchant, findsOneWidget);
+    failDelete = false;
+    await tester.tap(find.text('Yes, delete'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(requests, ['DELETE /ledgers/personal/transactions/purchase']);
+    expect(requests, ['DELETE /ledgers/personal/transactions/purchase', 'DELETE /ledgers/personal/transactions/purchase']);
     expect(find.text('Undo'), findsOneWidget);
     expect(merchant, findsNothing);
     await tester.tap(find.text('Undo'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(requests, ['DELETE /ledgers/personal/transactions/purchase', 'POST /ledgers/personal/transactions/purchase/undo-delete']);
+    expect(requests, ['DELETE /ledgers/personal/transactions/purchase', 'DELETE /ledgers/personal/transactions/purchase', 'POST /ledgers/personal/transactions/purchase/undo-delete']);
     expect(merchant, findsOneWidget);
   });
 
@@ -68,7 +85,9 @@ void main() {
     final patches = <String>[];
     final searches = <Uri>[];
     var secondMemo = 'Second note';
+    var calendarUnavailable = true;
     source.loader = (request) async {
+      if (calendarUnavailable) throw StateError('Calendar unavailable');
       if (request.paymentMethodId == 'chase') {
         return CalendarPeriod.fromJson(calendarJson(start: '2026-10-13', end: '2026-11-12', card: 'chase'));
       }
@@ -99,6 +118,11 @@ void main() {
     CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: source);
     addTearDown(() => CalendarAccess.instance = oldAccess);
     await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to load your calendar.'), findsOneWidget);
+    expect(find.byKey(const Key('home-day-summary')), findsNothing);
+    calendarUnavailable = false;
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('\$812.45'), findsNothing);
     expect(source.requests.last.paymentMethodId, isNull);

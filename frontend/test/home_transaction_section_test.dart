@@ -14,7 +14,7 @@ Widget _fixture(List<HomeTransactionData> transactions, {double sidePadding = 0}
   final expanded = <int>{};
   return MaterialApp(home: Scaffold(body: Padding(padding: EdgeInsets.symmetric(horizontal: sidePadding), child: StatefulBuilder(builder: (context, setState) => HomeTransactionSection(
     selectedDate: DateTime(2026, 8, 24), transactions: transactions, isToday: true, view: 1,
-    expanded: dayExpanded, expandedTransactions: expanded, merchantNotes: const {},
+    expanded: dayExpanded, expandedTransactions: expanded,
     onExpand: () => setState(() => dayExpanded = true), onCollapse: () => setState(() => dayExpanded = false),
     onCollapseAll: () => setState(expanded.clear),
     onToggleTransaction: (index) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),
@@ -71,7 +71,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const Key('home-day-summary'))).height, initialHeight);
     expect(find.byKey(const Key('home-swipe-Edit expense')), findsOneWidget);
-    expect(find.byKey(const Key('home-swipe-Delete expense')), findsOneWidget);
+    final deleteAction = find.byKey(const Key('home-swipe-Delete expense'));
+    final trash = find.descendant(of: deleteAction, matching: find.byType(AppTrashIcon));
+    expect(tester.getSize(deleteAction), const Size.square(40));
+    expect(tester.widget<AppTrashIcon>(trash).color, AppTokens.textInverse);
     await tester.tap(find.byKey(const Key('home-swipe-Edit expense')));
     await tester.pumpAndSettle();
     expect(find.text('A'), findsOneWidget);

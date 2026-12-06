@@ -15,7 +15,7 @@ void main() {
     final search = TextEditingController();
     addTearDown(search.dispose);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeHeader(
-      amount: 0, income: 0, totalMode: HomeTotalMode.spending, onTotalTap: () {}, card: 1, view: 1,
+      amount: 0, income: 0, totalMode: HomeTotalMode.spending, onTotalTap: () {}, view: 1,
       month: DateTime(2026, 12), showSearch: false, search: search,
       filterLink: LayerLink(), monthLink: LayerLink(), filterAnchorKey: GlobalKey(), monthAnchorKey: GlobalKey(), monthControlWidth: 0,
       onViewChanged: (_) {}, onOpenFilter: () {}, onOpenMonthPicker: () {}, onMoveMonth: (_) {}, onOpenSearch: () {}, onCancelSearch: () {}, onSearchChanged: (_) {},

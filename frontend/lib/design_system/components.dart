@@ -39,6 +39,18 @@ enum AppCardBadgeSize { small, medium, large }
 
 enum AppInfoCardTone { neutral, brand, income, warning, danger }
 
+/// 거래와 계정 삭제 확인 화면의 경고 아이콘 배지다.
+class AppDestructiveWarningBadge extends StatelessWidget {
+  const AppDestructiveWarningBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+    radius: AppRadius.xl,
+    backgroundColor: AppTokens.surface,
+    child: SvgPicture.asset('assets/icons/alert.svg', width: 24, height: 24, excludeFromSemantics: true),
+  );
+}
+
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,

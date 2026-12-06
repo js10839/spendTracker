@@ -7,6 +7,10 @@ import 'package:spending_tracker/data/receipts/receipt_repository.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/receipt_review_page.dart';
 import 'package:spending_tracker/home/receipt_scan_page.dart';
+import 'package:spending_tracker/models/manual_transaction.dart';
+
+import 'support/home_fixtures.dart';
+
 
 void main() {
   setUpAll(() async {
@@ -26,6 +30,7 @@ void main() {
     'receipt review matches design and checks edited amounts against original total',
     (tester) async {
       setSize(tester);
+      final date = DateTime(2026, 8, 24);
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
@@ -33,7 +38,26 @@ void main() {
               size: Size(402, 874),
               padding: EdgeInsets.only(top: 62, bottom: 34),
             ),
-            child: ReceiptReviewPage(date: DateTime(2026, 8, 24)),
+            child: ReceiptReviewPage(
+              date: date,
+              initialValue: ManualTransaction(
+                date: date,
+                paymentMethodId: HomeFixtureData.paymentMethods.first.id,
+                merchant: 'Trader Joe’s',
+                items: const [
+                  ManualTransactionItem(name: 'Chicken thighs', categoryId: 'grocery', amountCents: 899),
+                  ManualTransactionItem(name: 'Dish soap', categoryId: 'living', amountCents: 329),
+                  ManualTransactionItem(name: 'Flower bouquet', categoryId: 'etc', amountCents: 599),
+                ],
+                taxCents: 146,
+                tipCents: 0,
+                memo: '',
+              ),
+              receiptTotalCents: 1973,
+              methods: HomeFixtureData.paymentMethods,
+              categories: const {'grocery': 'Food', 'living': 'Living', 'etc': 'Etc'},
+              onSave: (_) async {},
+            ),
           ),
         ),
       );
@@ -42,14 +66,6 @@ void main() {
       expect(find.text('✦ AI sorted'), findsOneWidget);
       expect(find.text('Matches the receipt total'), findsOneWidget);
       expect(find.text('Save \$19.73'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('receipt-save')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('This is a sample receipt. Capture a receipt before saving.'),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('receipt-review-page')), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const Key('receipt-item-amount-0')),
@@ -66,7 +82,7 @@ void main() {
     },
   );
 
-  testWidgets('Guest scan opens photo selection without sign in', (
+  testWidgets('게스트 영수증 스캔은 사진 선택 전에 가입을 안내한다', (
     tester,
   ) async {
     setSize(tester);
@@ -86,11 +102,9 @@ void main() {
     await tester.tap(find.byKey(const Key('bottom-navigation-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-add-scanReceipt')));
-    // The native gallery stays open until the user selects or cancels.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Sign in to scan a receipt.'), findsNothing);
-    expect(find.byType(ReceiptScanPage), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Create an account to save'), findsOneWidget);
+    expect(find.byType(ReceiptScanPage), findsNothing);
     expect(find.byKey(const Key('receipt-review-page')), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

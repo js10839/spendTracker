@@ -15,6 +15,9 @@ import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/manual_entry_page.dart';
 import 'package:spending_tracker/home/widgets/receipt_editor.dart';
 
+import 'support/home_fixtures.dart';
+
+
 void main() {
   final method = CalendarPaymentMethod(
     id: 'card-1',
@@ -383,7 +386,8 @@ void main() {
   testWidgets('Enter manually 메뉴에서 입력 화면을 열고 뒤로 돌아온다', (tester) async {
     setSize(tester, const Size(402, 874));
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
-    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    installHomeFixture();
+    await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bottom-navigation-add')));
     await tester.pumpAndSettle();

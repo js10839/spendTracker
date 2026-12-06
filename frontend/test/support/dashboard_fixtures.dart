@@ -1,8 +1,12 @@
-import '../home/home_preview_data.dart';
-import 'dashboard_models.dart';
-import 'dashboard_repository.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spending_tracker/api/api_client.dart';
+import 'package:spending_tracker/dashboard/dashboard_models.dart';
+import 'package:spending_tracker/dashboard/dashboard_repository.dart';
 
-typedef DashboardPreviewTransaction = ({
+import 'home_fixtures.dart';
+
+typedef DashboardFixtureTransaction = ({
   DateTime date,
   int card,
   String merchant,
@@ -11,11 +15,8 @@ typedef DashboardPreviewTransaction = ({
 
 /// Local monthly-chart samples, independent of Supabase, login, and the API.
 ///
-/// Fixed at August 31, 2026 so the whole month can be previewed. Card indices,
-/// names and colors follow HomePreviewData; these are a separate transaction set
-/// and do not change or reconcile the existing Home screen's example totals.
-/// Aggregation here is only for the prototype; real charts use backend totals.
-abstract final class DashboardPreviewData {
+/// 월별 막대와 결제수단의 합계가 일치하는지 고정 거래로 검증한다.
+abstract final class DashboardFixtureData {
   static final asOf = DateTime(2026, 8, 31);
   static final month = DateTime(2026, 8);
 
@@ -41,7 +42,7 @@ abstract final class DashboardPreviewData {
   ];
 
   /// Deterministic purchases: 2–4 per active day and two empty days.
-  static final transactions = List<DashboardPreviewTransaction>.unmodifiable([
+  static final transactions = List<DashboardFixtureTransaction>.unmodifiable([
     for (var day = 1; day <= 31; day++)
       if (day != 7 && day != 21)
         for (var purchase = 0; purchase < 2 + day % 3; purchase++)
@@ -77,8 +78,8 @@ abstract final class DashboardPreviewData {
     }
     final cards = totals.keys.toList()
       ..sort(
-        (a, b) => HomePreviewData.cardNames[a].compareTo(
-          HomePreviewData.cardNames[b],
+        (a, b) => HomeFixtureData.cardNames[a].compareTo(
+          HomeFixtureData.cardNames[b],
         ),
       );
     return {
@@ -88,9 +89,9 @@ abstract final class DashboardPreviewData {
         for (final card in cards)
           {
             'payment_method_id': paymentMethodIds[card - 1],
-            'name': HomePreviewData.cardNames[card],
+            'name': HomeFixtureData.cardNames[card],
             'color':
-                '#${HomePreviewData.cardColors[card].toARGB32().toRadixString(16).substring(2).toUpperCase()}',
+                '#${HomeFixtureData.cardColors[card].toARGB32().toRadixString(16).substring(2).toUpperCase()}',
             'total_cents': totals[card]!,
           },
       ],
@@ -98,16 +99,16 @@ abstract final class DashboardPreviewData {
   }
 }
 
-final dashboardGuestToday = DateTime.utc(2026, 8, 24);
+final dashboardFixtureToday = DateTime.utc(2026, 8, 24);
 
-Iterable<DashboardPreviewTransaction> _guestPurchases(DateTime month) sync* {
+Iterable<DashboardFixtureTransaction> _fixturePurchases(DateTime month) sync* {
   final total = month.year == 2026 ? _guestSpending[month.month] : null;
   if (total == null) return;
 
   final lastDay = month.month == 8
       ? 24
       : DateTime.utc(month.year, month.month + 1, 0).day;
-  final entries = DashboardPreviewData.transactions
+  final entries = DashboardFixtureData.transactions
       .where((entry) => entry.date.day <= lastDay)
       .toList();
   final weight = entries.fold<int>(0, (sum, entry) => sum + entry.cents);
@@ -127,11 +128,12 @@ Iterable<DashboardPreviewTransaction> _guestPurchases(DateTime month) sync* {
   }
 }
 
-final _guestRollingStart = dashboardRollingStart(dashboardGuestToday);
+final _fixtureRollingStart = dashboardRollingStart(dashboardFixtureToday);
 final _guestRollingPurchases = [
-  ..._guestPurchases(DateTime.utc(2026, 7))
-      .where((entry) => !entry.date.isBefore(_guestRollingStart)),
-  ..._guestPurchases(DateTime.utc(2026, 8)),
+  ..._fixturePurchases(
+    DateTime.utc(2026, 7),
+  ).where((entry) => !entry.date.isBefore(_fixtureRollingStart)),
+  ..._fixturePurchases(DateTime.utc(2026, 8)),
 ];
 
 DashboardBucket _guestBucket(DateTime date, Map<int, int> totals) =>
@@ -139,19 +141,19 @@ DashboardBucket _guestBucket(DateTime date, Map<int, int> totals) =>
       date: date,
       cents: totals.values.fold(0, (sum, cents) => sum + cents),
       paymentMethods: {
-        for (final (index, id) in DashboardPreviewData.paymentMethodIds.indexed)
+        for (final (index, id) in DashboardFixtureData.paymentMethodIds.indexed)
           if (totals[index + 1] case final cents?)
             id: (
-              name: HomePreviewData.cardNames[index + 1],
+              name: HomeFixtureData.cardNames[index + 1],
               cents: cents,
-              color: HomePreviewData.cardColors[index + 1],
+              color: HomeFixtureData.cardColors[index + 1],
             ),
       },
     );
 
 DashboardBucket _guestMonthBucket(DateTime month) {
   final totals = <int, int>{};
-  for (final purchase in _guestPurchases(month)) {
+  for (final purchase in _fixturePurchases(month)) {
     totals.update(
       purchase.card,
       (cents) => cents + purchase.cents,
@@ -166,18 +168,21 @@ final _guestYearlyBuckets = List<DashboardBucket>.unmodifiable([
     _guestMonthBucket(DateTime.utc(2026, number)),
 ]);
 
-DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
+DashboardSummary dashboardFixtureSummary(
+  DateTime month, {
+  bool rolling = false,
+}) {
   final start = rolling
-      ? _guestRollingStart
+      ? _fixtureRollingStart
       : DateTime.utc(month.year, month.month);
   final end = rolling
-      ? dashboardGuestToday
+      ? dashboardFixtureToday
       : DateTime.utc(month.year, month.month + 1, 0);
   final totals = <int, int>{};
   final categories = <String, int>{};
   final days = <DateTime, Map<int, int>>{};
   for (final entry
-      in rolling ? _guestRollingPurchases : _guestPurchases(month)) {
+      in rolling ? _guestRollingPurchases : _fixturePurchases(month)) {
     totals.update(
       entry.card,
       (value) => value + entry.cents,
@@ -216,16 +221,16 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
     ),
     statements: [
       DashboardStatement(
-        name: HomePreviewData.cardNames[1],
-        color: HomePreviewData.cardColors[1],
+        name: HomeFixtureData.cardNames[1],
+        color: HomeFixtureData.cardColors[1],
         totalCents: 48230,
         start: DateTime.utc(2026, 8, 6),
         end: DateTime.utc(2026, 9, 5),
         spentThrough: DateTime.utc(2026, 8, 24),
       ),
       DashboardStatement(
-        name: HomePreviewData.cardNames[2],
-        color: HomePreviewData.cardColors[2],
+        name: HomeFixtureData.cardNames[2],
+        color: HomeFixtureData.cardColors[2],
         totalCents: 9620,
         start: DateTime.utc(2026, 8, 16),
         end: DateTime.utc(2026, 9, 15),
@@ -249,9 +254,9 @@ DashboardSummary dashboardGuestSummary(DateTime month, {bool rolling = false}) {
     paymentMethods: [
       for (final entry in sortedMethods)
         (
-          name: HomePreviewData.cardNames[entry.key],
+          name: HomeFixtureData.cardNames[entry.key],
           cents: entry.value,
-          color: HomePreviewData.cardColors[entry.key],
+          color: HomeFixtureData.cardColors[entry.key],
         ),
     ],
     categories: [
@@ -274,7 +279,37 @@ const _guestSpending = {
   8: 81245,
 };
 
-Map<DateTime, int> dashboardGuestIncome() => {
+Map<DateTime, int> dashboardFixtureIncome() => {
   for (var month = 3; month <= 7; month++) DateTime.utc(2026, month): 240000,
   DateTime.utc(2026, 8): 76745,
 };
+
+/// 테스트 화면에서 회원 조회를 고정된 거래 데이터로 대체한다.
+void installDashboardFixture() {
+  final previous = DashboardRepository.instance;
+  final api = ApiClient(
+    baseUrl: Uri.parse('https://example.test'),
+    accessToken: () => null,
+  );
+  DashboardRepository.instance = _DashboardFixtureRepository(api);
+  addTearDown(() {
+    DashboardRepository.instance = previous;
+    api.close();
+  });
+}
+
+class _DashboardFixtureRepository extends DashboardRepository {
+  const _DashboardFixtureRepository(super.api);
+
+  @override
+  Future<DashboardSummary> load(DateTime today, {DateTime? month}) =>
+      SynchronousFuture(dashboardFixtureSummary(month ?? today));
+
+  @override
+  Future<DashboardSummary> loadPast30Days(DateTime today) =>
+      SynchronousFuture(dashboardFixtureSummary(today, rolling: true));
+
+  @override
+  Future<Map<DateTime, int>> loadReceivedIncome(DateTime today) =>
+      SynchronousFuture(dashboardFixtureIncome());
+}

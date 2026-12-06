@@ -23,6 +23,16 @@ class TransactionRepository {
     }
   }
 
+  /// 거래와 최종 품목 목록을 수정하고 서버에서 같은 거래를 반환했는지 확인한다.
+  Future<void> update(String ledgerId, String transactionId, ManualTransaction transaction) async {
+    final result = await api.putJson([
+      'ledgers', ledgerId, 'transactions', transactionId,
+    ], body: transaction.toJson());
+    if (result is! Map<String, dynamic> || result['id'] != transactionId) {
+      throw const FormatException('Invalid transaction update response');
+    }
+  }
+
   /// 가계부 거래를 삭제한다.
   Future<void> delete(String ledgerId, String transactionId) async {
     await api.deleteJson(['ledgers', ledgerId, 'transactions', transactionId]);

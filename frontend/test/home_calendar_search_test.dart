@@ -11,7 +11,7 @@ void main() {
     ((json['days'] as List)[11] as Map<String, dynamic>)['closing_cards'] = [((json['cards'] as List).first)];
     final state = CalendarState(selectedDate: DateTime.utc(2026, 10, 11), period: CalendarPeriod.fromJson(json));
     var selected = DateTime(2026, 10, 11);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) => HomeCalendar(month: DateTime(2026, 10), selectedDate: selected, card: 0, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (date) => setState(() => selected = date))))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) => HomeCalendar(month: DateTime(2026, 10), selectedDate: selected, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (date) => setState(() => selected = date))))));
     final first = find.byKey(const Key('home-selected-2026-10-11'));
     final decoration = tester.widget<DecoratedBox>(first).decoration as BoxDecoration;
     expect((decoration.border! as Border).top.color, AppPalette.accentBlue);
@@ -27,7 +27,7 @@ void main() {
     final now = DateTime.now();
     final json = calendarJson(start: '${now.year}-${now.month.toString().padLeft(2, '0')}-01', end: '${DateTime(now.year, now.month + 1, 0).year}-${DateTime(now.year, now.month + 1, 0).month.toString().padLeft(2, '0')}-${DateTime(now.year, now.month + 1, 0).day}');
     final state = CalendarState(selectedDate: now, period: CalendarPeriod.fromJson(json));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: now, selectedDate: now, card: 0, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: now, selectedDate: now, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
     expect(find.byKey(Key('home-selected-${now.year}-${now.month}-${now.day}')), findsNothing);
   });
 
@@ -37,7 +37,7 @@ void main() {
     day['closing_cards'] = [((json['cards'] as List).first)];
     final state = CalendarState(selectedDate: DateTime.utc(2026, 10, 20), period: CalendarPeriod.fromJson(json));
     final selected = <DateTime>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: DateTime(2026, 10), selectedDate: DateTime(2026, 10, 20), card: 0, view: 1, showSearch: true, search: 'coffee', liveState: state, matchedDates: {DateTime.utc(2026, 10, 20)}, onDateSelected: selected.add))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: DateTime(2026, 10), selectedDate: DateTime(2026, 10, 20), view: 1, showSearch: true, search: 'coffee', liveState: state, matchedDates: {DateTime.utc(2026, 10, 20)}, onDateSelected: selected.add))));
     final matched = find.byKey(const Key('home-day-2026-10-20'));
     final closing = find.byKey(const Key('home-day-2026-10-12'));
     Opacity opacity(Finder finder) => tester.widget<Opacity>(find.ancestor(of: finder, matching: find.byType(Opacity)).first);

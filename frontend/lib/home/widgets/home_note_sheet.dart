@@ -76,11 +76,7 @@ class _HomeNoteSheetState extends State<HomeNoteSheet> {
   Widget build(BuildContext context) {
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     final date = widget.date;
-    // 현재 홈의 예시 날짜는 Figma에 표시된 요일 문구를 그대로 사용한다.
-    final dateLabel = date.year == 2026 && date.month == 8 && date.day == 24
-        ? 'Tue, Aug 24'
-        : '${_weekdays[date.weekday % 7]}, ${_months[date.month - 1]} ${date.day}';
-
+    final dateLabel = '${_weekdays[date.weekday % 7]}, ${_months[date.month - 1]} ${date.day}';
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: AppTokens.background,

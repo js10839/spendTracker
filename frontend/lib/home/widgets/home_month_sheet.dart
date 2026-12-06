@@ -10,12 +10,10 @@ class HomeMonthSheet extends StatefulWidget {
     super.key,
     required this.initialMonth,
     required this.maxHeight,
-    this.showPreviewTotals = true,
   });
 
   final DateTime initialMonth;
   final double maxHeight;
-  final bool showPreviewTotals;
 
   @override
   /// 현재 표시 월을 시트의 임시 선택값으로 사용한다.
@@ -39,12 +37,6 @@ class _HomeMonthSheetState extends State<HomeMonthSheet> {
     'Nov',
     'Dec',
   ];
-  static const _previewTotals = <int, String>{
-    6: '\$1,034',
-    7: '\$1,187',
-    8: '\$812',
-  };
-
   @override
   /// 시트를 닫기 전까지 기존 달력 월은 유지한다.
   void initState() {
@@ -214,10 +206,9 @@ class _HomeMonthSheetState extends State<HomeMonthSheet> {
     ),
   );
 
-  /// 미래 월도 선택 가능하게 두고 예시 금액은 2026년의 해당 월에만 보여준다.
+  /// 월 선택 상태를 강조하고 미래 월도 선택할 수 있게 한다.
   Widget _monthTile(int month) {
     final selected = _selected.month == month;
-    final previewTotal = widget.showPreviewTotals && _selected.year == 2026 ? _previewTotals[month] : null;
     return Material(
       key: Key('home-month-$month'),
       color: selected ? AppTokens.brandPurple : AppTokens.surface,
@@ -240,17 +231,6 @@ class _HomeMonthSheetState extends State<HomeMonthSheet> {
                       : AppTokens.textPrimary,
                 ),
               ),
-              if (previewTotal != null) ...[
-                const SizedBox(height: 3),
-                Text(
-                  previewTotal,
-                  style: AppTypography.caption.copyWith(
-                    color: selected
-                        ? AppTokens.background
-                        : AppTokens.textSecondary,
-                  ),
-                ),
-              ],
             ],
           ),
         ),

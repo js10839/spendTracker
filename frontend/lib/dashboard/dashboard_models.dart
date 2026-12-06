@@ -53,6 +53,9 @@ class DashboardSummary {
     required this.categories,
   });
 
+  /// 결제수단과 거래가 없는 대시보드의 기본 집계다.
+  const DashboardSummary.empty() : monthlySpendingCents = 0, rollingSpendingCents = 0, statements = const [], daily = const [], yearly = const [], paymentMethods = const [], categories = const [];
+
   final int monthlySpendingCents;
   final int rollingSpendingCents;
   final List<DashboardStatement> statements;

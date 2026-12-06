@@ -11,20 +11,17 @@ class PaymentMethodSheet extends StatefulWidget {
     required this.methods,
     required this.maxHeight,
     this.selectedId,
-    this.showAddNew = false,
   });
 
   final List<CalendarPaymentMethod> methods;
   final String? selectedId;
   final double maxHeight;
-  final bool showAddNew;
 
   static Future<CalendarPaymentMethod?> show(
     BuildContext context, {
     required List<CalendarPaymentMethod> methods,
     required double maxHeight,
     String? selectedId,
-    bool showAddNew = false,
   }) => showModalBottomSheet<CalendarPaymentMethod>(
     context: context,
     isScrollControlled: true,
@@ -36,7 +33,6 @@ class PaymentMethodSheet extends StatefulWidget {
       methods: methods,
       maxHeight: maxHeight,
       selectedId: selectedId,
-      showAddNew: showAddNew,
     ),
   );
 
@@ -106,29 +102,6 @@ class _PaymentMethodSheetState extends State<PaymentMethodSheet> {
                 runSpacing: 8,
                 children: [
                   for (final method in _methods) _chip(method),
-                  if (widget.showAddNew)
-                    Material(
-                      color: AppTokens.background,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        key: const Key('payment-method-add-new'),
-                        // TODO: 새 결제수단 생성 화면 구현 후 연결한다.
-                        onTap: null,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 9.6,
-                          ),
-                          child: Text(
-                            '+ Add new',
-                            style: AppTypography.labelMedium.copyWith(
-                              color: AppTokens.brandPurple,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
               if (_methods.isEmpty)

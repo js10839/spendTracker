@@ -19,6 +19,9 @@ class TransactionSearchItem {
 
 /// 서버가 제공한 검색 합계와 일치 날짜를 그대로 보관한다.
 class TransactionSearchResult {
+  /// 검색할 거래가 없는 경우에도 같은 결과 UI를 표시한다.
+  const TransactionSearchResult.empty() : dates = const {}, itemCount = 0, storeCount = 0, totalCents = 0, items = const [];
+
   TransactionSearchResult.fromJson(Map<String, dynamic> json)
       : dates = (json['matched_dates'] as List).map((date) => parseCalendarDate(date as String)).toSet(),
         itemCount = json['item_count'] as int,

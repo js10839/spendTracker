@@ -42,6 +42,7 @@ void main() {
     expect(find.text('Scan a receipt'), findsOneWidget);
     expect(find.text('Enter manually'), findsOneWidget);
     expect(find.text('Add income'), findsOneWidget);
+    expect(find.textContaining('left'), findsNothing);
     final now = DateTime.now();
     const months = [
       'Jan',
@@ -75,11 +76,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-add-addIncome')));
     await tester.pumpAndSettle();
-    expect(find.byType(IncomeFormPage), findsOneWidget);
+    expect(find.byType(IncomeFormPage), findsNothing);
+    expect(find.text('Create an account to save'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('네 탭의 +는 같은 추가 시트를 열고 취소하면 원래 탭으로 돌아온다', (tester) async {
+  testWidgets('게스트 네 탭의 +는 입력 전에 같은 가입 안내를 연다', (tester) async {
     setSize(tester, const Size(402, 874));
     SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
     appRouter.go('/', extra: const GuestHomeAccess());
@@ -99,8 +101,8 @@ void main() {
       final action = index == 3 ? HomeAddAction.addIncome : HomeAddAction.enterManually;
       await tester.tap(find.byKey(ValueKey('home-add-${action.name}')));
       await tester.pumpAndSettle();
-      expect(find.byType(index == 3 ? IncomeFormPage : ManualEntryPage), findsOneWidget);
-      expect(nav.hitTestable(), findsNothing);
+      expect(find.text('Create an account to save'), findsOneWidget);
+      expect(find.byType(index == 3 ? IncomeFormPage : ManualEntryPage), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, index);

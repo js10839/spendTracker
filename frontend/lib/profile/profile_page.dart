@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_service.dart';
@@ -308,15 +307,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: AppTokens.surface,
-                    child: SvgPicture.asset(
-                      'assets/icons/alert.svg',
-                      width: 24,
-                      height: 24,
-                    ),
-                  ),
+                  const AppDestructiveWarningBadge(),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Delete your account?',
