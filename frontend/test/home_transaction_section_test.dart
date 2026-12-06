@@ -71,7 +71,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byKey(const Key('home-day-summary'))).height, initialHeight);
     expect(find.byKey(const Key('home-swipe-Edit expense')), findsOneWidget);
-    expect(find.byKey(const Key('home-swipe-Delete expense')), findsOneWidget);
+    final deleteAction = find.byKey(const Key('home-swipe-Delete expense'));
+    final trash = find.descendant(of: deleteAction, matching: find.byType(AppTrashIcon));
+    expect(tester.getSize(deleteAction), const Size.square(40));
+    expect(tester.widget<AppTrashIcon>(trash).color, AppTokens.textInverse);
     await tester.tap(find.byKey(const Key('home-swipe-Edit expense')));
     await tester.pumpAndSettle();
     expect(find.text('A'), findsOneWidget);

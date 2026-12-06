@@ -9,6 +9,7 @@ import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/profile/profile_page.dart';
 import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
+import 'package:spending_tracker/design_system/components.dart' show AppDestructiveWarningBadge;
 
 /// 사용량 응답과 일시적인 조회 실패를 제어한다.
 class _QuotaUsers implements UserRepository, ReceiptQuotaRepository, AccountDeletionRepository {
@@ -72,6 +73,7 @@ void main() {
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
     expect(find.text('Delete your account?'), findsOneWidget);
+    expect(tester.getSize(find.byType(AppDestructiveWarningBadge)), const Size.square(56));
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.text('Delete your account?'), findsNothing);
