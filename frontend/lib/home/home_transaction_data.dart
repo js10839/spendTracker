@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../calendar/calendar_models.dart';
 import '../design_system/tokens.dart';
+import '../models/manual_transaction.dart';
 import 'home_preview_data.dart';
 import 'home_transaction_models.dart';
 
@@ -30,6 +31,24 @@ List<HomeTransactionData> memberHomeTransactions(CalendarDay? day, List<Calendar
     ],
   )];
 }
+
+/// 표시용 Tax·Tip 행과 구분해 편집 폼에 서버의 품목 ID를 전달한다.
+ManualTransaction memberExpenseDraft(CalendarTransaction transaction) => ManualTransaction(
+  date: transaction.date,
+  paymentMethodId: transaction.paymentMethodId,
+  merchant: transaction.merchant ?? '',
+  items: [
+    for (final item in transaction.items) ManualTransactionItem(
+      id: item.id,
+      name: item.name,
+      categoryId: item.categoryId,
+      amountCents: item.amountCents,
+    ),
+  ],
+  taxCents: transaction.taxCents,
+  tipCents: transaction.tipCents,
+  memo: transaction.memo ?? '',
+);
 
 /// 서버에서 반환된 색상과 이름만 사용해 결제수단을 표현한다.
 HomeTransactionMethod _memberMethod(String id, CalendarPaymentMethod? method) {

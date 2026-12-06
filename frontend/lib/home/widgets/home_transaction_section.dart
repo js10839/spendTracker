@@ -24,6 +24,7 @@ class HomeTransactionSection extends StatelessWidget {
     required this.onCollapseAll,
     required this.onToggleTransaction,
     required this.onOpenNoteEditor,
+    this.onEditTransaction,
     this.onDeleteTransaction,
     this.showSwipeHint = false,
     this.onSwipeHintFinished,
@@ -41,6 +42,7 @@ class HomeTransactionSection extends StatelessWidget {
   final VoidCallback onExpand, onCollapse, onCollapseAll;
   final ValueChanged<int> onToggleTransaction;
   final ValueChanged<HomeTransactionData> onOpenNoteEditor;
+  final ValueChanged<HomeTransactionData>? onEditTransaction;
   final ValueChanged<HomeTransactionData>? onDeleteTransaction;
   final bool showSwipeHint;
   final VoidCallback? onSwipeHintFinished;
@@ -262,9 +264,7 @@ class HomeTransactionSection extends StatelessWidget {
           showHint: showSwipeHint && index == 0,
           onHintFinished: onSwipeHintFinished,
           actions: [
-            _swipeAction('Edit expense', const AppIcon(AppIconData.pencilChubby, size: 20, color: AppTokens.textPrimary), AppTokens.surface, () {
-              // TODO: 팀원이 만든 공통 거래 입력 화면을 수정 모드로 연결한다.
-            }),
+            _swipeAction('Edit expense', const AppIcon(AppIconData.pencilChubby, size: 20, color: AppTokens.textPrimary), AppTokens.surface, () => onEditTransaction?.call(transaction)),
             const SizedBox(width: 6),
             _swipeAction('Delete expense', const AppTrashIcon(), AppTokens.statusDanger, () => onDeleteTransaction?.call(transaction)),
           ],

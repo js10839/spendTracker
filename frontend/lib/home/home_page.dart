@@ -11,6 +11,7 @@ import '../calendar/calendar_models.dart';
 import '../calendar/calendar_dates.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
+import '../models/manual_transaction.dart';
 import '../models/transaction_search.dart';
 import '../navigation/expense_changes.dart';
 import '../navigation/main_tab_navigation.dart';
@@ -19,6 +20,7 @@ import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
 import '../navigation/income_changes.dart';
 import 'home_format.dart';
+import 'expense_edit_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
@@ -26,6 +28,7 @@ import 'home_preview_data.dart';
 import 'home_transaction_data.dart';
 import 'home_transaction_models.dart';
 import 'widgets/home_search_results.dart';
+import 'widgets/expense_delete_dialog.dart';
 import 'widgets/home_transaction_section.dart';
 import 'widgets/home_filter_sheet.dart';
 import 'widgets/home_month_sheet.dart';
@@ -59,7 +62,7 @@ class _HomePageState extends State<HomePage> {
   int _searchRequest = 0;
   bool _searchLoading = false;
   bool _searchFailed = false;
-  bool _deletingTransaction = false;
+  bool _deleteDialogOpen = false;
   String? _searchPeriodKey;
   String? _searchTransactionId;
   DateTime _month = DateTime(2026, 8);
@@ -628,6 +631,7 @@ class _HomePageState extends State<HomePage> {
                 }
               }),
               onOpenNoteEditor: _openNoteEditor,
+              onEditTransaction: widget.isMember ? _openEditExpense : null,
               onDeleteTransaction: _confirmDeleteTransaction,
               showSwipeHint: _showSwipeHint && _expanded,
               onSwipeHintFinished: _finishSwipeHint,
@@ -640,37 +644,56 @@ class _HomePageState extends State<HomePage> {
   /// 삭제되지 않은 예시 거래를 원래 ID 그대로 반환한다.
   List<HomeTransactionData> _activePreviewTransactions(DateTime date, int card) => previewHomeTransactions(date, card).where((transaction) => !_deletedPreviewTransactions.contains((DateUtils.dateOnly(date), transaction.id))).toList();
 
-  /// 선택한 거래의 삭제 여부를 확인한다.
-  Future<void> _confirmDeleteTransaction(HomeTransactionData transaction) async {
-    if (_deletingTransaction) return;
-    final date = widget.isMember ? _calendarState!.selectedDate : _selectedDate;
-    final weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AppMessageDialog(
-      title: 'Delete this expense?',
-      description: '${transaction.merchant} · ${transaction.itemCount} items · ${formatHomeMoney(transaction.cents)} will be removed from ${weekdays[date.weekday - 1]}, ${homeMonths[date.month - 1]} ${date.day}.',
-      horizontalActions: true,
-      actions: [
-        AppButton(label: 'Cancel', variant: AppButtonVariant.surface, onPressed: () => Navigator.pop(dialogContext, false)),
-        AppButton(label: 'Delete', variant: AppButtonVariant.danger, onPressed: () => Navigator.pop(dialogContext, true)),
-      ],
-    ));
-    if (confirmed == true && mounted) await _deleteTransaction(transaction);
+  /// 선택한 거래 원본으로 공통 편집기를 열고 저장에 성공하면 집계를 갱신한다.
+  Future<void> _openEditExpense(HomeTransactionData transaction) async {
+    final controller = _calendarController;
+    final access = CalendarAccess.instance;
+    final state = controller?.state;
+    final original = state?.selectedDay?.transactions.where((item) => item.id == transaction.id).firstOrNull;
+    if (state == null || original == null || access == null) {
+      showAppToast(context, message: 'Unable to open this expense. Please try again.');
+      return;
+    }
+    final initial = memberExpenseDraft(original);
+    final saved = await Navigator.of(context, rootNavigator: true).push<ManualTransaction>(
+      MaterialPageRoute(builder: (_) => ExpenseEditPage(
+        initial: initial,
+        methods: state.paymentMethods,
+        categories: _categories,
+        onSave: (draft) => access.updateTransaction(original.ledgerId, original.id, draft),
+        onDelete: () => _confirmDeleteTransaction(transaction, date: initial.date),
+      )),
+    );
+    if (!mounted || saved == null) return;
+    setState(_expandedTransactions.clear);
+    notifyExpenseChanged();
   }
 
-  /// 서버 삭제 성공 시 목록을 갱신하고 복구 동작을 제공한다.
-  Future<void> _deleteTransaction(HomeTransactionData transaction) async {
-    if (_deletingTransaction) return;
-    _deletingTransaction = true;
+  /// 홈과 편집 화면에서 동일한 거래 삭제 모달과 Undo를 사용한다.
+  Future<bool> _confirmDeleteTransaction(HomeTransactionData transaction, {DateTime? date}) async {
+    if (_deleteDialogOpen) return false;
     final controller = _calendarController;
-    final date = DateUtils.dateOnly(widget.isMember ? _calendarState!.selectedDate : _selectedDate);
+    final access = CalendarAccess.instance;
+    if (widget.isMember && (controller == null || access == null)) return false;
+    final transactionDate = DateUtils.dateOnly(date ?? controller?.state.selectedDate ?? _selectedDate);
+    _deleteDialogOpen = true;
     try {
-      if (widget.isMember) {
-        await CalendarAccess.instance!.deleteTransaction(controller!.ledgerId, transaction.id);
-      } else {
-        _deletedPreviewTransactions.add((date, transaction.id));
-      }
-      if (!mounted) return;
-      setState(() { _expandedTransactions.clear(); if (_searchTransactionId == transaction.id) _searchTransactionId = null; });
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierColor: AppTokens.overlayDim,
+        builder: (_) => ExpenseDeleteDialog(
+          description: '${transaction.merchant} · ${formatHomeMoney(transaction.cents)} on ${homeMonths[transactionDate.month - 1]} ${transactionDate.day} will be removed from your calendar and totals.',
+          onDelete: () async {
+            if (widget.isMember) await access!.deleteTransaction(controller!.ledgerId, transaction.id);
+          },
+        ),
+      );
+      if (!mounted || confirmed != true) return false;
+      setState(() {
+        if (!widget.isMember) _deletedPreviewTransactions.add((transactionDate, transaction.id));
+        _expandedTransactions.clear();
+        if (_searchTransactionId == transaction.id) _searchTransactionId = null;
+      });
       final messenger = ScaffoldMessenger.of(context);
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(SnackBar(
@@ -682,14 +705,13 @@ class _HomePageState extends State<HomePage> {
         duration: const Duration(seconds: 4),
         content: AppToast(message: '${transaction.merchant} deleted · ${transaction.itemCount} items', actionLabel: 'Undo', actionColor: AppTokens.brandLime, onAction: () {
           messenger.hideCurrentSnackBar();
-          unawaited(_undoDeleteTransaction(transaction, date));
+          unawaited(_undoDeleteTransaction(transaction, transactionDate));
         }),
       ));
-      if (widget.isMember) await controller!.refresh();
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: const Text('Unable to delete this expense.'), action: SnackBarAction(label: 'Retry', onPressed: () => _deleteTransaction(transaction))));
+      if (widget.isMember) notifyExpenseChanged();
+      return true;
     } finally {
-      _deletingTransaction = false;
+      _deleteDialogOpen = false;
     }
   }
 
@@ -699,7 +721,7 @@ class _HomePageState extends State<HomePage> {
     try {
       if (widget.isMember) {
         await CalendarAccess.instance!.undoDeleteTransaction(controller!.ledgerId, transaction.id);
-        if (mounted) await controller.refresh();
+        if (mounted) notifyExpenseChanged();
       } else if (mounted) {
         setState(() => _deletedPreviewTransactions.remove((date, transaction.id)));
       }

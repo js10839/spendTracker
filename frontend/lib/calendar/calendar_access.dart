@@ -3,6 +3,7 @@ import '../data/categories/category_repository.dart';
 import '../data/transactions/transaction_repository.dart';
 import '../data/income/income_repository.dart';
 import '../models/income_models.dart';
+import '../models/manual_transaction.dart';
 import '../models/transaction_search.dart';
 import 'calendar_controller.dart';
 import 'calendar_data_source.dart';
@@ -24,6 +25,9 @@ class CalendarAccess {
 
   /// 거래 메모 저장을 거래 저장소에 위임한다.
   Future<void> updateTransactionMemo(String ledgerId, String transactionId, String text) => TransactionRepository(ledgers.api).updateMemo(ledgerId, transactionId, text);
+
+  /// 거래와 품목 수정을 거래 저장소에 위임한다.
+  Future<void> updateTransaction(String ledgerId, String transactionId, ManualTransaction transaction) => TransactionRepository(ledgers.api).update(ledgerId, transactionId, transaction);
 
   /// 거래 삭제를 저장소에 위임한다.
   Future<void> deleteTransaction(String ledgerId, String transactionId) => TransactionRepository(ledgers.api).delete(ledgerId, transactionId);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,8 @@ class ReceiptEditor extends StatefulWidget {
     this.categories = const {},
     required this.onSave,
     this.showAddNewMethod = false,
+    this.isExpenseEdit = false,
+    this.footer,
     this.receiptTotalCents,
   });
 
@@ -43,6 +46,8 @@ class ReceiptEditor extends StatefulWidget {
   final Map<String, String> categories;
   final Future<void> Function(ManualTransaction) onSave;
   final bool showAddNewMethod;
+  final bool isExpenseEdit;
+  final Widget? footer;
 
   /// 원본 영수증 합계가 있으면 AI 검토 화면과 합계 검증을 표시한다.
   final int? receiptTotalCents;
@@ -622,11 +627,14 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
+                                spacing: AppSpacing.sm,
                                 children: [
-                                  Text(
-                                    'Total · $_count ${_count == 1 ? 'item' : 'items'}',
-                                    style: AppTypography.bodyLargeStrong
-                                        .copyWith(color: AppPalette.neutral600),
+                                  Flexible(
+                                    child: Text(
+                                      'Total · $_count ${_count == 1 ? 'item' : 'items'}',
+                                      style: AppTypography.bodyLargeStrong
+                                          .copyWith(color: AppPalette.neutral600),
+                                    ),
                                   ),
                                   Text(
                                     _money(_total),
@@ -636,6 +644,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                                 ],
                               ),
                             ),
+                            if (widget.footer case final footer?) ...[
+                              const SizedBox(height: 16),
+                              // 저장 요청이 끝날 때까지 같은 거래를 삭제할 수 없다.
+                              AbsorbPointer(absorbing: _saving, child: footer),
+                            ],
                           ],
                         ),
                       ),
@@ -756,12 +769,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                           key: const Key('receipt-save'),
                           onPressed: _valid && !_saving ? _save : null,
                           style: FilledButton.styleFrom(
-                            backgroundColor: widget.receiptTotalCents == null
-                                ? AppTokens.brandLime
-                                : AppTokens.brandPurple,
-                            foregroundColor: widget.receiptTotalCents == null
-                                ? AppTokens.textPrimary
-                                : AppTokens.textInverse,
+                            backgroundColor: widget.receiptTotalCents != null || widget.isExpenseEdit
+                                ? AppTokens.brandPurple
+                                : AppTokens.brandLime,
+                            foregroundColor: widget.receiptTotalCents != null || widget.isExpenseEdit
+                                ? AppTokens.textInverse
+                                : AppTokens.textPrimary,
                             disabledBackgroundColor: AppTokens.borderSubtle,
                             disabledForegroundColor: AppTokens.textSecondary,
                             shape: RoundedRectangleBorder(
@@ -1080,10 +1093,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   item.name,
                   'Item name',
                   key: ValueKey('receipt-item-name-$index'),
-                  strong: widget.receiptTotalCents != null,
+                  strong: widget.receiptTotalCents != null || widget.isExpenseEdit,
                 ),
               ),
-              if (widget.receiptTotalCents != null)
+              if (widget.receiptTotalCents != null || (widget.isExpenseEdit && _items.length > 1))
                 IconButton(
                   tooltip: 'Remove item',
                   constraints: const BoxConstraints.tightFor(
@@ -1095,7 +1108,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                     backgroundColor: AppTokens.surface,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  icon: const AppIcon(AppIconData.delete1, size: 20),
+                  icon: widget.isExpenseEdit
+                      ? Transform.rotate(
+                          angle: pi / 4,
+                          child: const AppIcon(AppIconData.add1, size: 16, color: AppTokens.textPrimary),
+                        )
+                      : const AppIcon(AppIconData.delete1, size: 20),
                   onPressed: () {
                     setState(() => _items.remove(item));
                     item.dispose();

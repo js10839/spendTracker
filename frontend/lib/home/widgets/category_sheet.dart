@@ -154,19 +154,23 @@ class _CategorySheetState extends State<CategorySheet> {
                                       : AppTokens.textPrimary,
                                 ),
                                 const SizedBox(height: 8),
-                                Text(
-                                  category.label,
-                                  textAlign: TextAlign.center,
-                                  style:
-                                      (selected
-                                              ? AppTypography.bodyMediumStrong
-                                              : AppTypography.bodyMedium)
-                                          .copyWith(
-                                            height: 18 / 14,
-                                            color: selected
-                                                ? AppTokens.textInverse
-                                                : AppPalette.neutral600,
-                                          ),
+                                Flexible(
+                                  child: Text(
+                                    category.label,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        (selected
+                                                ? AppTypography.bodyMediumStrong
+                                                : AppTypography.bodyMedium)
+                                            .copyWith(
+                                              height: 18 / 14,
+                                              color: selected
+                                                  ? AppTokens.textInverse
+                                                  : AppPalette.neutral600,
+                                            ),
+                                  ),
                                 ),
                               ],
                             ),

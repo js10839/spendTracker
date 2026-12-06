@@ -118,7 +118,7 @@ void main() {
     await tester.tap(find.byKey(const Key('home-swipe-Delete expense')));
     await tester.pumpAndSettle();
     expect(find.text('Delete this expense?'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Yes, delete'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(merchant, findsNothing);
