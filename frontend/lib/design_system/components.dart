@@ -59,6 +59,7 @@ class AppButton extends StatelessWidget {
     this.variant = AppButtonVariant.primary,
     this.socialLogo,
     this.labelStyle = AppButtonLabelStyle.standard,
+    this.foregroundColor,
     this.disabledBackgroundColor,
     this.disabledForegroundColor,
   });
@@ -68,6 +69,7 @@ class AppButton extends StatelessWidget {
   final AppButtonVariant variant;
   final AppSocialLogo? socialLogo;
   final AppButtonLabelStyle labelStyle;
+  final Color? foregroundColor;
   final Color? disabledBackgroundColor;
   final Color? disabledForegroundColor;
 
@@ -87,7 +89,7 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.dialogSurface => AppTokens.surface,
       AppButtonVariant.white => AppTokens.background,
     };
-    final textColor = switch (variant) {
+    final textColor = (disabled ? null : foregroundColor) ?? switch (variant) {
       AppButtonVariant.social => AppTokens.textPrimary,
       AppButtonVariant.outline => AppTokens.textBody,
       AppButtonVariant.surface => AppTokens.textPrimary,

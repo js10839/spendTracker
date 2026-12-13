@@ -1,3 +1,4 @@
+import '../data/categories/category_lookup.dart';
 import 'manual_transaction.dart';
 
 class ParsedReceipt {
@@ -12,15 +13,6 @@ class ParsedReceipt {
     required Map<String, String> categories,
     String paymentMethodId = '',
   }) {
-    String categoryId(String label) {
-      final normalized = _categoryKey(label);
-      for (final entry in categories.entries) {
-        if (_categoryKey(entry.value) == normalized) return entry.key;
-      }
-      // Keep unknown categories unselected so the user can review them.
-      return '';
-    }
-
     return ManualTransaction(
       date: DateTime.tryParse(receipt['date'] as String? ?? '') ?? fallbackDate,
       paymentMethodId: paymentMethodId,
@@ -29,7 +21,8 @@ class ParsedReceipt {
         for (final item in receipt['items'] as List)
           ManualTransactionItem(
             name: item['name'] as String,
-            categoryId: categoryId(item['category'] as String),
+            // 서버에 없는 카테고리는 검토 화면에서 직접 고르게 한다.
+            categoryId: categoryIdForName(categories, item['category'] as String) ?? '',
             amountCents: _cents(item['price']),
           ),
       ],
@@ -37,15 +30,6 @@ class ParsedReceipt {
       tipCents: _cents(receipt['tip']),
       memo: '',
     );
-  }
-
-  static String _categoryKey(String label) {
-    final key = label.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-    return switch (key) {
-      'food' => 'grocery',
-      'bills' => 'utilitiesbills',
-      _ => key,
-    };
   }
 
   static int _cents(Object? value) {

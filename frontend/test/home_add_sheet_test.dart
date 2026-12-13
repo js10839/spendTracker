@@ -3,13 +3,34 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/app_router.dart';
+import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
 import 'package:spending_tracker/main.dart';
-import 'package:spending_tracker/home/manual_entry_page.dart';
-import 'package:spending_tracker/wallet/income_form_page.dart';
+import 'package:spending_tracker/models/user_models.dart';
 import 'package:spending_tracker/home/home_page.dart';
+import 'package:spending_tracker/home/manual_entry_page.dart';
+import 'package:spending_tracker/home/receipt_scan_page.dart';
 import 'package:spending_tracker/home/widgets/home_add_sheet.dart';
+import 'package:spending_tracker/wallet/income_form_page.dart';
+
+import 'support/home_fixtures.dart';
+
+/// 계정 전환 뒤 첫 스캔 안내를 다시 표시하는지 검증한다.
+class _ScanAccount extends UnconfiguredAuthService {
+  _ScanAccount(this.currentUserId);
+
+  @override
+  final String currentUserId;
+}
+
+/// 안내 시트와 카메라에 같은 회원 한도 데이터를 제공한다.
+class _ScanQuota extends UnconfiguredUserRepository implements ReceiptQuotaRepository {
+  @override
+  Future<ReceiptQuota> getReceiptQuota() async =>
+      ReceiptQuota(remaining: 7, limit: 15, resetsAt: DateTime(2027));
+}
 
 void main() {
   setUpAll(() async {
@@ -110,6 +131,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('첫 스캔 안내는 확인한 계정에만 기록되고 직접 입력으로도 연결된다', (tester) async {
+    setSize(tester, const Size(375, 667));
+    SharedPreferences.setMockInitialValues({'home_add_tooltip_seen': true});
+    installHomeFixture();
+    final auth = AuthService.instance;
+    final users = UserRepository.instance;
+    addTearDown(() {
+      AuthService.instance = auth;
+      UserRepository.instance = users;
+    });
+    AuthService.instance = _ScanAccount('first');
+    UserRepository.instance = _ScanQuota();
+    await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
+    await tester.pumpAndSettle();
+
+    // 실제 하단 탭의 +에서 스캔 안내로 진입한다.
+    Future<void> openScan() async {
+      await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-add-scanReceipt')));
+      await tester.pumpAndSettle();
+    }
+
+    await openScan();
+    final title = find.text('Before your first scan');
+    expect(title, findsOneWidget);
+    expect(find.textContaining('15 a month'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: title,
+        matching: find.byWidgetPredicate((widget) =>
+            widget is AnnotatedRegion<SystemUiOverlayStyle> &&
+            widget.value.statusBarIconBrightness == Brightness.light),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Enter manually instead'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ManualEntryPage), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receipt-back')));
+    await tester.pumpAndSettle();
+    await openScan();
+    expect(title, findsOneWidget);
+    await tester.tap(find.text('Got it, scan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReceiptScanPage), findsOneWidget);
+    expect(find.text('7 scans left'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close camera'));
+    await tester.pumpAndSettle();
+    await openScan();
+    expect(title, findsNothing);
+    expect(find.byType(ReceiptScanPage), findsOneWidget);
+    await tester.tap(find.byTooltip('Close camera'));
+    await tester.pumpAndSettle();
+    AuthService.instance = _ScanAccount('second');
+    await openScan();
+    expect(title, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final action in HomeAddAction.values) {
     testWidgets('메뉴 선택 결과 반환: ${action.name}', (tester) async {
       HomeAddAction? selected;
@@ -122,8 +203,6 @@ void main() {
                   selected = await HomeAddSheet.show(
                     context,
                     date: DateTime(2026, 8, 24),
-                    scansUsed: 3,
-                    scanLimit: 10,
                   );
                 },
                 child: const Text('Open'),
@@ -156,8 +235,7 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: HomeAddSheet(
                   date: DateTime(2026, 8, 24),
-                  scansUsed: 3,
-                  scanLimit: 10,
+                  quota: Future.value(ReceiptQuota(remaining: 12, limit: 15, resetsAt: DateTime.utc(2026, 9))),
                 ),
               ),
             ),
@@ -166,8 +244,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Aug 24 · Today'), findsOneWidget);
-      expect(find.text('3 / 10 used'), findsOneWidget);
-      expect(find.text('· 7 left'), findsOneWidget);
+      expect(find.text('3 / 15 used'), findsOneWidget);
+      expect(find.text('· 12 left'), findsOneWidget);
       await tester.ensureVisible(find.text('Add income'));
       expect(tester.takeException(), isNull);
     });
