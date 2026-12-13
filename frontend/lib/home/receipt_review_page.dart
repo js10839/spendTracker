@@ -36,6 +36,7 @@ class ReceiptReviewPage extends StatelessWidget {
           title: 'Edit receipt',
           date: date,
           initialValue: initialValue,
+          isReceiptReview: true,
           receiptTotalCents: receiptTotalCents,
           methods: methods,
           categories: categories,

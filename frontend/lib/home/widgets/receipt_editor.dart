@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../calendar/calendar_models.dart';
+import '../../data/categories/category_lookup.dart';
 import '../../models/manual_transaction.dart';
 import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
@@ -31,6 +32,7 @@ class ReceiptEditor extends StatefulWidget {
     this.methods = const [],
     this.categories = const {},
     required this.onSave,
+    this.isReceiptReview = false,
     this.isExpenseEdit = false,
     this.footer,
     this.receiptTotalCents,
@@ -44,10 +46,11 @@ class ReceiptEditor extends StatefulWidget {
   final List<CalendarPaymentMethod> methods;
   final Map<String, String> categories;
   final Future<void> Function(ManualTransaction) onSave;
+  final bool isReceiptReview;
   final bool isExpenseEdit;
   final Widget? footer;
 
-  /// 원본 영수증 합계가 있으면 AI 검토 화면과 합계 검증을 표시한다.
+  /// 읽어낸 원본 총액이 있을 때만 계산한 합계와 비교한다.
   final int? receiptTotalCents;
 
   @override
@@ -160,13 +163,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
 
   void _setCategory(_ItemDraft item, ItemCategory category) {
     item.category = category;
-    item.categoryId = null;
-    for (final entry in widget.categories.entries) {
-      if (ItemCategory.fromLabel(entry.value) == category) {
-        item.categoryId = entry.key;
-        break;
-      }
-    }
+    item.categoryId = categoryIdForName(widget.categories, category.label);
   }
 
   void _setAmountSign(_ItemDraft item, bool negative) {
@@ -422,7 +419,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                           controller: _formScroll,
                           padding: EdgeInsets.fromLTRB(
                             20,
-                            widget.receiptTotalCents == null ? 8 : 4,
+                            !widget.isReceiptReview ? 8 : 4,
                             20,
                             28,
                           ),
@@ -456,7 +453,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                               ],
                             ),
                             SizedBox(
-                              height: widget.receiptTotalCents == null
+                              height: !widget.isReceiptReview
                                   ? 16
                                   : 12,
                             ),
@@ -471,7 +468,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                               ),
                             ),
                             SizedBox(
-                              height: widget.receiptTotalCents == null
+                              height: !widget.isReceiptReview
                                   ? 20
                                   : 16,
                             ),
@@ -479,7 +476,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text('Items', style: AppTypography.heading3),
-                                if (widget.receiptTotalCents != null)
+                                if (widget.isReceiptReview)
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
@@ -509,16 +506,16 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                               ],
                             ),
                             SizedBox(
-                              height: widget.receiptTotalCents == null
+                              height: !widget.isReceiptReview
                                   ? 16
                                   : 12,
                             ),
                             for (final item in _items) ...[
                               _itemCard(item),
-                              if (widget.receiptTotalCents != null)
+                              if (widget.isReceiptReview)
                                 const SizedBox(height: 12),
                             ],
-                            if (widget.receiptTotalCents == null)
+                            if (!widget.isReceiptReview)
                               const SizedBox(height: 16),
                             InkWell(
                               key: const Key('receipt-add-item'),
@@ -708,7 +705,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: widget.receiptTotalCents == null
+                  padding: !widget.isReceiptReview
                       ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
                       : const EdgeInsets.fromLTRB(20, 10, 20, 8),
                   child: Column(
@@ -766,10 +763,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                           key: const Key('receipt-save'),
                           onPressed: _valid && !_saving ? _save : null,
                           style: FilledButton.styleFrom(
-                            backgroundColor: widget.receiptTotalCents != null || widget.isExpenseEdit
+                            backgroundColor: widget.isReceiptReview || widget.isExpenseEdit
                                 ? AppTokens.brandPurple
                                 : AppTokens.brandLime,
-                            foregroundColor: widget.receiptTotalCents != null || widget.isExpenseEdit
+                            foregroundColor: widget.isReceiptReview || widget.isExpenseEdit
                                 ? AppTokens.textInverse
                                 : AppTokens.textPrimary,
                             disabledBackgroundColor: AppTokens.borderSubtle,
@@ -782,7 +779,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                           child: Text(
                             _saving
                                 ? 'Saving...'
-                                : widget.receiptTotalCents == null
+                                : !widget.isReceiptReview
                                 ? widget.saveLabel
                                 : '${widget.saveLabel} ${_money(_total)}',
                           ),
@@ -861,7 +858,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         ItemCategory.fromLabel(widget.categories[item.categoryId]);
     final label = item.category?.label ?? widget.categories[item.categoryId];
     final isEtc =
-        widget.receiptTotalCents != null && category == ItemCategory.etc;
+        widget.isReceiptReview && category == ItemCategory.etc;
     return Material(
       color: label != null || identical(_categoryItem, item)
           ? AppTokens.surface
@@ -1077,7 +1074,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     final index = _items.indexOf(item);
     return Padding(
       key: ObjectKey(item),
-      padding: widget.receiptTotalCents == null
+      padding: !widget.isReceiptReview
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
           : const EdgeInsets.fromLTRB(16, 8, 2, 8),
       child: Column(
@@ -1090,10 +1087,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   item.name,
                   'Item name',
                   key: ValueKey('receipt-item-name-$index'),
-                  strong: widget.receiptTotalCents != null || widget.isExpenseEdit,
+                  strong: widget.isReceiptReview || widget.isExpenseEdit,
                 ),
               ),
-              if (widget.receiptTotalCents != null || (widget.isExpenseEdit && _items.length > 1))
+              if (widget.isReceiptReview || (widget.isExpenseEdit && _items.length > 1))
                 IconButton(
                   tooltip: 'Remove item',
                   constraints: const BoxConstraints.tightFor(
@@ -1134,7 +1131,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           ),
           Padding(
             padding: EdgeInsets.only(
-              right: widget.receiptTotalCents == null ? 16 : 28,
+              right: !widget.isReceiptReview ? 16 : 28,
             ),
             child: Row(
               children: [

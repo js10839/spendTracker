@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/user_models.dart';
 import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
@@ -12,20 +13,16 @@ class HomeAddSheet extends StatelessWidget {
   const HomeAddSheet({
     super.key,
     required this.date,
-    this.scansUsed,
-    this.scanLimit,
-  }) : assert(scansUsed == null || scansUsed >= 0),
-       assert(scanLimit == null || scanLimit > 0);
+    this.quota,
+  });
 
   final DateTime date;
-  final int? scansUsed;
-  final int? scanLimit;
+  final Future<ReceiptQuota?>? quota;
 
   static Future<HomeAddAction?> show(
     BuildContext context, {
     required DateTime date,
-    int? scansUsed,
-    int? scanLimit,
+    Future<ReceiptQuota?>? quota,
   }) => showModalBottomSheet<HomeAddAction>(
     context: context,
     useRootNavigator: true,
@@ -38,7 +35,7 @@ class HomeAddSheet extends StatelessWidget {
     backgroundColor: Colors.transparent,
     barrierColor: AppTokens.overlayDim,
     builder: (_) =>
-        HomeAddSheet(date: date, scansUsed: scansUsed, scanLimit: scanLimit),
+        HomeAddSheet(date: date, quota: quota),
   );
 
   @override
@@ -158,7 +155,14 @@ class HomeAddSheet extends StatelessWidget {
                     color: AppTokens.textSecondary,
                   ),
                 ),
-                if (usage && scansUsed != null && scanLimit != null) _scanUsage(scansUsed!, scanLimit!),
+                if (usage && quota != null)
+                  FutureBuilder<ReceiptQuota?>(
+                    future: quota,
+                    builder: (context, snapshot) {
+                      final current = snapshot.data;
+                      return current == null || current.limit <= 0 ? const SizedBox.shrink() : _scanUsage(current);
+                    },
+                  ),
               ],
             ),
           ),
@@ -172,7 +176,8 @@ class HomeAddSheet extends StatelessWidget {
     ),
   );
 
-  Widget _scanUsage(int scansUsed, int scanLimit) => Padding(
+  /// 서버가 반환한 현재 사용량과 잔여량을 표시한다.
+  Widget _scanUsage(ReceiptQuota quota) => Padding(
     padding: const EdgeInsets.only(top: 4),
     child: Wrap(
       spacing: 8,
@@ -182,20 +187,20 @@ class HomeAddSheet extends StatelessWidget {
           width: 80,
           height: 6,
           child: LinearProgressIndicator(
-            value: (scansUsed / scanLimit).clamp(0, 1),
+            value: ((quota.limit - quota.remaining) / quota.limit).clamp(0, 1),
             backgroundColor: AppTokens.surface,
             color: AppTokens.brandPurple,
             borderRadius: BorderRadius.circular(3),
           ),
         ),
         Text(
-          '$scansUsed / $scanLimit used',
+          '${quota.limit - quota.remaining} / ${quota.limit} used',
           style: AppTypography.labelSmall.copyWith(
             color: AppPalette.neutral600,
           ),
         ),
         Text(
-          '· ${(scanLimit - scansUsed).clamp(0, scanLimit)} left',
+          '· ${quota.remaining} left',
           style: AppTypography.labelSmall.copyWith(color: AppTokens.textAccent),
         ),
       ],
