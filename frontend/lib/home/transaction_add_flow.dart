@@ -54,6 +54,8 @@ Future<void> showTransactionAddFlow(
       final userId = AuthService.instance.currentUserId;
       final preferences = await SharedPreferences.getInstance();
       final noticeKey = 'receipt_first_scan_seen_$userId';
+      // 초기화용 임시 코드
+      // await preferences.remove(noticeKey);
       if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
       if (userId == null || preferences.getBool(noticeKey) != true) {
         final choice = await ReceiptFirstScanSheet.show(context, quota: quota);
