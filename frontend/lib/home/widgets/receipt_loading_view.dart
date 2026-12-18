@@ -14,17 +14,39 @@ class ReceiptLoadingView extends StatefulWidget {
 
 class _ReceiptLoadingViewState extends State<ReceiptLoadingView>
     with SingleTickerProviderStateMixin {
+  List<double> _rowWidths = [110, 130, 150, 170]..shuffle();
+  double _lastProgress = 0;
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1600),
+    duration: const Duration(milliseconds: 2000),
   );
+
+  @override
+  void initState() {
+    super.initState();
+    _motion.addListener(_shuffleOnRepeat);
+  }
+
+  void _shuffleOnRepeat() {
+    if (_motion.value < _lastProgress) {
+      final shuffled = List<double>.of(_rowWidths);
+      // 직전 배치와 같은 순서가 나오면 다시 섞는다.
+      do {
+        shuffled.shuffle();
+      } while (shuffled.indexed.every(
+        (entry) => entry.$2 == _rowWidths[entry.$1],
+      ));
+      setState(() => _rowWidths = shuffled);
+    }
+    _lastProgress = _motion.value;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
       _motion.stop();
-      _motion.value = 0;
+      _motion.value = 1;
     } else if (!_motion.isAnimating) {
       _motion.repeat();
     }
@@ -91,7 +113,10 @@ class _ReceiptLoadingViewState extends State<ReceiptLoadingView>
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 52),
-                            _ReceiptSkeleton(motion: _motion),
+                            _ReceiptSkeleton(
+                              motion: _motion,
+                              widths: _rowWidths,
+                            ),
                           ],
                         ),
                       ),
@@ -118,9 +143,10 @@ class _ReceiptLoadingViewState extends State<ReceiptLoadingView>
 }
 
 class _ReceiptSkeleton extends StatelessWidget {
-  const _ReceiptSkeleton({required this.motion});
+  const _ReceiptSkeleton({required this.motion, required this.widths});
 
   final Animation<double> motion;
+  final List<double> widths;
 
   @override
   Widget build(BuildContext context) {
@@ -132,44 +158,56 @@ class _ReceiptSkeleton extends StatelessWidget {
           color: AppTokens.surface,
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
-        child: AnimatedBuilder(
-          animation: motion,
-          builder: (context, child) => ShaderMask(
-            blendMode: BlendMode.srcATop,
-            shaderCallback: (bounds) => LinearGradient(
-              begin: Alignment(-3 + motion.value * 6, 0),
-              end: Alignment(-1 + motion.value * 6, 0),
-              colors: const [
-                Color(0x00FFFFFF),
-                Color(0xB3FFFFFF),
-                Color(0x00FFFFFF),
+        // 행이 접히는 동안에도 카드와 하단 안내의 위치는 유지한다.
+        child: SizedBox(
+          height: 168,
+          child: AnimatedBuilder(
+            animation: motion,
+            builder: (context, child) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < 4; index++) _animatedRow(index),
               ],
-            ).createShader(bounds),
-            child: child,
+            ),
           ),
-          child: Column(
-            children: [
-              for (var index = 0; index < 4; index++) ...[
-                if (index > 0) const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _bar(110 + index * 20, 12),
-                          const SizedBox(height: AppSpacing.sm),
-                          _bar(50, 10),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.lg),
-                    _bar(46, 12),
-                  ],
+        ),
+      ),
+    );
+  }
+
+  Widget _animatedRow(int index) {
+    // 네 행이 펼쳐진 뒤 잠시 유지하고 첫 행부터 다시 시작한다.
+    final progress = Interval(
+      index * 0.18,
+      index * 0.18 + 0.28,
+      curve: Curves.easeInOut,
+    ).transform(motion.value);
+    return ClipRect(
+      child: Align(
+        key: ValueKey('receipt-skeleton-row-$index'),
+        alignment: Alignment.topCenter,
+        heightFactor: progress,
+        child: Opacity(
+          opacity: progress,
+          child: Padding(
+            padding: EdgeInsets.only(top: index > 0 ? AppSpacing.lg : 0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _bar(widths[index], 12),
+                      const SizedBox(height: AppSpacing.sm),
+                      _bar(50, 10),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.lg),
+                _bar(46, 12),
               ],
-            ],
+            ),
           ),
         ),
       ),
