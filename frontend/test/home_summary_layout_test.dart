@@ -15,7 +15,7 @@ void main() {
         selectedDate: date,
         transactions: date.day == 1 ? const [] : const [HomeTransactionData(
           id: 'expense', merchant: 'Store', method: HomeTransactionMethod('card', 'Card', AppPalette.accentBlue), cents: 949, itemCount: 1,
-          items: [HomeTransactionItem('Groceries', 'Food', 949)],
+          items: [HomeTransactionItem('groceries', 'Groceries', 'Food', 949)],
         )],
         isToday: date.day == 24, view: 1, expanded: false,
         expandedTransactions: const {},

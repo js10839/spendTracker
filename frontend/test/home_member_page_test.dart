@@ -140,12 +140,12 @@ void main() {
     expect(find.text('1 days with “Coffee”'), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('home-search-item-purchase-Coffee')));
+    await tester.ensureVisible(find.byKey(const Key('home-search-item-coffee')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-search-item-purchase-Coffee')));
+    await tester.tap(find.byKey(const Key('home-search-item-coffee')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-merchant-0-Cafe')), findsOneWidget);
-    expect(find.byKey(const Key('home-item-Coffee')), findsOneWidget);
+    expect(find.byKey(const Key('home-item-coffee')), findsOneWidget);
     expect(tester.widget<TextField>(find.descendant(of: find.byKey(const Key('home-search-field')), matching: find.byType(TextField))).controller!.text, 'Coffee');
     await tester.ensureVisible(find.text('1 days with “Coffee”', skipOffstage: false));
     await tester.pumpAndSettle();

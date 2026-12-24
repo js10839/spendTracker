@@ -411,11 +411,11 @@ class HomeTransactionSection extends StatelessWidget {
     );
     final amount = Text(
       formatHomeMoney(item.cents),
-      key: Key('home-item-amount-${item.name}'),
+      key: Key('home-item-amount-${item.id}'),
       style: AppTypography.bodyMedium.copyWith(color: AppPalette.neutral600),
     );
     return Padding(
-      key: Key('home-item-${item.name}'),
+      key: Key('home-item-${item.id}'),
       padding: EdgeInsets.only(left: 44, top: 10, right: rightPadding),
       child: Row(
         children: [
