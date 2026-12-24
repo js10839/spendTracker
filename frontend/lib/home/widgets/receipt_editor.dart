@@ -14,6 +14,7 @@ import '../home_format.dart';
 import 'category_sheet.dart';
 import 'home_note_sheet.dart';
 import 'payment_method_sheet.dart';
+import 'receipt_date_sheet.dart';
 
 /// 수동 입력과 영수증 수정이 공유하는 편집 폼.
 ///
@@ -200,17 +201,13 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
 
   Future<void> _pickDate() async {
     FocusScope.of(context).unfocus();
-    final picked = await showDatePicker(
+    final picked = await showModalBottomSheet<DateTime>(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: ColorScheme.fromSeed(seedColor: AppTokens.brandPurple),
-        ),
-        child: child!,
-      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: AppTokens.overlayDim,
+      builder: (_) => ReceiptDateSheet(initialDate: _date),
     );
     if (mounted && picked != null) setState(() => _date = picked);
   }
