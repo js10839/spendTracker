@@ -303,12 +303,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byKey(const Key('home-search-item-24-0-Groceries')), 200, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
+    await tester.scrollUntilVisible(find.byKey(const Key('home-search-item-24-0-0')), 200, scrollable: find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-search-item-24-0-Groceries')));
+    await tester.tap(find.byKey(const Key('home-search-item-24-0-0')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-merchant-0-Target')), findsOneWidget);
-    expect(find.byKey(const Key('home-item-Groceries')), findsOneWidget);
+    expect(find.byKey(const Key('home-item-24-0-0')), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Groceries');
     await tester.ensureVisible(find.text('1 days with “Groceries”', skipOffstage: false));
     await tester.pumpAndSettle();
@@ -462,18 +462,18 @@ void main() {
       detailRight -
           tester
               .getBottomRight(
-                find.byKey(const Key('home-item-amount-Groceries')),
+                find.byKey(const Key('home-item-amount-24-0-0')),
               )
               .dx,
       57,
     );
     expect(
       tester
-          .getBottomRight(find.byKey(const Key('home-item-amount-Groceries')))
+          .getBottomRight(find.byKey(const Key('home-item-amount-24-0-0')))
           .dx,
       tester
           .getBottomRight(
-            find.byKey(const Key('home-item-amount-Home supplies')),
+            find.byKey(const Key('home-item-amount-24-0-1')),
           )
           .dx,
     );
@@ -516,14 +516,15 @@ void main() {
     expect(find.byKey(const Key('home-day-divider-1-Expense')), findsOneWidget);
     final first = find.byKey(const Key('home-merchant-group-0'));
     final second = find.byKey(const Key('home-merchant-group-1'));
-    final item = find.byKey(const Key('home-item-Expense'));
+    final firstItem = find.byKey(const Key('home-item-4-0-0'));
+    final secondItem = find.byKey(const Key('home-item-4-1-0'));
     await tester.ensureVisible(
       find.byKey(const Key('home-merchant-0-Expense')),
     );
     await tester.tap(find.byKey(const Key('home-merchant-0-Expense')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: first, matching: item), findsOneWidget);
-    expect(find.descendant(of: second, matching: item), findsNothing);
+    expect(find.descendant(of: first, matching: firstItem), findsOneWidget);
+    expect(find.descendant(of: second, matching: secondItem), findsNothing);
     expect(
       tester.getSize(find.byKey(const Key('home-merchant-chevron-0'))),
       const Size(16, 16),
@@ -541,13 +542,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-merchant-1-Expense')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: first, matching: item), findsOneWidget);
-    expect(find.descendant(of: second, matching: item), findsOneWidget);
+    expect(find.descendant(of: first, matching: firstItem), findsOneWidget);
+    expect(find.descendant(of: second, matching: secondItem), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('home-merchant-0-Expense')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: first, matching: item), findsNothing);
-    expect(find.descendant(of: second, matching: item), findsOneWidget);
+    expect(find.descendant(of: first, matching: firstItem), findsNothing);
+    expect(find.descendant(of: second, matching: secondItem), findsOneWidget);
     await tester.drag(
       find.byKey(const Key('home-calendar-sheet')),
       const Offset(0, -180),
@@ -555,8 +556,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-merchant-1-Expense')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: first, matching: item), findsNothing);
-    expect(find.descendant(of: second, matching: item), findsNothing);
+    expect(find.descendant(of: first, matching: firstItem), findsNothing);
+    expect(find.descendant(of: second, matching: secondItem), findsNothing);
     expect(find.byKey(const Key('home-day-collapse-all')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -581,11 +582,11 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('home-merchant-0-Target')));
     await tester.tap(find.byKey(const Key('home-merchant-0-Target')));
     await tester.pumpAndSettle();
-    final row = find.byKey(const Key('home-item-Home supplies'));
+    final row = find.byKey(const Key('home-item-24-0-1'));
     final name = find.descendant(of: row, matching: find.text('Home supplies'));
     final category = find.descendant(of: row, matching: find.text('Living'));
     final badge = find.ancestor(of: category, matching: find.byType(Container)).first;
-    final amount = find.byKey(const Key('home-item-amount-Home supplies'));
+    final amount = find.byKey(const Key('home-item-amount-24-0-1'));
     expect(tester.widget<Text>(name).overflow, TextOverflow.ellipsis);
     expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isTrue);
     expect(tester.getRect(badge).left - tester.getRect(name).right, closeTo(6, .01));

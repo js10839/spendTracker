@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/design_system/app_icon.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/design_system/swipe_actions.dart';
+import 'package:spending_tracker/home/home_transaction_data.dart';
 import 'package:spending_tracker/home/home_transaction_models.dart';
 import 'package:spending_tracker/home/widgets/home_transaction_section.dart';
+
+import 'support/calendar_fixtures.dart';
 
 /// 날짜와 거래의 펼침 상태를 실제 화면처럼 유지한다.
 Widget _fixture(List<HomeTransactionData> transactions, {double sidePadding = 0}) {
@@ -177,7 +181,7 @@ void main() {
   });
 
   testWidgets('메모는 거래를 펼쳤을 때만 표시된다', (tester) async {
-    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('Item', null, 100)], memo: 'Saved note')]));
+    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('test-item', 'Item', null, 100)], memo: 'Saved note')]));
     final row = find.byKey(const Key('home-merchant-0-Store'));
     final note = find.byKey(const Key('home-merchant-note-0-Store'));
     expect(note, findsNothing);
@@ -189,7 +193,7 @@ void main() {
   });
 
   testWidgets('펼친 거래를 스와이프하면 품목과 메모도 함께 이동한다', (tester) async {
-    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('Item', null, 100)], memo: 'Saved note')]));
+    await tester.pumpWidget(_fixture([transaction('Store', chase, 100, items: const [HomeTransactionItem('test-item', 'Item', null, 100)], memo: 'Saved note')]));
     final row = find.byKey(const Key('home-merchant-0-Store'));
     await tester.tap(row);
     await tester.pumpAndSettle();
@@ -199,7 +203,7 @@ void main() {
     final rowX = tester.getTopLeft(row).dx;
     final itemX = tester.getTopLeft(item).dx;
     final noteX = tester.getTopLeft(note).dx;
-    final amount = find.byKey(const Key('home-item-amount-Item'));
+    final amount = find.byKey(const Key('home-item-amount-test-item'));
     final amountRight = tester.getTopRight(amount).dx;
     await tester.drag(item, const Offset(-115, 0));
     await tester.pumpAndSettle();
@@ -211,6 +215,27 @@ void main() {
     await tester.drag(row, const Offset(115, 0));
     await tester.pumpAndSettle();
     expect(tester.getTopRight(amount).dx, closeTo(amountRight, .1));
+  });
+
+  testWidgets('이름과 가격이 같은 거래 품목을 두 줄로 펼친다', (tester) async {
+    final day = detailedDayJson();
+    final purchase = (day['transactions'] as List<Map<String, dynamic>>).single;
+    final items = purchase['items'] as List<Map<String, dynamic>>;
+    purchase['items'] = [items.single, {...items.single, 'id': 'coffee-second'}];
+    purchase['total_cents'] = 1150;
+
+    final transactions = memberHomeTransactions(CalendarDay.fromJson(day), [], {'dining': 'Dining'});
+    await tester.pumpWidget(_fixture(transactions));
+    final merchant = find.byKey(const Key('home-merchant-0-Cafe'));
+    await tester.tap(merchant);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Coffee'), findsExactly(2));
+    expect(find.byKey(const Key('home-item-coffee')), findsOneWidget);
+    expect(find.byKey(const Key('home-item-coffee-second')), findsOneWidget);
+    expect(find.text(r'$5.00'), findsExactly(2));
+    expect(find.descendant(of: merchant, matching: find.text(r'$11.50')), findsOneWidget);
   });
 
   testWidgets('펼친 카드에는 결제수단 비율 바가 없다', (tester) async {
@@ -229,8 +254,8 @@ void main() {
     const longName = 'Kirkland Signature Organic Chicken Breast Family Pack';
     await tester.pumpWidget(_fixture([
       transaction('Costco', chase, 4649, items: const [
-        HomeTransactionItem(shortName, 'Living', 2199),
-        HomeTransactionItem(longName, 'Food', 2450),
+        HomeTransactionItem('short', shortName, 'Living', 2199),
+        HomeTransactionItem('long', longName, 'Food', 2450),
       ]),
     ], sidePadding: AppSpacing.xl));
     await tester.tap(find.byKey(const Key('home-merchant-0-Costco')));
@@ -240,11 +265,11 @@ void main() {
     final longTitle = find.text(longName);
     expect(tester.renderObject<RenderParagraph>(shortTitle).didExceedMaxLines, isFalse);
     expect(tester.renderObject<RenderParagraph>(longTitle).didExceedMaxLines, isTrue);
-    final longRow = find.byKey(const Key('home-item-$longName'));
+    final longRow = find.byKey(const Key('home-item-long'));
     final icon = find.descendant(of: longRow, matching: find.byType(AppIcon));
     final badge = find.ancestor(of: find.text('Food'), matching: find.byType(Container)).first;
-    final longPrice = find.byKey(const Key('home-item-amount-$longName'));
-    final shortPrice = find.byKey(const Key('home-item-amount-$shortName'));
+    final longPrice = find.byKey(const Key('home-item-amount-long'));
+    final shortPrice = find.byKey(const Key('home-item-amount-short'));
     expect(tester.getSize(icon), const Size.square(16));
     expect(tester.widget<AppIcon>(icon).icon, AppIconData.shoppingCart1);
     expect(tester.getRect(badge).left - tester.getRect(longTitle).right, closeTo(6, .01));

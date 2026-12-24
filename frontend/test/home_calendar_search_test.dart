@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/home/widgets/home_calendar.dart';
+import 'package:spending_tracker/home/widgets/home_search_results.dart';
+import 'package:spending_tracker/models/transaction_search.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'support/calendar_fixtures.dart';
 
@@ -29,6 +31,46 @@ void main() {
     final state = CalendarState(selectedDate: now, period: CalendarPeriod.fromJson(json));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeCalendar(month: now, selectedDate: now, view: 1, showSearch: false, search: '', liveState: state, onDateSelected: (_) {}))));
     expect(find.byKey(Key('home-selected-${now.year}-${now.month}-${now.day}')), findsNothing);
+  });
+
+  testWidgets('검색 결과는 이름과 가격이 같은 품목도 각각 표시한다', (tester) async {
+    final result = TransactionSearchResult.fromJson({
+      'matched_dates': ['2026-10-20'],
+      'item_count': 2,
+      'store_count': 1,
+      'matched_items_total_cents': 1000,
+      'items': [
+        for (final id in ['coffee-first', 'coffee-second'])
+          {
+            'item_id': id,
+            'transaction_id': 'purchase',
+            'name': 'Coffee',
+            'category_name': 'Dining',
+            'transacted_at': '2026-10-20',
+            'amount_cents': 500,
+            'matched_fields': ['item'],
+          },
+      ],
+    });
+    final selected = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeSearchResults(
+      search: 'Coffee',
+      month: DateTime(2026, 10),
+      searchCategory: 0,
+      onCategoryChanged: (_) {},
+      result: result,
+      onItemTap: (_, transactionId) => selected.add(transactionId),
+    ))));
+
+    expect(tester.takeException(), isNull);
+    final names = find.text('Coffee');
+    expect(names, findsExactly(2));
+    expect(find.byKey(const Key('home-search-item-coffee-first')), findsOneWidget);
+    expect(find.byKey(const Key('home-search-item-coffee-second')), findsOneWidget);
+    expect(find.text(r'$5.00'), findsExactly(2));
+    await tester.tap(names.first);
+    await tester.tap(names.last);
+    expect(selected, ['purchase', 'purchase']);
   });
 
   testWidgets('회원 검색은 일치하지 않은 날짜를 흐리게 하고 선택을 막는다', (tester) async {

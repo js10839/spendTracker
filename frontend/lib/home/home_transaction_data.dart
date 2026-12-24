@@ -13,9 +13,10 @@ List<HomeTransactionData> memberHomeTransactions(CalendarDay? day, List<Calendar
     method: _memberMethod(transaction.paymentMethodId, byId[transaction.paymentMethodId]),
     itemCount: transaction.items.length, memo: transaction.memo,
     items: [
-      for (final item in transaction.items) HomeTransactionItem(item.name, categories[item.categoryId], item.amountCents),
-      if (transaction.taxCents != 0) HomeTransactionItem('Tax', 'Tax & Tip', transaction.taxCents),
-      if (transaction.tipCents != 0) HomeTransactionItem('Tip', 'Tax & Tip', transaction.tipCents),
+      for (final item in transaction.items) HomeTransactionItem(item.id, item.name, categories[item.categoryId], item.amountCents),
+      // 세금과 팁은 실제 품목 UUID와 구분되는 표시용 행이다.
+      if (transaction.taxCents != 0) HomeTransactionItem('tax', 'Tax', 'Tax & Tip', transaction.taxCents),
+      if (transaction.tipCents != 0) HomeTransactionItem('tip', 'Tip', 'Tax & Tip', transaction.tipCents),
     ],
   )];
 }
