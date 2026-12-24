@@ -66,18 +66,39 @@ void main() {
       expect(find.text('✦ AI sorted'), findsOneWidget);
       expect(find.text('Matches the receipt total'), findsOneWidget);
       expect(find.text('Save \$19.73'), findsOneWidget);
+      expect(find.byKey(const Key('receipt-verification')), findsNothing);
+
+      final savePosition = tester.getTopLeft(find.byKey(const Key('receipt-save')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Matches the receipt total'), findsNothing);
+      expect(tester.getTopLeft(find.byKey(const Key('receipt-save'))), savePosition);
+
+      // 금액과 무관한 수정으로 이미 사라진 토스트를 다시 띄우지 않는다.
+      await tester.enterText(find.byKey(const Key('receipt-merchant')), 'Market');
+      await tester.pumpAndSettle();
+      expect(find.text('Matches the receipt total'), findsNothing);
 
       await tester.enterText(
         find.byKey(const Key('receipt-item-amount-0')),
         '1000',
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Matches the receipt total'), findsNothing);
       expect(
         find.text('Receipt total \$19.73 · Check amounts'),
         findsOneWidget,
       );
       expect(find.text('Save \$20.74'), findsOneWidget);
+
+      // 다시 일치하면 재표시하고, 표시 도중 달라지면 바로 숨긴다.
+      await tester.enterText(find.byKey(const Key('receipt-item-amount-0')), '899');
+      await tester.pumpAndSettle();
+      expect(find.text('Matches the receipt total'), findsOneWidget);
+      expect(find.byKey(const Key('receipt-verification')), findsNothing);
+      await tester.enterText(find.byKey(const Key('receipt-item-amount-0')), '1000');
+      await tester.pumpAndSettle();
+      expect(find.text('Matches the receipt total'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

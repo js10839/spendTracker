@@ -66,6 +66,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
   String _memo = '';
   bool _saving = false;
   bool _failed = false;
+  bool _receiptMatched = false;
+  bool _showReceiptMatch = false;
+  Timer? _receiptMatchTimer;
   bool _paymentOpen = false;
   _ItemDraft? _categoryItem;
   _ItemDraft? _activeAmountItem;
@@ -157,6 +160,28 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         _setAmountSign(item, true);
       }
     }
+    _updateReceiptVerification();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReceiptEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateReceiptVerification();
+  }
+
+  /// 일치 상태로 바뀔 때만 잠깐 알리고, 금액이 달라지면 즉시 숨긴다.
+  void _updateReceiptVerification() {
+    final matched = widget.receiptTotalCents != null &&
+        _total == widget.receiptTotalCents;
+    if (matched == _receiptMatched) return;
+    _receiptMatchTimer?.cancel();
+    _receiptMatched = matched;
+    _showReceiptMatch = matched;
+    if (matched) {
+      _receiptMatchTimer = Timer(const Duration(seconds: 1), () {
+        if (mounted) setState(() => _showReceiptMatch = false);
+      });
+    }
   }
 
   static String _decimal(int cents) =>
@@ -185,10 +210,12 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       item.category = null;
       item.categoryId = null;
     }
+    _updateReceiptVerification();
   }
 
   @override
   void dispose() {
+    _receiptMatchTimer?.cancel();
     _formScroll.dispose();
     _merchant.dispose();
     _tax.dispose();
@@ -301,6 +328,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
         setState(() {
           _setCategory(item, picked);
           _setAmountSign(item, picked == ItemCategory.refund);
+          _updateReceiptVerification();
         });
       }
     } finally {
@@ -664,6 +692,48 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                         ),
                       ),
                     ),
+                    Positioned(
+                      left: AppSpacing.xl,
+                      right: AppSpacing.xl,
+                      bottom: AppSpacing.sm,
+                      child: IgnorePointer(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: _showReceiptMatch
+                              ? Semantics(
+                                  key: const Key('receipt-match-toast'),
+                                  liveRegion: true,
+                                  child: Material(
+                                    color: const Color(0xFF70D9F3),
+                                    elevation: 4,
+                                    shadowColor: AppComponentColors.shadowNeutral.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(AppSpacing.md),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.md,
+                                        vertical: AppSpacing.md,
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          const AppIcon(AppIconData.check, size: 16),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Flexible(
+                                            child: Text(
+                                              'Matches the receipt total',
+                                              textAlign: TextAlign.center,
+                                              style: AppTypography.bodyMediumStrong,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -718,7 +788,8 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                             ),
                           ),
                         ),
-                      if (widget.receiptTotalCents != null) ...[
+                      if (widget.receiptTotalCents != null &&
+                          _total != widget.receiptTotalCents) ...[
                         Container(
                           key: const Key('receipt-verification'),
                           width: double.infinity,
@@ -727,23 +798,15 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: _total == widget.receiptTotalCents
-                                ? const Color(0xFF70D9F3)
-                                : AppComponentColors.warningSubtle,
+                            color: AppComponentColors.warningSubtle,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              if (_total == widget.receiptTotalCents) ...[
-                                const AppIcon(AppIconData.check, size: 16),
-                                const SizedBox(width: 6),
-                              ],
                               Flexible(
                                 child: Text(
-                                  _total == widget.receiptTotalCents
-                                      ? 'Matches the receipt total'
-                                      : 'Receipt total ${_money(widget.receiptTotalCents!)} · Check amounts',
+                                  'Receipt total ${_money(widget.receiptTotalCents!)} · Check amounts',
                                   textAlign: TextAlign.center,
                                   style: AppTypography.bodyMediumStrong,
                                 ),
@@ -996,6 +1059,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       textInputAction: TextInputAction.done,
       onChanged: (_) => setState(() {
         if (amountItem != null) _amountChanged(amountItem);
+        if (money && amountItem == null) _updateReceiptVerification();
       }),
       onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
       cursorColor: AppTokens.brandPurple,
@@ -1106,7 +1170,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                         )
                       : const AppIcon(AppIconData.delete1, size: 20),
                   onPressed: () {
-                    setState(() => _items.remove(item));
+                    setState(() {
+                      _items.remove(item);
+                      _updateReceiptVerification();
+                    });
                     item.dispose();
                   },
                 )
@@ -1120,7 +1187,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                     color: AppTokens.textSecondary,
                   ),
                   onPressed: () {
-                    setState(() => _items.remove(item));
+                    setState(() {
+                      _items.remove(item);
+                      _updateReceiptVerification();
+                    });
                     item.dispose();
                   },
                 ),
