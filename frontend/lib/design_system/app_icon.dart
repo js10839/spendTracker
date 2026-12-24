@@ -249,7 +249,7 @@ enum AppIconData {
   String get assetPath => 'assets/icons/library/$fileName';
 }
 
-/// 원본 SVG의 비율, 24px 프레임과 크기에 관계없이 고정된 2px 선을 유지한다.
+/// 원본 SVG의 비율과 24px 프레임을 유지하며 기본 선 두께는 2px이다.
 ///
 /// 색상 우선순위: [color] → IconTheme.color → AppTokens.textPrimary.
 /// 장식용이면 라벨을 생략하고, 버튼의 접근성 라벨은 버튼에 지정한다.
@@ -260,7 +260,9 @@ class AppIcon extends StatelessWidget {
     this.size = 24,
     this.color,
     this.semanticLabel,
-  }) : _strokeWidth = 2,
+    double strokeWidth = 2,
+  }) : _strokeWidth = strokeWidth,
+       assert(strokeWidth > 0),
        assert(size == 16 || size == 20 || size == 24);
 
   /// Figma에서 명시한 하단 바 추가 버튼의 2.5px 선 예외.

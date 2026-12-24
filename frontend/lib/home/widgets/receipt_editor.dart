@@ -66,9 +66,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
   String _memo = '';
   bool _saving = false;
   bool _failed = false;
-  bool _receiptMatched = false;
-  bool _showReceiptMatch = false;
-  Timer? _receiptMatchTimer;
+  String? _receiptVerificationMessage;
+  bool _showReceiptVerification = false;
+  Timer? _receiptVerificationTimer;
   bool _paymentOpen = false;
   _ItemDraft? _categoryItem;
   _ItemDraft? _activeAmountItem;
@@ -122,6 +122,14 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       _items.fold(0, (sum, item) => sum + _cents(item.amount.text)) +
       _cents(_tax.text) +
       _cents(_tip.text);
+  bool get _receiptMismatch => widget.receiptTotalCents != null &&
+      _total != widget.receiptTotalCents;
+  String get _receiptMismatchMessage {
+    final difference = _total - widget.receiptTotalCents!;
+    return '${_money(difference.abs())} ${difference < 0 ? 'less' : 'more'} '
+        'than the receipt (${_money(widget.receiptTotalCents!)}). '
+        'Check the price marked in red.';
+  }
   bool get _valid =>
       _method != null &&
       _items.isNotEmpty &&
@@ -169,17 +177,20 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     _updateReceiptVerification();
   }
 
-  /// 일치 상태로 바뀔 때만 잠깐 알리고, 금액이 달라지면 즉시 숨긴다.
+  /// 안내 내용이 바뀔 때만 토스트를 다시 표시하고 같은 내용을 반복하지 않는다.
   void _updateReceiptVerification() {
-    final matched = widget.receiptTotalCents != null &&
-        _total == widget.receiptTotalCents;
-    if (matched == _receiptMatched) return;
-    _receiptMatchTimer?.cancel();
-    _receiptMatched = matched;
-    _showReceiptMatch = matched;
-    if (matched) {
-      _receiptMatchTimer = Timer(const Duration(seconds: 1), () {
-        if (mounted) setState(() => _showReceiptMatch = false);
+    final message = widget.receiptTotalCents == null
+        ? null
+        : _receiptMismatch
+        ? _receiptMismatchMessage
+        : 'Matches the receipt total';
+    if (message == _receiptVerificationMessage) return;
+    _receiptVerificationTimer?.cancel();
+    _receiptVerificationMessage = message;
+    _showReceiptVerification = message != null;
+    if (message != null) {
+      _receiptVerificationTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _showReceiptVerification = false);
       });
     }
   }
@@ -215,7 +226,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
 
   @override
   void dispose() {
-    _receiptMatchTimer?.cancel();
+    _receiptVerificationTimer?.cancel();
     _formScroll.dispose();
     _merchant.dispose();
     _tax.dispose();
@@ -658,7 +669,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                                   Text(
                                     _money(_total),
                                     key: const Key('receipt-total'),
-                                    style: AppTypography.heading2,
+                                    style: AppTypography.heading2.copyWith(
+                                      color: _receiptMismatch ? AppTokens.statusDanger : null,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -699,36 +712,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                       child: IgnorePointer(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 180),
-                          child: _showReceiptMatch
-                              ? Semantics(
-                                  key: const Key('receipt-match-toast'),
-                                  liveRegion: true,
-                                  child: Material(
-                                    color: const Color(0xFF70D9F3),
-                                    elevation: 4,
-                                    shadowColor: AppComponentColors.shadowNeutral.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(AppSpacing.md),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.md,
-                                        vertical: AppSpacing.md,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          const AppIcon(AppIconData.check, size: 16),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Flexible(
-                                            child: Text(
-                                              'Matches the receipt total',
-                                              textAlign: TextAlign.center,
-                                              style: AppTypography.bodyMediumStrong,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                          child: _showReceiptVerification
+                              ? _ReceiptVerificationToast(
+                                  key: ValueKey(_receiptVerificationMessage),
+                                  message: _receiptVerificationMessage!,
+                                  isError: _receiptMismatch,
                                 )
                               : const SizedBox.shrink(),
                         ),
@@ -788,34 +776,6 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                             ),
                           ),
                         ),
-                      if (widget.receiptTotalCents != null &&
-                          _total != widget.receiptTotalCents) ...[
-                        Container(
-                          key: const Key('receipt-verification'),
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppComponentColors.warningSubtle,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Receipt total ${_money(widget.receiptTotalCents!)} · Check amounts',
-                                  textAlign: TextAlign.center,
-                                  style: AppTypography.bodyMediumStrong,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
                       SizedBox(
                         width: double.infinity,
                         height: 56,
@@ -1045,9 +1005,21 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     bool strong = true,
     _ItemDraft? amountItem,
   }) {
-    final style = strong
+    final baseStyle = strong
         ? AppTypography.bodyLargeStrong
         : AppTypography.bodyLarge;
+    final originalCents = amountItem != null
+        ? amountItem.initialAmountCents
+        : identical(controller, _tax)
+        ? widget.initialValue?.taxCents
+        : identical(controller, _tip)
+        ? widget.initialValue?.tipCents
+        : null;
+    final changedAmount = money && _receiptMismatch &&
+        (originalCents == null || _cents(controller.text) != originalCents);
+    final style = baseStyle.copyWith(
+      color: changedAmount ? AppTokens.statusDanger : null,
+    );
     final field = TextField(
       key: key,
       controller: controller,
@@ -1078,7 +1050,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   ? '-'
                   : '\$'
             : null,
-        prefixStyle: AppTypography.bodyLargeStrong,
+        prefixStyle: AppTypography.bodyLargeStrong.copyWith(
+          color: changedAmount ? AppTokens.statusDanger : null,
+        ),
         isDense: true,
         filled: filled,
         fillColor: AppTokens.surface,
@@ -1261,6 +1235,65 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       );
 }
 
+/// 합계 확인 결과의 색·아이콘·정렬을 공유하는 토스트 레이아웃.
+class _ReceiptVerificationToast extends StatelessWidget {
+  const _ReceiptVerificationToast({
+    super.key,
+    required this.message,
+    required this.isError,
+  });
+
+  final String message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = isError ? AppTokens.textInverse : AppTokens.textPrimary;
+    return Semantics(
+      key: const Key('receipt-verification-toast'),
+      liveRegion: true,
+      child: Material(
+        color: isError ? AppTokens.statusDanger : const Color(0xFF70D9F3),
+        elevation: isError ? 4 : 0,
+        shadowColor: AppComponentColors.shadowNeutral.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: isError
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            spacing: AppSpacing.sm,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(top: isError ? AppSpacing.xs : 0),
+                child: AppIcon(
+                  isError ? AppIconData.cloudWarning : AppIconData.check,
+                  size: 16,
+                  strokeWidth: 1,
+                  color: foreground,
+                ),
+              ),
+              Flexible(
+                fit: isError ? FlexFit.tight : FlexFit.loose,
+                child: Text(
+                  message,
+                  textAlign: isError ? TextAlign.start : TextAlign.center,
+                  style: AppTypography.bodyMediumStrong.copyWith(color: foreground),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 음수의 첫 글자를 같은 길이의 달러 기호로 그린다. 필드의 접두사 '-'와
 /// 합쳐 '-$'로 표시하면서 실제 값과 커서 위치는 '-12.34' 기준으로 유지한다.
 class _ItemAmountController extends TextEditingController {
@@ -1292,6 +1325,7 @@ class _ItemAmountController extends TextEditingController {
 class _ItemDraft {
   _ItemDraft([ManualTransactionItem? initial])
     : id = initial?.id,
+      initialAmountCents = initial?.amountCents,
       name = TextEditingController(text: initial?.name ?? ''),
       amount = _ItemAmountController(
         text: initial == null
@@ -1301,6 +1335,7 @@ class _ItemDraft {
       categoryId = initial?.categoryId;
 
   final String? id;
+  final int? initialAmountCents;
   final TextEditingController name, amount;
   String? categoryId;
   ItemCategory? category;
