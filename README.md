@@ -162,6 +162,34 @@ successful parse requiring user review, such as when totals differ. This endpoin
 uses the fixed categories in `app/receipts/schemas.py` and does not save a transaction
 or receipt image.
 
+`validation.issues` is a list of objects containing only a stable `code`
+(previously a list of strings). Use `code` for application behavior and map it
+to a user-facing message in the frontend. For example:
+
+```json
+{
+  "code": "MERCHANT_UNREADABLE"
+}
+```
+
+Available codes:
+
+| Code | Review reason |
+| --- | --- |
+| `MERCHANT_UNREADABLE` | Merchant missing or unreadable |
+| `DATE_UNREADABLE` | Purchase date missing or unreadable |
+| `NO_ITEMS` | No items extracted |
+| `ITEM_SUB_CENT_PRECISION` | Item amount has sub-cent precision |
+| `TAX_SUB_CENT_PRECISION` | Tax has sub-cent precision |
+| `TIP_SUB_CENT_PRECISION` | Tip has sub-cent precision |
+| `TOTAL_SUB_CENT_PRECISION` | Receipt total has sub-cent precision |
+| `TOTAL_UNREADABLE` | Receipt total unreadable |
+| `TOTAL_MISMATCH` | Calculated and receipt totals differ |
+
+An empty list means no review issues. Multiple issues can be returned together.
+These codes belong to the successful parse response; HTTP error `detail` is
+separate. The current Flutter app does not display `validation.issues` yet.
+
 Errors: 413 for oversized files; 422 for missing, empty, invalid, or unsupported
 images; 502 for parsing provider/output failures; 503 if the API key is missing;
 504 for provider timeouts. Try the upload directly through `/docs`.

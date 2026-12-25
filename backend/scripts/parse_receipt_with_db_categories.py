@@ -86,7 +86,7 @@ def main() -> int:
         )
         print(f"Output: {output}")
         if report.issues:
-            print("Issues: " + "; ".join(report.issues))
+            print("Issues: " + "; ".join(issue.code for issue in report.issues))
         return 0 if report.status == "pass" else 2
     except SQLAlchemyError:
         # 접속 URL 등 비밀 정보가 들어갈 수 있는 DB 예외 원문은 출력하지 않는다.

@@ -1,5 +1,6 @@
 import base64
 import io
+from decimal import Decimal
 from unittest.mock import MagicMock, Mock
 
 import httpx
@@ -14,7 +15,11 @@ from app.main import app
 from app.receipts import parser, router, service
 from app.receipts.parser import MAX_FILE_BYTES, prepare_image
 from app.receipts.schemas import ReceiptData
-from app.receipts.validator import validate_receipt
+from app.receipts.validator import (
+    ValidationIssue,
+    ValidationIssueCode,
+    validate_receipt,
+)
 
 
 @pytest.fixture
@@ -44,6 +49,9 @@ def test_parse_returns_receipt_and_validation(client, monkeypatch, total, status
     assert response.json()["receipt"]["total"] == total
     assert response.json()["receipt"]["location"] == data.location
     assert response.json()["validation"]["status"] == status
+    assert response.json()["validation"]["issues"] == (
+        [] if status == "pass" else [{"code": "TOTAL_MISMATCH"}]
+    )
     parse.assert_called_once_with(b"image")
 
 
@@ -54,7 +62,9 @@ def test_missing_merchant_requires_review(merchant):
     report = validate_receipt(data)
 
     assert report.status == "review"
-    assert report.issues == ["Receipt merchant missing or unreadable"]
+    assert report.issues == [ValidationIssue(
+        code=ValidationIssueCode.MERCHANT_UNREADABLE,
+    )]
     assert report.difference == 0
 
 
@@ -64,8 +74,53 @@ def test_missing_date_requires_review():
     report = validate_receipt(data)
 
     assert report.status == "review"
-    assert report.issues == ["Receipt date missing or unreadable"]
+    assert report.issues == [ValidationIssue(
+        code=ValidationIssueCode.DATE_UNREADABLE,
+    )]
     assert report.difference == 0
+
+
+@pytest.mark.parametrize("update,expected", [
+    ({"items": [], "total": Decimal(0)}, [
+        {"code": "NO_ITEMS"},
+    ]),
+    ({"total": None}, [
+        {"code": "TOTAL_UNREADABLE"},
+    ]),
+    ({"total": Decimal("12.00")}, [
+        {"code": "TOTAL_MISMATCH"},
+    ]),
+    *[
+        ({field: Decimal("0.001") if field != "total" else Decimal("10.001")}, [
+            {"code": f"{field.upper()}_SUB_CENT_PRECISION"},
+        ])
+        for field in ("tax", "tip", "total")
+    ],
+])
+def test_validation_issues_contain_only_codes(update, expected):
+    report = validate_receipt(receipt().model_copy(update=update))
+
+    assert report.status == "review"
+    assert report.model_dump(mode="json")["issues"] == expected
+
+
+def test_multiple_issues_preserve_codes_and_json_structure():
+    data = receipt()
+    data.items[0].price = Decimal("10.001")
+    data.merchant = None
+    data.date = None
+    data.total = None
+
+    report = validate_receipt(data)
+
+    assert report.status == "review"
+    assert report.difference is None
+    assert report.model_dump(mode="json")["issues"] == [
+        {"code": "MERCHANT_UNREADABLE"},
+        {"code": "DATE_UNREADABLE"},
+        {"code": "ITEM_SUB_CENT_PRECISION"},
+        {"code": "TOTAL_UNREADABLE"},
+    ]
 
 
 @pytest.mark.parametrize("image,status", [(b"", 422), (b"x" * (MAX_FILE_BYTES + 1), 413)])
