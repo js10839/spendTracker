@@ -71,6 +71,8 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
       setState(
         () => _error = switch (error) {
           ReceiptImageTooLarge() => 'Choose an image smaller than 10 MiB.',
+          ApiException(statusCode: 502) =>
+            'We couldn’t read this receipt. Retake the photo or add items yourself.',
           ApiException(detail: final String detail) when detail.trim().isNotEmpty =>
             detail.trim(),
           ApiException(statusCode: 413) =>

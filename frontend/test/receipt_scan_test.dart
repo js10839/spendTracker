@@ -316,6 +316,8 @@ void main() {
   });
 
   for (final (status, detail, message) in [
+    (502, 'Could not parse receipt', 'We couldn’t read this receipt. Retake the photo or add items yourself.'),
+    (502, null, 'We couldn’t read this receipt. Retake the photo or add items yourself.'),
     (422, null, 'Unable to read this image.'),
     (422, 'Receipt contains no items', 'Receipt contains no items'),
     (429, 'Monthly receipt scan limit reached', 'Monthly receipt scan limit reached'),
