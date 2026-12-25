@@ -254,9 +254,10 @@ void main() {
         expect(find.widgetWithText(TextField, 'Receipt Store'), findsOneWidget);
         expect(find.widgetWithText(TextField, 'Apples'), findsOneWidget);
         expect(find.text(r'Save $11.30'), findsOneWidget);
-        expect(find.byKey(const Key('receipt-verification')), total == null ? findsNothing : findsOneWidget);
+        expect(find.byKey(const Key('receipt-verification-toast')), total == null ? findsNothing : findsOneWidget);
         expect(find.text('Trader Joe’s'), findsNothing);
         expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
       },
     );
   }
@@ -314,43 +315,51 @@ void main() {
     expect(find.byType(CameraPreview), findsOneWidget);
   });
 
-  testWidgets('파싱 실패 후 다시 시도하면 카메라로 복귀한다', (tester) async {
-    var selections = 0;
-    final api = ApiClient(
-      baseUrl: Uri.parse('https://example.com'),
-      accessToken: () => 'token',
-      client: MockClient((_) async => http.Response('{}', 422)),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ReceiptScanPage(
-          repository: ReceiptRepository(api),
-          date: DateTime(2026),
-          methods: const [],
-          categories: categories,
-          onSave: (_) async {},
-          createCamera: () async => _TestCamera(),
-          pickImage: () async {
-            selections++;
-            return XFile.fromData(Uint8List.fromList([1]), name: 'bad.jpg');
-          },
+  for (final (status, detail, message) in [
+    (422, null, 'Unable to read this image.'),
+    (422, 'Receipt contains no items', 'Receipt contains no items'),
+    (429, 'Monthly receipt scan limit reached', 'Monthly receipt scan limit reached'),
+    (422, '   ', 'Unable to read this image.'),
+    (422, [{'msg': 'Field required'}], 'Unable to read this image.'),
+  ]) {
+    testWidgets('파싱 에러 메시지를 표시하고 재시도하면 카메라로 복귀한다 ($detail)', (tester) async {
+      var selections = 0;
+      final api = ApiClient(
+        baseUrl: Uri.parse('https://example.com'),
+        accessToken: () => 'token',
+        client: MockClient((_) async => http.Response(jsonEncode({'detail': detail}), status)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReceiptScanPage(
+            repository: ReceiptRepository(api),
+            date: DateTime(2026),
+            methods: const [],
+            categories: categories,
+            onSave: (_) async {},
+            createCamera: () async => _TestCamera(),
+            pickImage: () async {
+              selections++;
+              return XFile.fromData(Uint8List.fromList([1]), name: 'bad.jpg');
+            },
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(_cameraButton('Open gallery'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Unable to read this image.'), findsOneWidget);
-    expect(find.text('Edit receipt'), findsNothing);
-    expect(find.byType(CameraPreview), findsNothing);
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(find.byType(CameraPreview), findsOneWidget);
-    await tester.tap(_cameraButton('Open gallery'));
-    await tester.pumpAndSettle();
-    expect(selections, 2);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_cameraButton('Open gallery'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+      expect(find.text('Edit receipt'), findsNothing);
+      expect(find.byType(CameraPreview), findsNothing);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CameraPreview), findsOneWidget);
+      await tester.tap(_cameraButton('Open gallery'));
+      await tester.pumpAndSettle();
+      expect(selections, 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('프리뷰를 페이드인하는 즉시 촬영할 수 있고 사진은 한 번만 파싱한다', (tester) async {
     final initialized = Completer<void>();
