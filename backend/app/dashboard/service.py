@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 
 from app.bank_calendar.service import get_year_holidays
 from app.dashboard import repository
-from app.dashboard.repository import find_card
 from app.dashboard.schema import DashboardRead
 
 
@@ -43,11 +42,10 @@ def _read_dashboard(
         _validate_date(category_end)
         if not 0 <= (category_end - category_start).days <= 365:
             raise HTTPException(422, "Category range must contain 1 to 366 days")
-    if (
-        payment_method_id is not None
-        and find_card(connection, user_id, payment_method_id) is None
+    if payment_method_id is not None and not repository.owns_payment_method(
+        connection, user_id, payment_method_id
     ):
-        raise HTTPException(404, "Credit card not found")
+        raise HTTPException(404, "Payment method not found")
 
     # Default range calculation stays in SQL alongside all other date selection.
     result = repository.read_spending(

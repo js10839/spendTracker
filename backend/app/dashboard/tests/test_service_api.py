@@ -74,8 +74,10 @@ def test_invalid_selections_do_not_query_database(params):
     connection.execute.assert_not_called()
 
 
-def test_unknown_or_unowned_card_is_404(monkeypatch):
-    monkeypatch.setattr(service, "find_card", Mock(return_value=None))
+def test_unknown_or_unowned_payment_method_is_404(monkeypatch):
+    monkeypatch.setattr(
+        service.repository, "owns_payment_method", Mock(return_value=False)
+    )
     spending = Mock()
     monkeypatch.setattr(service.repository, "read_spending", spending)
     with pytest.raises(HTTPException) as error:
@@ -160,7 +162,7 @@ def test_route_forwards_typed_selections(client):
     http, read, user, ledger = client
     # A deliberate service error lets us inspect forwarding without mocking the
     # entire chart response or weakening FastAPI response validation.
-    read.side_effect = HTTPException(404, "Credit card not found")
+    read.side_effect = HTTPException(404, "Payment method not found")
     card = uuid4()
     response = http.get(
         f"/ledgers/{ledger}/dashboard",
