@@ -21,7 +21,7 @@ Widget _fixture(List<HomeTransactionData> transactions, {double sidePadding = 0}
     expanded: dayExpanded, expandedTransactions: expanded,
     onExpand: () => setState(() => dayExpanded = true), onCollapse: () => setState(() => dayExpanded = false),
     onCollapseAll: () => setState(expanded.clear),
-    onToggleTransaction: (index) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),
+    onToggleTransaction: (index, _) => setState(() { if (!expanded.remove(index)) expanded.add(index); }),
     onOpenNoteEditor: (_) {},
   )))));
 }

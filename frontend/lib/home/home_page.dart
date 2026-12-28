@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,7 @@ class _HomePageState extends State<HomePage> {
   int _searchCategory = 0;
   bool _expanded = false;
   bool _waitingForDayExpansion = false;
+  ({BuildContext row, bool isLast})? _transactionExpansionTarget;
   final Set<int> _expandedTransactions = {};
   bool _filterOpen = false;
   bool _monthPickerOpen = false;
@@ -89,6 +91,7 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey _searchTransactionAnchor = GlobalKey();
   final GlobalKey<AppCalendarPagerState> _calendarPagerKey = GlobalKey<AppCalendarPagerState>();
 
+  static const _calendarBottomGap = AppSpacing.md;
   static const _addTooltipSeenKey = 'home_add_tooltip_seen';
   static bool _swipeHintShownThisRun = false;
 
@@ -530,7 +533,10 @@ class _HomePageState extends State<HomePage> {
     final next = adjacent(state?.nextPeriod, 1);
     return NotificationListener<ScrollStartNotification>(
       onNotification: (notification) {
-        if (notification.dragDetails != null) _waitingForDayExpansion = false;
+        if (notification.dragDetails != null) {
+          _waitingForDayExpansion = false;
+          _transactionExpansionTarget = null;
+        }
         return false;
       },
       child: ListView(
@@ -539,7 +545,7 @@ class _HomePageState extends State<HomePage> {
         AppSpacing.xl,
         14,
         AppSpacing.xl,
-        AppSpacing.twoXL,
+        _calendarBottomGap,
       ),
       children: [
         AppCalendarPager(
@@ -585,7 +591,7 @@ class _HomePageState extends State<HomePage> {
   Widget _daySection(CalendarState? state) => KeyedSubtree(
     key: _daySummaryAnchor,
     child: NotificationListener<SizeChangedLayoutNotification>(
-      onNotification: (_) { if (_waitingForDayExpansion) _followDayExpansion(); return false; },
+      onNotification: (_) { _followExpansion(); return false; },
       child: SizeChangedLayoutNotifier(
         child: Material(
             type: MaterialType.transparency,
@@ -604,18 +610,26 @@ class _HomePageState extends State<HomePage> {
                 _scrollToDaySummary();
               },
               onExpandedLayoutComplete: () {
-                if (!_waitingForDayExpansion) return;
-                _followDayExpansion();
-                // 마지막 레이아웃 보정이 끝난 뒤 추적을 종료한다.
-                WidgetsBinding.instance.addPostFrameCallback((_) { _waitingForDayExpansion = false; });
+                if (_waitingForDayExpansion) _followExpansion(finished: true);
               },
-              onCollapse: () => setState(() { _expanded = false; _waitingForDayExpansion = false; _expandedTransactions.clear(); }),
-              onCollapseAll: () => setState(_expandedTransactions.clear),
-              onToggleTransaction: (index) => setState(() {
-                if (!_expandedTransactions.remove(index)) {
-                  _expandedTransactions.add(index);
-                }
+              onTransactionExpansionComplete: (row) {
+                if (identical(_transactionExpansionTarget?.row, row)) _followExpansion(finished: true);
+              },
+              onCollapse: () => setState(() {
+                _expanded = false;
+                _waitingForDayExpansion = false;
+                _transactionExpansionTarget = null;
+                _expandedTransactions.clear();
               }),
+              onCollapseAll: () => setState(() {
+                _transactionExpansionTarget = null;
+                _expandedTransactions.clear();
+              }),
+              onToggleTransaction: (index, row) => _toggleTransaction(
+                index,
+                row,
+                isLast: index + 1 == state?.selectedDay?.transactions.length,
+              ),
               onOpenNoteEditor: _openNoteEditor,
               onEditTransaction: _openEditExpense,
               onDeleteTransaction: _confirmDeleteTransaction,
@@ -721,6 +735,8 @@ class _HomePageState extends State<HomePage> {
       _selectedDate = date;
       _calendarState = state;
       _searchTransactionId = transactionId;
+      _waitingForDayExpansion = false;
+      _transactionExpansionTarget = null;
       _expanded = true;
       _expandedTransactions..clear()..add(index);
     });
@@ -746,20 +762,57 @@ class _HomePageState extends State<HomePage> {
 
   /// 펼친 날짜 카드의 첫 거래가 탐색바 뒤에 가려지지 않게 스크롤한다.
   void _scrollToDaySummary() {
+    _transactionExpansionTarget = null;
     _waitingForDayExpansion = true;
-    _followDayExpansion();
+    _followExpansion();
   }
 
-  /// 펼쳐지는 카드가 화면 아래에 가려지는 만큼 스크롤을 따라간다.
-  void _followDayExpansion() {
+  /// 새로 펼친 거래만 자동 스크롤 대상으로 삼는다.
+  void _toggleTransaction(int index, BuildContext? row, {required bool isLast}) {
+    setState(() {
+      final opening = !_expandedTransactions.remove(index);
+      if (opening) _expandedTransactions.add(index);
+      _waitingForDayExpansion = false;
+      _transactionExpansionTarget = opening && row != null ? (row: row, isLast: isLast) : null;
+    });
+    _followExpansion();
+  }
+
+  /// 날짜 카드나 거래가 펼쳐지는 동안 화면 아래 가려진 만큼 스크롤한다.
+  void _followExpansion({bool finished = false}) {
+    final transaction = _transactionExpansionTarget;
+    if (transaction == null && !_waitingForDayExpansion) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_waitingForDayExpansion || !_calendarScroll.hasClients) return;
-      final card = _daySummaryAnchor.currentContext?.findRenderObject();
+      if (!mounted || transaction != _transactionExpansionTarget) return;
+      if (transaction == null && !_waitingForDayExpansion) return;
+      if (finished) {
+        _waitingForDayExpansion = false;
+        _transactionExpansionTarget = null;
+      }
+      if (!_calendarScroll.hasClients) return;
+      final summary = _daySummaryAnchor.currentContext;
+      final anchor = transaction?.row ?? summary;
+      if (anchor == null || !anchor.mounted || (transaction != null && !_expanded)) return;
+      final card = anchor.findRenderObject();
       final viewport = _calendarScroll.position.context.storageContext.findRenderObject();
-      if (card is! RenderBox || viewport is! RenderBox || !card.hasSize || !viewport.hasSize) return;
-      final cardBottom = card.localToGlobal(Offset(0, card.size.height)).dy;
+      // 마지막 거래는 날짜 박스 안쪽 패딩까지 포함해 바깥 테두리를 맞춘다.
+      final boundary = transaction?.isLast == true ? summary?.findRenderObject() : card;
+      if (card is! RenderBox ||
+          boundary is! RenderBox ||
+          viewport is! RenderBox ||
+          !card.hasSize ||
+          !boundary.hasSize ||
+          !viewport.hasSize) {
+        return;
+      }
+      final cardBottom = boundary.localToGlobal(Offset(0, boundary.size.height)).dy;
       final viewportBottom = viewport.localToGlobal(Offset(0, viewport.size.height)).dy;
-      final offset = cardBottom - viewportBottom + AppSpacing.sm;
+      final overflow = cardBottom - viewportBottom + _calendarBottomGap;
+      // 긴 거래는 제목이 화면 위로 넘어가지 않는 선까지만 따라간다.
+      final offset = transaction == null ? overflow : min(
+        overflow,
+        card.localToGlobal(Offset.zero).dy - viewport.localToGlobal(Offset.zero).dy - AppSpacing.sm,
+      );
       if (offset > 0) _calendarScroll.jumpTo((_calendarScroll.offset + offset).clamp(0.0, _calendarScroll.position.maxScrollExtent));
     });
   }

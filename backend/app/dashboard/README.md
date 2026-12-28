@@ -33,8 +33,8 @@ separate-currency product decision before they can be summed.
 - `next_payday`: earliest upcoming planned **paycheck**, including today. Amount
   sums sources paying on that date; `sources` preserves each amount and original
   expected date. Returns null when there are no upcoming paycheck plans. Overdue
-  unconfirmed occurrences are skipped; monthly/biweekly recurrence is advanced in
-  SQL without updating the plan. Monthly dates retain the original anchor day.
+  unconfirmed occurrences are skipped. SQL calculates upcoming weekly, biweekly,
+  and monthly occurrences. Monthly dates retain the original anchor day.
   Uses the existing bank-holiday cache refresh and preceding-business-day rules;
   stale cache is usable, absent cache falls back to the original expected date.
   Cashback and Other income never count as payday.
