@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,8 +22,14 @@ class _QuotaUsers implements UserRepository, ReceiptQuotaRepository, AccountDele
   bool deleteFail = false;
   int deleteCalls = 0;
   ReceiptQuota quota = ReceiptQuota(remaining: 7, limit: 10, resetsAt: DateTime.utc(2026, 9, 1));
+  Completer<ReceiptQuota>? pendingQuota;
   @override
-  Future<ReceiptQuota> getReceiptQuota() async { if (fail) throw Exception('offline'); return quota; }
+  Future<ReceiptQuota> getReceiptQuota() async {
+    if (fail) throw Exception('offline');
+    final pending = pendingQuota;
+    if (pending != null) return pending.future;
+    return quota;
+  }
   @override
   Future<void> deleteAccount() async { deleteCalls++; if (deleteFail) throw Exception('offline'); }
   @override
@@ -168,6 +176,38 @@ void main() {
     });
     await ApiUserRepository(ApiClient(baseUri: Uri.parse('https://example.com'), accessToken: () => 'test-token', client: client)).deleteAccount();
   });
+
+  for (final size in [const Size(320, 700), const Size(402, 874)]) {
+    testWidgets('영수증 사용량의 첫 로딩과 조회 완료 후 카드 크기가 같다 ($size)', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      final old = UserRepository.instance;
+      final pending = Completer<ReceiptQuota>();
+      final users = _QuotaUsers()..pendingQuota = pending;
+      UserRepository.instance = users;
+      addTearDown(() {
+        UserRepository.instance = old;
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(const MaterialApp(home: ProfilePage(isMember: true)));
+      final card = find.byKey(const Key('profile-receipt-quota'));
+      final placeholderSize = tester.getSize(card);
+      expect(tester.widget<Semantics>(card).properties.label, 'Loading receipt scans');
+      expect(find.text('Receipt scans left'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      pending.complete(users.quota);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(card), placeholderSize);
+      expect(tester.widget<Semantics>(card).properties.label, isNull);
+      expect(find.text('7'), findsOneWidget);
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, .7);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('영수증 사용량은 서버 값과 현지 초기화 날짜를 표시하고 실패 시 재시도한다', (tester) async {
     final old = UserRepository.instance;

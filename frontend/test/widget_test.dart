@@ -349,15 +349,66 @@ void main() {
     await tester.pumpAndSettle();
     final list = tester.widget<ListView>(find.byType(ListView).first);
     final controller = list.controller!;
-    await tester.ensureVisible(find.byKey(const Key('home-day-summary')));
+    final summary = find.byKey(const Key('home-day-summary'));
+    final viewport = find.byKey(const Key('home-calendar-sheet'));
+    await tester.ensureVisible(summary);
     await tester.pumpAndSettle();
     final before = controller.offset;
-    await tester.tap(find.byKey(const Key('home-day-summary')));
+    await tester.tap(summary);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(controller.offset, greaterThan(before));
     await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(viewport).dy - tester.getBottomLeft(summary).dy, closeTo(12, .1));
+
+    controller.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.drag(viewport, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(controller.position.maxScrollExtent, .1));
+    expect(tester.getBottomLeft(viewport).dy - tester.getBottomLeft(summary).dy, closeTo(12, .1));
+  });
+
+  testWidgets('화면 아래에서 거래를 펼치면 품목과 메모를 따라 스크롤한다', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    installHomeFixture();
+    await tester.pumpWidget(const MaterialApp(home: HomePage(isMember: true)));
+    await tester.pumpAndSettle();
+    final summary = find.byKey(const Key('home-day-summary'));
+    await tester.ensureVisible(summary);
+    await tester.pumpAndSettle();
+    await tester.tap(summary);
+    await tester.pumpAndSettle();
+
+    final viewport = find.byKey(const Key('home-calendar-sheet'));
+    final controller = tester.widget<ListView>(find.byType(ListView).first).controller!;
+    final shell = find.byKey(const Key('home-merchant-2-Shell'));
+    await Scrollable.ensureVisible(tester.element(shell), alignment: .98);
+    await tester.pumpAndSettle();
+    final before = controller.offset;
+    await tester.tap(shell);
+    await tester.pump();
+    expect(find.text('Gas'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(controller.offset, greaterThan(before));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(viewport).dy - tester.getBottomLeft(summary).dy, closeTo(12, .1));
+    expect(tester.getTopLeft(shell).dy, greaterThanOrEqualTo(tester.getTopLeft(viewport).dy));
+
+    final target = find.byKey(const Key('home-merchant-0-Target'));
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    final visibleBefore = controller.offset;
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(visibleBefore, .1));
   });
 
   // 날짜 카드의 첫 전개는 가게·메모만, 가게 전개는 품목·카테고리까지 보여준다.

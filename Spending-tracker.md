@@ -344,7 +344,7 @@ income_sources                     # 일회성·반복 예정 수입
 - payment_method_id uuid nullable FK -> payment_methods.id  # Cashback 적용 수단
 - expected_amount_cents int NOT NULL
 - memo text nullable
-- frequency text NOT NULL          # once | biweekly | monthly; 기존 반복 규칙에는 biweekly | monthly
+- frequency text NOT NULL          # once | weekly | biweekly | monthly
 - reference_date date NOT NULL     # 최초 예정일 또는 기존 반복 규칙의 계산 기준일
 - next_expected_date date NOT NULL # 다음 미확인 예정일
 - is_active bool NOT NULL default true
@@ -388,8 +388,9 @@ bank_calendar_years                 # Bankday us-fed 휴일 공유 캐시; 사�
 ### 4.0.1 Income 설계 원칙
 
 - **유형별 입력**: Paycheck는 금액·From·날짜·메모와 선택적 Repeats, Cashback은 금액·Applied to(등록 결제수단)·날짜·메모, Other는 금액·날짜·메모만 받는다. Refund는 수입 유형에서 제외하고 지출 품목으로 입력한다.
-- **실제 수입 입력**: `POST /ledgers/{ledger_id}/income-records`는 `income_records`에 즉시 기록한다. Paycheck의 Repeats가 `Every 2 weeks` 또는 `Monthly`이면 `income_sources`에도 다음 회차 규칙을 만든다. `Never`이면 반복 규칙을 만들지 않는다.
-- **예정 수입 입력**: `POST /ledgers/{ledger_id}/income-plans`는 실제 입금 기록 없이 `income_sources`를 만든다. Paycheck는 `once`, `biweekly`, `monthly`를 선택할 수 있고 Cashback·Other는 `once`만 허용한다. 요청의 `expected_date`를 최초 `reference_date`와 `next_expected_date`로 저장한다. `frequency`와 `reference_date`는 둘 다 NOT NULL이다.
+- **실제 수입 입력**: `POST /ledgers/{ledger_id}/income-records`는 `income_records`에 즉시 기록한다. Paycheck의 `frequency`가 `weekly`, `biweekly`, `monthly`이면 `income_sources`에도 다음 회차 규칙을 만든다. 반복 없는 실제 입금은 `never`로 보낸다.
+  - 반복 Paycheck를 직접 입력할 때 `received_at`은 실제 입금일이고, 선택 필드 `expected_date`는 이번에 받은 급여의 원래 예정일이다. `expected_date`를 반복 규칙의 `reference_date`로 저장하며, 생략하면 `received_at`을 기준으로 삼는다. 실제 입금과 반복 규칙은 한 트랜잭션에서 저장한다. 예를 들어 원래 금요일인 급여를 목요일에 받았다면 목요일에 실제 입금이 표시되고 다음 회차의 기준일은 다음 금요일이 된다. 저장한 규칙의 표시일은 `GET /income-plans`에서 확인한다.
+- **예정 수입 입력**: `POST /ledgers/{ledger_id}/income-plans`는 실제 입금 기록 없이 `income_sources`를 만든다. Paycheck는 `once`, `weekly`, `biweekly`, `monthly`를 선택할 수 있고 Cashback·Other는 `once`만 허용한다. 요청의 `expected_date`를 최초 `reference_date`와 `next_expected_date`로 저장한다. `frequency`와 `reference_date`는 둘 다 NOT NULL이다.
 - **입금 확정**: `POST /ledgers/{ledger_id}/income-plans/{source_id}/confirm`은 요청의 `expected_date`가 저장된 다음 예정일과 같을 때만 `income_records`를 생성한다. `amount_cents`를 생략하면 예상 금액을, 제공하면 그 회차의 실제 금액을 기록한다. `received_at`은 실제 입금일이다. 일회성 규칙은 `is_active=false`로 남기고, 반복 규칙은 최초 기준일을 유지하며 다음 예정일로 이동한다. 이미 지난 회차 요청은 거부한다. "아직 안 받았어요"는 실제 기록을 만들거나 예정일을 변경하지 않는다.
 - **실제 수입 수정**: `PUT /ledgers/{ledger_id}/income-records/{record_id}`는 기존 수입 유형과 `income_source_id`를 유지하면서 금액·입금일·메모 및 유형별 지급처/결제수단을 수정한다. Cashback 결제수단은 수정 요청자의 소유권을 다시 확인한다. 연결된 예정 규칙의 예상 금액과 다음 예정일은 바꾸지 않는다. 금액 0은 허용하지 않는다.
 - **예정 수입 수정**: `PUT /ledgers/{ledger_id}/income-plans/{source_id}`는 활성 규칙의 예상 금액·다음 예정일·반복 주기·메모 및 유형별 필드를 수정한다. 이미 확정된 실제 기록은 자동 변경하지 않는다. 예상 금액만 수정하면 기존 `reference_date`를 유지하고, 예정일이나 반복 주기를 바꾸면 새 `expected_date`를 기준일로 삼는다. Paycheck만 반복을 허용한다.
@@ -397,7 +398,7 @@ bank_calendar_years                 # Bankday us-fed 휴일 공유 캐시; 사�
 - **확정 직후 Undo**: `POST /ledgers/{ledger_id}/income-records/{record_id}/undo-confirmation`은 예정 수입에서 만든 실제 기록을 숨기고 원래 `expected_date` 회차를 다시 활성화한다. 두 변경은 한 DB 트랜잭션이다. 이후 회차가 진행되거나 예정 규칙이 바뀌었다면 409로 거부한다. 직접 입력한 기록에는 적용하지 않는다. 프론트의 즉시 Undo와 일반 기록 삭제는 서로 다른 동작이다.
 - **삭제 보관 운영**: 수입 기록·예정 규칙은 삭제 시각을 남겨 30일 보관한다. 사용자용 복구 API는 두지 않는다. 관리자 내부 함수는 보관 기간 내 기록·규칙을 복구하며, 확정 Undo로 열린 회차 또는 재확정된 회차의 기록 중복 복구는 거부한다. `python -m app.income.cleanup` 명령은 만료된 실제 기록을 먼저, 예정 규칙을 다음에 1,000건 단위로 영구 삭제한다. 예정 규칙을 삭제할 때 남아 있는 과거 기록의 `income_source_id`를 `NULL`로 바꿔 실제 수입을 보존한다. 배포 스케줄러와 관리자 운영 절차는 미연결이다.
 - 예상 금액은 `income_sources.expected_amount_cents`, 실제 금액은 `income_records.amount_cents`에 별도로 저장한다. 확정 기록은 당시의 `from_name`·`memo`·결제수단을 복사하고 `income_source_id`로 규칙에 연결한다. 예정일만으로 실제 수입을 자동 생성하지 않는다.
-- **Paycheck 예정일 조정**: `next_expected_date`는 반복 계산의 기준일로 유지한다. API의 `adjusted_expected_date`는 미국 Federal Reserve 은행 달력(`us-fed`)을 기준으로, 주말·은행 휴일이면 직전 영업일로 앞당긴 표시 날짜다. Bankday에서 연도별 휴일을 받아 `bank_calendar_years`에 저장하고 당해·미래 연도 목록은 마지막 갱신 후 30일이 지나면 다음 조회 때 다시 확인한다. 기존 캐시가 있는 상태에서 외부 API가 실패하면 마지막 목록을 쓰며, 캐시도 없으면 조정일은 `null`이다. Cashback·Other는 조정하지 않는다. 별도 정기 스케줄러와 다른 국가 달력은 아직 연결하지 않았다.
+- **Paycheck 예정일 조정**: `next_expected_date`는 반복 계산의 기준일로 유지한다. API의 `adjusted_expected_date`는 미국 Federal Reserve 은행 달력(`us-fed`)을 기준으로, 주말·은행 휴일이면 직전 영업일로 앞당긴 표시 날짜다. Bankday에서 연도별 휴일을 받아 `bank_calendar_years`에 저장하고 당해·미래 연도 목록은 마지막 갱신 후 30일이 지나면 다음 조회 때 다시 확인한다. 기존 캐시가 있는 상태에서 외부 API가 실패하면 마지막 목록을 쓰며, 캐시도 없으면 조정일은 `null`이다. 수입 달력은 같은 요청에서 이후 급여 회차의 휴일 조회가 성공하면 앞서 조정하지 못한 회차에도 그 목록을 적용하고, 최종 표시일로 조회 기간을 판정한다. 끝까지 목록이 없으면 원래 예정일을 표시한다. Cashback·Other는 조정하지 않는다. 별도 정기 스케줄러와 다른 국가 달력은 아직 연결하지 않았다.
 - **Cashback**: 등록 결제수단의 ID를 `income_records.payment_method_id`에 저장하고 현재 사용자 소유인지 확인한다. 신용카드에 적용하면 `received_at`이 속한 카드 사이클의 순 청구 예상액에서 차감하며, 현금성 수단은 신용카드 사이클 금액을 바꾸지 않는다.
 - **Refund**: 공통 `Refund` 카테고리를 선택한 지출 품목은 `amount_cents = -abs(입력 금액)`으로 저장한다. 해당 거래의 `payment_method_id`는 현재 사용자 소유여야 하며, 신용카드 Refund는 거래 `transacted_at`이 속한 사이클의 지출 합계에서 차감한다. 원래 구매 거래를 수정하거나 원 구매일로 소급하지 않는다. 과거 `income_records`의 Refund 행은 자동 변환하지 않으며 데이터가 있으면 별도 정리가 필요하다.
 - 수입 알림 시간은 사용자별 DB 설정으로 받지 않고 앱 정책으로 고정한다.
@@ -407,6 +408,10 @@ bank_calendar_years                 # Bankday us-fed 휴일 공유 캐시; 사�
 ### 4.0.2 다음 수입일 계산 예시
 
 ```text
+frequency = weekly
+reference_date = 2026-10-16
+→ next_expected_date = 2026-10-23
+
 frequency = biweekly
 reference_date = 2026-10-16
 → next_expected_date = 2026-10-30

@@ -20,7 +20,7 @@ void main() {
         isToday: date.day == 24, view: 1, expanded: false,
         expandedTransactions: const {},
         onExpand: () {}, onCollapse: () {}, onCollapseAll: () {},
-        onToggleTransaction: (_) {}, onOpenNoteEditor: (_) {},
+        onToggleTransaction: (_, _) {}, onOpenNoteEditor: (_) {},
       ))));
       await tester.pumpAndSettle();
       final box = tester.getRect(find.byKey(const Key('home-day-summary')));

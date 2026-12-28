@@ -29,6 +29,7 @@ class HomeTransactionSection extends StatelessWidget {
     this.highlightTransactionId,
     this.highlightTransactionKey,
     this.onExpandedLayoutComplete,
+    this.onTransactionExpansionComplete,
   });
   final DateTime selectedDate;
   final int view;
@@ -37,7 +38,7 @@ class HomeTransactionSection extends StatelessWidget {
   final bool expanded;
   final Set<int> expandedTransactions;
   final VoidCallback onExpand, onCollapse, onCollapseAll;
-  final ValueChanged<int> onToggleTransaction;
+  final void Function(int index, BuildContext? row) onToggleTransaction;
   final ValueChanged<HomeTransactionData> onOpenNoteEditor;
   final ValueChanged<HomeTransactionData>? onEditTransaction;
   final ValueChanged<HomeTransactionData>? onDeleteTransaction;
@@ -46,6 +47,7 @@ class HomeTransactionSection extends StatelessWidget {
   final String? highlightTransactionId;
   final GlobalKey? highlightTransactionKey;
   final VoidCallback? onExpandedLayoutComplete;
+  final ValueChanged<BuildContext>? onTransactionExpansionComplete;
 
   /// 전달받은 거래로 날짜별 지출 요약과 상세 목록을 표시한다.
   @override
@@ -251,6 +253,9 @@ class HomeTransactionSection extends StatelessWidget {
   ) {
     final expanded = expandedTransactions.contains(index);
     final note = transaction.memo;
+    final showNote = (note?.trim().isNotEmpty ?? false) ||
+        (transaction.items.isNotEmpty && noteEditable);
+    final hasDetails = transaction.items.isNotEmpty || showNote;
     return Column(
       key: Key('home-merchant-group-$index'),
       children: [
@@ -267,7 +272,7 @@ class HomeTransactionSection extends StatelessWidget {
           childBuilder: (context, reveal) => Column(mainAxisSize: MainAxisSize.min, children: [
           InkWell(
           key: Key('home-merchant-$index-${transaction.merchant}'),
-          onTap: () => onToggleTransaction(index),
+          onTap: () => onToggleTransaction(index, hasDetails ? context : null),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Row(
@@ -313,9 +318,10 @@ class HomeTransactionSection extends StatelessWidget {
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
           curve: Curves.easeInOut,
           alignment: Alignment.topCenter,
+          onEnd: expanded ? () => onTransactionExpansionComplete?.call(context) : null,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (expanded) for (final item in transaction.items) _item(item, rightPadding: 36 - 4 * reveal),
-            if (expanded && ((note?.trim().isNotEmpty ?? false) || (transaction.items.isNotEmpty && noteEditable))) _merchantNote(transaction, index, note),
+            if (expanded && showNote) _merchantNote(transaction, index, note),
           ]),
         ),
           ]),

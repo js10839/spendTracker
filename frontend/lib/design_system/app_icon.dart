@@ -357,6 +357,10 @@ class _AppIconLoader extends SvgLoader<String> {
   final AssetBundle bundle;
   final double strokeWidth;
 
+  /// 번들을 현재 isolate에 두고 SVG 문자열만 컴파일 isolate에 전달한다.
+  @override
+  bool get provideSvgInIsolate => false;
+
   @override
   Future<String> prepareMessage(BuildContext? context) =>
       bundle.loadString(assetPath);
