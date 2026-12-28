@@ -151,9 +151,64 @@ def test_selected_card_filters_charts_and_pie_but_not_global_summaries(samples):
     with pytest.raises(HTTPException) as error:
         samples.read(payment_method_id=samples.id("foreign"))
     assert error.value.status_code == 404
-    with pytest.raises(HTTPException) as error:
-        samples.read(payment_method_id=samples.id("cash"))
-    assert error.value.status_code == 404
+
+
+def test_cash_like_filters_charts_and_categories_by_method_id(samples):
+    """현금과 체크카드 거래가 같은 날짜에도 결제수단별로 분리되는지 확인한다."""
+    debit_id = samples.insert(
+        "payment_methods",
+        "debit",
+        user_id=samples.id("user"),
+        name="Debit",
+        type="cash-like",
+        closing_day=None,
+        color="#3366FF",
+    )
+    foreign_cash_id = samples.insert(
+        "payment_methods",
+        "foreign_cash",
+        user_id=samples.id("other"),
+        name="Foreign Cash",
+        type="cash-like",
+        closing_day=None,
+        color="#3366FF",
+    )
+    samples.tx("card", "2026-11-13", 100, items=(("Shopping", 100),))
+    samples.tx("cash", "2026-11-13", 300, method="cash", items=(("Food", 300),))
+    samples.tx("debit", "2026-11-13", 400, method="debit", items=(("Travel", 400),))
+
+    for method_id, amount, category in (
+        (samples.id("cash"), 300, "Food"),
+        (debit_id, 400, "Travel"),
+    ):
+        result = samples.read(payment_method_id=method_id)
+        assert result.payment_method_id == method_id
+        for chart in (result.monthly_spending, result.yearly_spending):
+            assert sum(bucket.total_cents for bucket in chart.buckets) == amount
+            assert [
+                (method.payment_method_id, method.total_cents)
+                for bucket in chart.buckets
+                for method in bucket.payment_methods
+            ] == [(method_id, amount)]
+        assert result.category_breakdown.total_cents == amount
+        assert [
+            (item.category_id, item.amount_cents)
+            for item in result.category_breakdown.categories
+        ] == [(samples.id(category), amount)]
+        assert result.payment_method_breakdown.total_cents == 800
+        assert {
+            method.payment_method_id: method.total_cents
+            for method in result.payment_method_breakdown.payment_methods
+        } == {samples.id("card"): 100, samples.id("cash"): 300, debit_id: 400}
+        statement_ids = {
+            statement.payment_method_id for statement in result.card_statements
+        }
+        assert statement_ids == {samples.id("card"), samples.id("second")}
+
+    for method_id in (foreign_cash_id, samples.id("unknown_method")):
+        with pytest.raises(HTTPException) as error:
+            samples.read(payment_method_id=method_id)
+        assert error.value.status_code == 404
 
 
 def test_spending_stacks_group_by_method_and_reconcile_bucket_totals(samples):
