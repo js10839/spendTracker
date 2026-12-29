@@ -13,6 +13,7 @@ import '../models/manual_transaction.dart';
 import '../models/user_models.dart';
 import 'receipt_review_page.dart';
 import 'widgets/receipt_capture_view.dart';
+import 'widgets/receipt_loading_view.dart';
 
 /// 촬영하거나 선택한 사진을 파싱해 저장 전 검토 화면으로 연결한다.
 class ReceiptScanPage extends StatefulWidget {
@@ -113,6 +114,7 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
         ),
       );
     }
+    if (_parsing) return const ReceiptLoadingView();
     return Scaffold(
       backgroundColor: AppTokens.background,
       appBar: AppBar(
@@ -125,11 +127,7 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_error == null) ...[
-                const CircularProgressIndicator(),
-                const SizedBox(height: 20),
-                const Text('Scanning your receipt…'),
-              ] else ...[
+              if (_error != null) ...[
                 Text(_error!, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton(

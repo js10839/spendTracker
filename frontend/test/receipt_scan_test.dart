@@ -246,7 +246,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(_cameraButton('Open gallery'));
         await tester.pump();
-        expect(find.text('Scanning your receipt…'), findsOneWidget);
+        expect(find.text('Reading your receipt…'), findsOneWidget);
         response.complete(http.Response(jsonEncode(parsedJson(total: total)), 200));
         await tester.pumpAndSettle();
         expect(uploads, 1);
@@ -410,7 +410,7 @@ void main() {
     expect(tester.widget<IconButton>(gallery).onPressed, isNull);
     photo.complete(XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'receipt.jpg'));
     await tester.pump();
-    expect(find.text('Scanning your receipt…'), findsOneWidget);
+    expect(find.text('Reading your receipt…'), findsOneWidget);
     expect((captures, uploads), (1, 1));
     response.complete(http.Response(jsonEncode(parsedJson()), 200));
     await tester.pumpAndSettle();
