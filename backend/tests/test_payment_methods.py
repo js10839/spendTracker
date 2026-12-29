@@ -257,10 +257,9 @@ def test_patch_details_validates_payload(monkeypatch, payload) -> None:
     db.execute.assert_not_called()
 
 
-def test_patch_details_requires_authentication() -> None:
-    """토큰 없이 결제수단 이름을 변경할 수 없다."""
+def test_wallet_mutations_require_authentication() -> None:
+    """토큰 없이 결제수단을 수정하거나 삭제할 수 없다."""
+    path = f"/users/me/payment-methods/{uuid4()}"
     with TestClient(app) as client:
-        response = client.patch(
-            f"/users/me/payment-methods/{uuid4()}", json={"name": "New name"}
-        )
-    assert response.status_code == 401
+        assert client.patch(path, json={"name": "New name"}).status_code == 401
+        assert client.delete(path).status_code == 401

@@ -6,13 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.income_record import IncomeRecord
 from app.db.models.income_source import IncomeSource
-from app.db.models.payment_method import PaymentMethod
 
-
-def find_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID) -> PaymentMethod | None:
-    """Applied to로 선택한 결제수단이 현재 사용자 소유인지 조회한다."""
-    statement = select(PaymentMethod).where(PaymentMethod.id==payment_method_id, PaymentMethod.user_id==user_id)
-    return db.execute(statement=statement).scalar_one_or_none()
 
 def add_income_source(db: Session, ledger_id: UUID, from_name: str | None, expected_amount_cents: int, frequency: str, reference_date: date, next_expected_date: date, income_type: str = "paycheck", payment_method_id: UUID | None = None, memo: str | None = None) -> IncomeSource:
     """실제 입금과 분리된 일회성·반복 예정 수입을 저장한다."""

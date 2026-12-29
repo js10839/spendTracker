@@ -194,7 +194,7 @@ dates AS (
                                INTERVAL '1 day') AS d(day)
 ),
 method_details AS (
-    SELECT w.id, w.type, w.closing_day, jsonb_build_object(
+    SELECT w.id, w.type, w.closing_day, w.archived_at, jsonb_build_object(
         'id', w.id, 'name', w.name, 'type', w.type, 'color', w.color,
         'closing_day', w.closing_day) AS details
     FROM wallet w
@@ -202,7 +202,8 @@ method_details AS (
 closings AS (
     SELECT d.date, jsonb_agg(w.details ORDER BY w.id) AS closing_cards
     FROM dates d CROSS JOIN params p JOIN method_details w
-      ON w.type = 'credit' AND (p.payment_method_id IS NULL OR w.id = p.payment_method_id)
+      ON w.type = 'credit' AND w.archived_at IS NULL
+     AND (p.payment_method_id IS NULL OR w.id = p.payment_method_id)
      AND d.date = date_trunc('month', d.date)::date + LEAST(w.closing_day,
          EXTRACT(day FROM date_trunc('month', d.date) + INTERVAL '1 month - 1 day')::integer) - 1
     GROUP BY d.date
@@ -220,9 +221,15 @@ daily AS (
     LEFT JOIN closings c ON c.date = d.date
 )
 SELECT (SELECT COALESCE(jsonb_agg(details ORDER BY id), '[]'::jsonb)
-        FROM method_details) AS payment_methods,
+        FROM method_details WHERE archived_at IS NULL) AS payment_methods,
        (SELECT COALESCE(jsonb_agg(details ORDER BY id), '[]'::jsonb)
-        FROM method_details WHERE type = 'credit') AS cards,
+        FROM method_details WHERE type = 'credit' AND archived_at IS NULL) AS cards,
+       (SELECT COALESCE(jsonb_agg(m.details ORDER BY m.id), '[]'::jsonb)
+        FROM method_details m
+        WHERE m.archived_at IS NOT NULL
+          AND (EXISTS (SELECT 1 FROM counts c WHERE c.payment_method_id = m.id)
+               OR EXISTS (SELECT 1 FROM income_entries i WHERE i.payment_method_id = m.id))
+       ) AS archived_payment_methods,
        (SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY d.date), '[]'::jsonb)
         FROM daily d) AS days
 """

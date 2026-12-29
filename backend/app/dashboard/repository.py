@@ -67,7 +67,7 @@ WITH params AS (
 ),
 wallet AS (
     SELECT m.id, m.name, m.color, m.closing_day FROM payment_methods m, params p
-    WHERE m.user_id = p.user_id AND m.type = 'credit'
+    WHERE m.user_id = p.user_id AND m.type = 'credit' AND m.archived_at IS NULL
 ),
 modes AS (
     SELECT id, name, color, closing_day FROM wallet

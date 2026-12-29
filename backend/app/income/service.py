@@ -21,6 +21,7 @@ from app.income.schema import (
     IncomeRecordUpdate,
     RecurringIncomeFrequency,
 )
+from app.payment_methods.repository import lock_user_payment_method
 
 
 def calculate_next_expected_date(reference_date: date, frequency: RecurringIncomeFrequency, anchor_day: int | None = None) -> date:
@@ -63,8 +64,8 @@ def create_income_record(db: Session, ledger_id: UUID, user_id: UUID, data:Incom
     """유형별 입력과 결제수단 소유권을 확인하고 수입을 저장한다."""
     payment_method_id = None
     if isinstance(data.applied_to, UUID):
-        method = repository.find_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
-        if method is None:
+        method = lock_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
+        if method is None or method.archived_at is not None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
         payment_method_id = method.id
 
@@ -87,8 +88,8 @@ def create_income_plan(db: Session, ledger_id: UUID, user_id: UUID, data: Income
     """결제수단 소유권을 확인하고 실제 입금과 분리된 예정 수입을 저장한다."""
     payment_method_id = None
     if data.applied_to is not None:
-        method = repository.find_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
-        if method is None:
+        method = lock_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
+        if method is None or method.archived_at is not None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
         payment_method_id = method.id
 
@@ -122,8 +123,10 @@ def update_ledger_income_record(db: Session, ledger_id: UUID, user_id: UUID, rec
         elif record.income_type == "cashback":
             if data.from_name is not None or data.applied_to is None:
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Cashback requires a registered payment method")
-            method = repository.find_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
-            if method is None:
+            method = lock_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
+            if method is None or (
+                method.archived_at is not None and method.id != record.payment_method_id
+            ):
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
             payment_method_id = method.id
         elif data.from_name is not None or data.applied_to is not None:
@@ -150,8 +153,10 @@ def update_ledger_income_plan(db: Session, ledger_id: UUID, user_id: UUID, sourc
         elif source.income_type == "cashback":
             if data.from_name is not None or data.applied_to is None or data.frequency != "once":
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Cashback requires a payment method and cannot repeat")
-            method = repository.find_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
-            if method is None:
+            method = lock_user_payment_method(db, payment_method_id=data.applied_to, user_id=user_id)
+            if method is None or (
+                method.archived_at is not None and method.id != source.payment_method_id
+            ):
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
             payment_method_id = method.id
         elif data.from_name is not None or data.applied_to is not None or data.frequency != "once":

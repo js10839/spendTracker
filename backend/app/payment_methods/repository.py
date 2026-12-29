@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -13,22 +14,32 @@ def add_payment_method(db: Session, user_id: UUID, name: str, method_type: str, 
     db.flush()
     return payment_method
 
-def find_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID) -> PaymentMethod | None:
-    """요청한 결제수단이 현재 사용자의 지갑에 있을 때만 반환한다."""
-    statement = select(PaymentMethod).where(
-        PaymentMethod.id == payment_method_id,
-        PaymentMethod.user_id == user_id,
+def lock_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID) -> PaymentMethod | None:
+    """삭제와 결제수단을 연결하는 쓰기가 동시에 진행되지 않도록 잠근다."""
+    statement = (
+        select(PaymentMethod)
+        .where(PaymentMethod.id == payment_method_id, PaymentMethod.user_id == user_id)
+        .with_for_update(key_share=True)
     )
     return db.execute(statement=statement).scalar_one_or_none()
 
 def find_cash_payment_method(db: Session, user_id: UUID) -> PaymentMethod | None:
     """사용자 지갑에 이미 현금 결제수단이 있는지 확인한다."""
-    statement = select(PaymentMethod).where(PaymentMethod.user_id==user_id, PaymentMethod.type=="cash-like", func.lower(PaymentMethod.name)=="cash").limit(1)
+    statement = select(PaymentMethod).where(
+        PaymentMethod.user_id == user_id,
+        PaymentMethod.archived_at.is_(None),
+        PaymentMethod.type == "cash-like",
+        func.lower(PaymentMethod.name) == "cash",
+    ).limit(1)
     return db.execute(statement).scalar_one_or_none()
 
 def list_payment_methods(db: Session, user_id: UUID) -> list[PaymentMethod]:
-    """현재 사용자에게 속한 결제수단을 가계부와 무관하게 조회한다."""
-    statement = select(PaymentMethod).where(PaymentMethod.user_id==user_id).order_by(PaymentMethod.created_at, PaymentMethod.id)
+    """현재 사용자에게 속한 활성 결제수단을 조회한다."""
+    statement = (
+        select(PaymentMethod)
+        .where(PaymentMethod.user_id == user_id, PaymentMethod.archived_at.is_(None))
+        .order_by(PaymentMethod.created_at, PaymentMethod.id)
+    )
     return list(db.execute(statement).scalars().all())
 
 def update_payment_method_details(db: Session, payment_method: PaymentMethod, *, name: str | None = None, closing_day: int | None = None, update_closing_day: bool = False, color: str | None = None) -> PaymentMethod:
@@ -42,3 +53,9 @@ def update_payment_method_details(db: Session, payment_method: PaymentMethod, *,
 
     db.flush()
     return payment_method
+
+
+def archive_payment_method(db: Session, payment_method: PaymentMethod, archived_at: datetime) -> None:
+    """과거 거래가 참조하는 결제수단 행을 보존하고 보관 시각만 기록한다."""
+    payment_method.archived_at = archived_at
+    db.flush()
