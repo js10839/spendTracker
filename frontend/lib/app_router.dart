@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import 'home/home_page.dart';
 import 'dashboard/dashboard_page.dart';
-import 'dashboard/dashboard_motion.dart';
 import 'navigation/main_tab_shell.dart';
 import 'profile/profile_page.dart';
 import 'wallet/wallet_page.dart';
@@ -102,7 +101,7 @@ final GoRouter appRouter = GoRouter(
         })]),
         StatefulShellBranch(routes: [GoRoute(path: '/dashboard', name: 'dashboard', builder: (context, state) {
           final memberId = MainTabScope.maybeOf(context)?.memberId;
-          return DashboardPage(key: ValueKey(memberId), isMember: memberId != null, onHome: () => MainTabScope.maybeOf(context)?.select(0), onWallet: () => MainTabScope.maybeOf(context)?.select(3), onProfile: () => MainTabScope.maybeOf(context)?.select(4));
+          return DashboardPage(key: ValueKey(memberId), isMember: memberId != null);
         })]),
         StatefulShellBranch(routes: [GoRoute(path: '/wallet', name: 'wallet', builder: (context, state) {
           final memberId = MainTabScope.maybeOf(context)?.memberId;
@@ -131,13 +130,7 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/login',
       name: 'login-email',
-      pageBuilder: (context, state) {
-        const child = LoginEmailPage();
-        if (state.extra != dashboardDetailOrigin) {
-          return onboardingFadePage(context, state, child);
-        }
-        return MaterialPage<void>(key: state.pageKey, child: child);
-      },
+      pageBuilder: (context, state) => onboardingFadePage(context, state, const LoginEmailPage()),
     ),
     GoRoute(
       path: '/login/code',

@@ -1,46 +1,40 @@
-import 'package:flutter/foundation.dart';
+// Dashboard 탭 전체를 조립하고 선택한 결제수단과 기간, 데이터 로딩, 스크롤 상태를 관리한다.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../calendar/calendar_dates.dart';
-import '../data/payment_methods/payment_method_repository.dart';
-import '../design_system/closing_day_picker.dart';
+import '../data/dashboard/dashboard_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../home/home_format.dart';
 import '../home/widgets/home_month_sheet.dart';
+import '../models/payment_method.dart';
 import '../navigation/expense_changes.dart';
 import '../navigation/main_tab_navigation.dart';
-import '../navigation/main_tab_switch.dart';
-import '../navigation/guest_save_prompt.dart';
 import '../navigation/main_tab_shell.dart';
 import '../navigation/wallet_changes.dart';
 import '../navigation/income_changes.dart';
-import '../onboarding/onboarding_card_color.dart';
-import '../onboarding/widgets/onboarding_custom_card_sheet.dart';
 import 'dashboard_analytics.dart';
 import 'dashboard_motion.dart';
 import 'dashboard_period_switch.dart';
-import 'dashboard_models.dart';
-import 'dashboard_repository.dart';
-import 'dashboard_statement_card.dart';
+import '../models/dashboard_models.dart';
+import 'widgets/dashboard_analytics_skeleton.dart';
+import 'widgets/dashboard_card_timeline.dart';
+import 'widgets/dashboard_header.dart';
+
+typedef _DashboardOverview = ({DashboardSummary summary, List<PaymentMethod> methods});
+typedef _DashboardPeriodData = ({DashboardSummary summary, DateTime anchor, DashboardCycle? cycle, String? methodId});
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({
     super.key,
     required this.isMember,
-    required this.onHome,
-    required this.onProfile,
     this.referenceDate,
-    this.onWallet,
   });
 
   final bool isMember;
-  final VoidCallback onHome;
-  final VoidCallback onProfile;
-  final VoidCallback? onWallet;
   final DateTime? referenceDate;
 
   @override
@@ -48,24 +42,19 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  final _carousel = PageController(viewportFraction: .895);
+  PageController _carousel = PageController(keepPage: false);
   final _scroll = ScrollController();
   final _headerKey = GlobalKey();
   bool _lightStatusBar = false;
   bool _overscrollingTop = false;
-  late Future<DashboardSummary> _summary;
-  Future<DashboardSummary>? _period;
-  Future<DashboardSummary>? _rollingPeriod;
-  bool _showRolling = false;
-  bool _rollingToggle = false;
+  late Future<_DashboardOverview> _overview;
+  late Future<_DashboardPeriodData> _displayPeriod;
+  final _spendingYears = <int, Future<List<DashboardBucket>>>{};
   late Future<Map<DateTime, int>?> _income;
-  late Future<List<DashboardCashMonth>?> _cashFlow;
-  late DateTime _month;
+  late DateTime _anchor;
+  PaymentMethod? _method;
   DateTime get _today => calendarDate(widget.referenceDate ?? DateTime.now());
   DateTime get _currentMonth => DateTime.utc(_today.year, _today.month);
-  var _cardIndex = 0;
-  var _addingCard = false;
-  var _walletChanged = false;
 
   @override
   void initState() {
@@ -73,9 +62,26 @@ class _DashboardPageState extends State<DashboardPage> {
     walletRevision.addListener(_sharedDataDidChange);
     incomeRevision.addListener(_sharedDataDidChange);
     expenseRevision.addListener(_sharedDataDidChange);
-    _month = _currentMonth;
+    _anchor = _currentMonth;
     _scroll.addListener(_updateStatusBar);
     _refreshData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 페이지 간격을 포함해 계산하면 선택 카드 양쪽 여백이 20px로 유지된다.
+    final width = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+    final gutters = AppSpacing.xl * 2 - AppSpacing.md;
+    final fraction = width > gutters ? (width - gutters) / width : 1.0;
+    final previous = _carousel;
+    if (fraction == previous.viewportFraction) return;
+    _carousel = PageController(
+      viewportFraction: fraction,
+      initialPage: previous.hasClients ? previous.page?.round() ?? 0 : 0,
+      keepPage: false,
+    );
+    previous.dispose();
   }
 
   @override
@@ -88,7 +94,7 @@ class _DashboardPageState extends State<DashboardPage> {
     super.dispose();
   }
 
-  /// 다른 탭의 카드와 수입 변경을 대시보드 집계에도 반영한다.
+  /// 다른 탭의 카드와 거래 변경을 대시보드 집계에도 반영한다.
   void _sharedDataDidChange() { if (widget.isMember && mounted) setState(_refreshData); }
 
   /// 헤더 위치에 맞춰 상태바를 바꾸고 상단 오버스크롤에만 보라색을 채운다.
@@ -106,204 +112,135 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
-  Future<DashboardSummary> _load(DateTime month) {
+  /// 화면에 필요한 저장소가 설정되어 있지 않으면 기존 재시도 UI로 전달한다.
+  DashboardRepository get _repository =>
+      DashboardRepository.instance ?? (throw StateError('Dashboard API is not configured'));
+
+  /// 달력 월의 첫날을 기간 식별자로 사용한다.
+  DateTime _monthOf(DateTime date) => DateTime.utc(date.year, date.month);
+
+  /// 이번 달 헤더 집계와 실제 Wallet 목록을 함께 준비한다.
+  Future<_DashboardOverview> _loadOverview() async {
     if (!widget.isMember) {
-      return SynchronousFuture(const DashboardSummary.empty());
+      return (summary: const DashboardSummary.empty(), methods: const <PaymentMethod>[]);
     }
-    final repository = DashboardRepository.instance;
-    if (repository == null) {
-      return Future.error(StateError('Dashboard API is not configured'));
-    }
-    return repository.load(_today, month: month);
+    final (summary, methods) = await (
+      _repository.load(_today, month: _currentMonth),
+      _repository.loadWallet(),
+    ).wait;
+    return (
+      summary: summary,
+      methods: [
+        ...methods.where((method) => method.type == 'credit'),
+        ...methods.where((method) => method.type == 'cash-like'),
+      ],
+    );
   }
 
-  Future<DashboardSummary> _loadRolling() async {
-    if (!widget.isMember) {
-      return const DashboardSummary.empty();
-    }
-    final repository = DashboardRepository.instance;
-    if (repository == null) throw StateError('Dashboard API is not configured');
-    return repository.loadPast30Days(_today);
-  }
-
-  void _togglePeriod() {
-    setState(() {
-      _rollingToggle = !_rollingToggle;
-    });
-  }
-
-  void _applyPeriod() {
-    if (_showRolling == _rollingToggle) return;
-    setState(() {
-      _showRolling = _rollingToggle;
-      _refreshCashFlow();
+  /// 현금 흐름의 반기 탐색은 All 연간 지출을 사용한다.
+  Future<List<DashboardBucket>> _loadSpendingYear(int year, bool retry) {
+    if (retry) _spendingYears.remove(year);
+    return _spendingYears.putIfAbsent(year, () async {
+      if (!widget.isMember) return const [];
+      if (!retry && year == _currentMonth.year) return (await _overview).summary.yearly;
+      return (await _repository.load(_today, month: DateTime.utc(year))).yearly;
     });
   }
 
   Future<Map<DateTime, int>?> _loadIncome() async {
     if (!widget.isMember) return const {};
     try {
-      return await DashboardRepository.instance?.loadReceivedIncome(_today);
+      return await _repository.loadReceivedIncome(_today);
     } catch (_) {
       return null;
     }
   }
 
-  Future<List<DashboardCashMonth>?> _loadCashFlow(
-    DateTime month,
-    Future<DashboardSummary> period,
-    Future<Map<DateTime, int>?> receivedIncome,
-  ) async {
-    try {
-      final summary = await period;
-      final income = await receivedIncome;
-      if (income == null) return null;
-      final first = DateTime.utc(month.year, month.month - 5);
-      final previous = first.year < month.year ? await _load(first) : null;
-      final spending = {
-        for (final bucket in previous?.yearly ?? const <DashboardBucket>[])
-          bucket.date: bucket.cents,
-        for (final bucket in summary.yearly) bucket.date: bucket.cents,
-      };
-      return [
-            for (var offset = 0; offset < 6; offset++)
-              DateTime.utc(first.year, first.month + offset),
-          ]
-          .map(
-            (date) => (
-              date: date,
-              income: income[date] ?? 0,
-              spending: spending[date] ?? 0,
-            ),
-          )
-          .toList();
-    } catch (_) {
-      return null;
-    }
+  /// 결제수단과 조회 기준일을 요청에 묶어 늦게 끝난 응답이 다른 카드를 덮지 않게 한다.
+  void _loadSelectedPeriod() {
+    final methodId = _method?.id;
+    final anchor = _anchor;
+    _displayPeriod = _overview.then((overview) async {
+      final method = overview.methods.where((entry) => entry.id == methodId).firstOrNull;
+      if (method != null) {
+        final result = await _repository.loadPaymentPeriod(_today, method: method, anchor: anchor);
+        return (summary: result.summary, anchor: anchor, cycle: result.cycle, methodId: method.id);
+      }
+      final month = methodId == null ? _monthOf(anchor) : _currentMonth;
+      final summary = month == _currentMonth || !widget.isMember
+          ? overview.summary
+          : await _repository.load(_today, month: month);
+      return (summary: summary, anchor: month, cycle: null, methodId: null);
+    });
+    // 다음 프레임 전에 요청이 교체돼도 FutureBuilder에 전달할 오류는 보존한다.
+    _displayPeriod.ignore();
   }
 
-  void _refreshCashFlow() {
-    final month = _showRolling ? _currentMonth : _month;
-    final period = _showRolling
-        ? (_rollingPeriod ??= _loadRolling())
-        : (_period ??= month == _currentMonth ? _summary : _load(month));
-    _cashFlow = _loadCashFlow(month, period, _income);
-  }
-
+  /// Wallet에서 목록이 바뀌어도 현재 선택을 ID로 찾아 유지한다.
   void _refreshData() {
-    _summary = _load(_currentMonth);
-    _period = null;
-    _rollingPeriod = null;
+    _spendingYears.clear();
+    final pending = _overview = _loadOverview();
+    pending.then((overview) {
+      if (!mounted || !identical(pending, _overview) || _method == null) return;
+      final index = overview.methods.indexWhere((entry) => entry.id == _method?.id);
+      final method = index < 0 ? null : overview.methods[index];
+      setState(() {
+        _method = method;
+        if (method == null) _anchor = _currentMonth;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(pending, _overview) ||
+            _method?.id != method?.id || !_carousel.hasClients) {
+          return;
+        }
+        if (_carousel.page?.round() != index + 1) _carousel.jumpToPage(index + 1);
+      });
+    }, onError: (Object _, StackTrace _) {});
     _income = _loadIncome();
-    _refreshCashFlow();
+    _loadSelectedPeriod();
   }
 
-  void _reload() {
-    if (_carousel.hasClients) _carousel.jumpToPage(0);
+  /// 캐러셀에서 새 결제수단을 고르면 해당 결제수단의 현재 기간으로 이동한다.
+  void _selectMethod(PaymentMethod? method) {
+    if (method?.id == _method?.id) return;
     setState(() {
-      _cardIndex = 0;
-      _refreshData();
+      _method = method;
+      _anchor = method?.type == 'credit' ? _today : _currentMonth;
+      _loadSelectedPeriod();
     });
   }
 
-  void _selectMonth(DateTime date) {
-    final month = DateTime.utc(date.year, date.month);
-    if (month == _month || month.year < 2 || month.year > 9997) return;
+  /// 첫 조회 또는 결제수단 조회 실패 후 현재 선택을 다시 불러온다.
+  void _reload() => setState(_refreshData);
+
+  /// 현재 결제수단을 유지한 채 월이나 서버가 준 사이클 기준일로 이동한다.
+  void _selectAnchor(DateTime anchor) {
+    if (anchor == _anchor || anchor.year < 2 || anchor.year > 9997) return;
     setState(() {
-      _month = month;
-      _period = null;
-      _refreshCashFlow();
+      _anchor = anchor;
+      _loadSelectedPeriod();
     });
   }
 
+  /// 월 선택 시트를 닫기 전에 선택한 결제수단이 바뀌었는지 확인한다.
   Future<void> _pickMonth() async {
+    final methodId = _method?.id;
     final selected = await showModalBottomSheet<DateTime>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => HomeMonthSheet(
-        initialMonth: _month,
+        initialMonth: _monthOf(_anchor),
         maxHeight: MediaQuery.sizeOf(context).height * .75,
       ),
     );
-    if (mounted && selected != null) _selectMonth(selected);
-  }
-
-  Future<void> _addCard() async {
-    if (!widget.isMember) {
-      await showGuestSavePrompt(context);
-      return;
-    }
-
-    final name = await pushDashboardDetail<String>(
-      context,
-      title: 'Add a card',
-      builder: (_) => const OnboardingCustomCardSheet(),
-    );
-    if (name == null || !mounted) return;
-
-    int? selectedDay;
-    final day = await pushDashboardDetail<int>(
-      context,
-      title: 'Statement closing day',
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: AppSpacing.lg),
-                AppClosingDayPicker(
-                  selectedDay: selectedDay,
-                  onSelected: (day) => setSheetState(() => selectedDay = day),
-                  today: DateTime.now(),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: 'Save card',
-                  onPressed: selectedDay == null
-                      ? null
-                      : () => Navigator.of(context).pop(selectedDay),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (day == null || !mounted) return;
-
-    setState(() => _addingCard = true);
-    try {
-      await PaymentMethodRepository.instance.createCreditCard(
-        name: name,
-        closingDay: day,
-        color: onboardingCardColor(name),
-      );
-      _walletChanged = true;
-      notifyWalletChanged();
-      if (mounted) _reload();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to save card. Try again.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _addingCard = false);
+    if (mounted && selected != null && methodId == _method?.id) {
+      _selectAnchor(_monthOf(selected));
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: MainTabScope.maybeOf(context) != null,
-    onPopInvokedWithResult: (didPop, _) {
-      if (didPop) return;
-      if (Navigator.of(context).canPop()) { Navigator.of(context).pop(_walletChanged); } else { widget.onHome(); }
-    },
-    child: AnnotatedRegion<SystemUiOverlayStyle>(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: _lightStatusBar ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
     child: Scaffold(
       backgroundColor: AppTokens.background,
@@ -312,259 +249,153 @@ class _DashboardPageState extends State<DashboardPage> {
         duration: dashboardDuration(context, const Duration(milliseconds: 200)),
         color: _lightStatusBar ? AppTokens.background : AppTokens.brandPurple,
         child: SafeArea(
-        bottom: false,
-        child: ColoredBox(color: _overscrollingTop ? AppTokens.brandPurple : AppTokens.background, child: CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            SliverToBoxAdapter(
-              child: Material(
-                  key: _headerKey,
-                  color: AppTokens.brandPurple,
-                  child: FutureBuilder<DashboardSummary>(
-                    future: _summary,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Padding(
-                          padding: EdgeInsets.all(AppSpacing.fiveXL),
-                          child: Center(
-                            child: CircularProgressIndicator(
-                              color: AppTokens.textInverse,
-                            ),
-                          ),
-                        );
-                      }
-                      if (snapshot.hasError || !snapshot.hasData) {
-                        return Padding(
-                          padding: const EdgeInsets.all(AppSpacing.xl),
-                          child: Column(
-                            children: [
-                              Text(
-                                'Couldn’t load the dashboard.',
-                                style: AppTypography.bodyMedium.copyWith(
-                                  color: AppTokens.textInverse,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              AppButton(label: 'Try again', onPressed: _reload),
-                            ],
-                          ),
-                        );
-                      }
-                      return _header(context, snapshot.data!);
-                    },
-                  ),
-              ),
+          bottom: false,
+          child: ColoredBox(
+            color: _overscrollingTop ? AppTokens.brandPurple : AppTokens.background,
+            child: FutureBuilder<_DashboardPeriodData>(
+              future: _displayPeriod,
+              builder: _dashboardScroll,
             ),
-            SliverToBoxAdapter(
-              child: ColoredBox(color: AppTokens.brandPurple, child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: AppTokens.background,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(AppRadius.xl),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.xl,
-                    AppSpacing.xl,
-                    AppSpacing.xl,
-                    AppSpacing.threeXL,
-                  ),
-                  child: Column(
-                    spacing: AppSpacing.md,
-                    children: [
-                      DashboardPeriodSwitch(
-                        rolling: _rollingToggle,
-                        today: _today,
-                        month: _month,
-                        onToggle: _togglePeriod,
-                        onSettled: _applyPeriod,
-                        onPickMonth: _pickMonth,
-                        onPreviousMonth: () => _selectMonth(
-                          DateTime.utc(_month.year, _month.month - 1),
-                        ),
-                        onNextMonth: () => _selectMonth(
-                          DateTime.utc(_month.year, _month.month + 1),
-                        ),
-                      ),
-                      FutureBuilder<DashboardSummary>(
-                        future: _showRolling ? _rollingPeriod : _period,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState !=
-                              ConnectionState.done) {
-                            return const Padding(
-                              padding: EdgeInsets.all(AppSpacing.xl),
-                              child: Center(child: CircularProgressIndicator()),
-                            );
-                          }
-                          final data = snapshot.data;
-                          if (data == null) {
-                            return Column(
-                              children: [
-                                Text(
-                                  _showRolling
-                                      ? 'Couldn’t load the past 30 days.'
-                                      : 'Couldn’t load this month.',
-                                  style: AppTypography.bodyMedium,
-                                ),
-                                TextButton(
-                                  onPressed: _reload,
-                                  child: const Text('Try again'),
-                                ),
-                              ],
-                            );
-                          }
-                          return DashboardAnalytics(
-                            key: ValueKey((_month, _showRolling)),
-                            rolling: _showRolling,
-                            summary: data,
-                            cashFlow: _cashFlow,
-                            onRetryCashFlow: () => setState(() {
-                              _income = _loadIncome();
-                              _refreshCashFlow();
-                            }),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              )),
-            ),
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: ColoredBox(color: AppTokens.background),
-            ),
-          ],
-        )),
-      )),
+          ),
+        ),
+      ),
       bottomNavigationBar: MainTabNavigation(
         selectedIndex: 1,
         isMember: widget.isMember,
-        onSelected: (index) {
-          final shell = MainTabScope.maybeOf(context);
-          if (shell != null) { shell.select(index); return; }
-          if (index == 0) { if (Navigator.of(context).canPop()) { Navigator.of(context).pop(_walletChanged); } else { widget.onHome(); } }
-          if (index == 3) { if (_walletChanged && Navigator.of(context).canPop()) { Navigator.of(context).pop(const MainTabSwitch(3, walletChanged: true)); } else { widget.onWallet?.call(); } }
-          if (index == 4) { if (_walletChanged && Navigator.of(context).canPop()) { Navigator.of(context).pop(const MainTabSwitch(4, walletChanged: true)); } else { widget.onProfile(); } }
-        },
+        onSelected: (index) => MainTabScope.maybeOf(context)?.select(index),
       ),
-    )),
+    ),
   );
 
-  Widget _header(BuildContext context, DashboardSummary summary) {
-    final statements = summary.statements;
-    final itemCount = statements.length + (widget.isMember ? 1 : 0);
-    final scaled = MediaQuery.textScalerOf(context).scale(28);
-    final cardHeight = 208.0 + (scaled - 28).clamp(0.0, double.infinity) * 5;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xl),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _showRolling ? 'Past 30 days' : 'Spent this month',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppTokens.textInverse.withValues(alpha: .7),
+  /// 최초에는 카드 모양만 그리고 재조회 중에는 기존 콘텐츠를 같은 위치에 유지한다.
+  Widget _dashboardScroll(BuildContext context, AsyncSnapshot<_DashboardPeriodData> periodSnapshot) {
+    final previousData = periodSnapshot.data;
+    final data = previousData != null && previousData.methodId == _method?.id ? previousData : null;
+    final loading = periodSnapshot.connectionState != ConnectionState.done;
+    final initialLoading = loading && data == null;
+    final isAll = _method == null;
+    final cycle = data?.cycle;
+    final cycleWindow = cycle?.window;
+    final isCycle = _method?.type == 'credit';
+    final month = _monthOf(_anchor);
+    final periodLabel = !isCycle ? '${homeMonths[month.month - 1]} ${month.year}'
+        : cycleWindow == null ? 'Statement cycle'
+        : 'Cycle ${formatDashboardShortDate(cycleWindow.start)} – '
+            '${formatDashboardShortDate(cycleWindow.endInclusive)}';
+    return CustomScrollView(
+      controller: _scroll,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Material(
+            key: _headerKey,
+            color: AppTokens.brandPurple,
+            child: FutureBuilder<_DashboardOverview>(
+              future: _overview,
+              builder: (context, snapshot) {
+                final overview = snapshot.data;
+                final loadingHeader = snapshot.connectionState != ConnectionState.done;
+                if (!loadingHeader && overview == null) {
+                  return Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      children: [
+                        Text(
+                          'Couldn’t load the dashboard.',
+                          style: AppTypography.bodyMedium.copyWith(color: AppTokens.textInverse),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton(label: 'Try again', onPressed: _reload),
+                      ],
                     ),
-                  ),
-                ),
-                Text(
-                  formatHomeMoney(
-                    _showRolling
-                        ? summary.rollingSpendingCents
-                        : summary.monthlySpendingCents,
-                  ),
-                  style: AppTypography.displayAmount.copyWith(
-                    color: AppTokens.textInverse,
-                    fontSize: 20,
-                    letterSpacing: -.4,
-                  ),
-                ),
-              ],
+                  );
+                }
+                return DashboardHeader(
+                  summary: overview?.summary,
+                  methods: overview?.methods ?? const [],
+                  today: _today,
+                  controller: _carousel,
+                  selectedMethodId: _method?.id,
+                  onSelected: _selectMethod,
+                );
+              },
             ),
           ),
-          if (itemCount > 0) ...[
-            const SizedBox(height: AppSpacing.lg),
-            Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.xl),
-              child: SizedBox(
-                height: cardHeight,
-                child: PageView.builder(
-                  key: const Key('dashboard-statement-carousel'),
-                  controller: _carousel,
-                  padEnds: false,
-                  itemCount: itemCount,
-                  onPageChanged: (index) => setState(() => _cardIndex = index),
-                  itemBuilder: (context, index) => Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.md),
-                    child: index < statements.length
-                        ? DashboardStatementCard(
-                            statement: statements[index],
-                            onTap: () => showComingSoonToast(context),
-                          )
-                        : _AddCardTile(onTap: _addingCard ? null : _addCard),
-                  ),
+        ),
+        SliverToBoxAdapter(
+          child: ColoredBox(
+            color: AppTokens.brandPurple,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: AppTokens.background,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.threeXL),
+                child: Column(
+                  spacing: AppSpacing.md,
+                  children: [
+                    DashboardPeriodSwitch(
+                      label: periodLabel,
+                      isCycle: isCycle,
+                      onPickMonth: isCycle ? null : _pickMonth,
+                      onPrevious: isCycle
+                          ? (loading || cycle == null ? null : () => _selectAnchor(cycle.previousAnchor))
+                          : () => _selectAnchor(DateTime.utc(month.year, month.month - 1)),
+                      onNext: isCycle
+                          ? (loading || cycle == null ? null : () => _selectAnchor(cycle.nextAnchor))
+                          : () => _selectAnchor(DateTime.utc(month.year, month.month + 1)),
+                    ),
+                    if (initialLoading)
+                      DashboardAnalyticsSkeleton(showByCard: isAll)
+                    else if (data == null)
+                      Column(
+                        children: [
+                          Text(
+                            'Couldn’t load this period.',
+                            style: AppTypography.bodyMedium,
+                          ),
+                          TextButton(onPressed: _reload, child: const Text('Try again')),
+                        ],
+                      )
+                    else
+                      _withLoadingOpacity(
+                        context,
+                        loading: loading,
+                        child: DashboardAnalytics(
+                          key: ValueKey(data.methodId),
+                          showAll: isAll,
+                          isCycle: isCycle,
+                          month: _monthOf(data.anchor),
+                          today: _today,
+                          onSelectMonth: (date) => _selectAnchor(_monthOf(date)),
+                          loadSpendingYear: _loadSpendingYear,
+                          summary: data.summary,
+                          receivedIncome: _income,
+                          onRetryCashFlow: () => setState(() {
+                            _income = _loadIncome();
+                          }),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            AppPageIndicator(
-              count: itemCount,
-              activeIndex: _cardIndex.clamp(0, itemCount - 1).toInt(),
-              color: AppTokens.textPrimary,
-              inactiveColor: AppTokens.borderSubtle,
-            ),
-          ],
-        ],
-      ),
+          ),
+        ),
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: ColoredBox(color: AppTokens.background),
+        ),
+      ],
     );
   }
-}
 
-class _AddCardTile extends StatelessWidget {
-  const _AddCardTile({required this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppTokens.surface,
-    shape: const RoundedRectangleBorder(
-      side: BorderSide(width: 1.5, color: AppTokens.borderSubtle),
-      borderRadius: BorderRadius.all(Radius.circular(AppSpacing.twoXL)),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: AppSpacing.fiveXL,
-            height: AppSpacing.fiveXL,
-            decoration: const BoxDecoration(
-              color: AppTokens.brandLime,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: SvgPicture.asset('assets/dashboard/add_card.svg'),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text('Add a card', style: AppTypography.bodyMediumStrong),
-          Text(
-            'Credit card',
-            style: AppTypography.caption.copyWith(
-              color: AppTokens.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    ),
+  /// 스크롤과 기간 선택은 계속 허용하고 이전 데이터의 조작만 잠시 막는다.
+  Widget _withLoadingOpacity(BuildContext context, {required bool loading, required Widget child}) => AnimatedOpacity(
+    opacity: loading ? .65 : 1,
+    duration: dashboardDuration(context, dashboardCashFlowDuration),
+    curve: dashboardEaseInOut,
+    child: IgnorePointer(ignoring: loading, child: child),
   );
+
 }

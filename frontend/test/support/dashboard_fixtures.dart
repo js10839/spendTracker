@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spending_tracker/api/api_client.dart';
-import 'package:spending_tracker/dashboard/dashboard_models.dart';
-import 'package:spending_tracker/dashboard/dashboard_repository.dart';
+import 'package:spending_tracker/models/dashboard_models.dart';
+import 'package:spending_tracker/data/dashboard/dashboard_repository.dart';
+
+import 'package:spending_tracker/calendar/calendar_dates.dart';
+import 'package:spending_tracker/models/payment_method.dart';
 
 import 'home_fixtures.dart';
 
@@ -128,14 +131,6 @@ Iterable<DashboardFixtureTransaction> _fixturePurchases(DateTime month) sync* {
   }
 }
 
-final _fixtureRollingStart = dashboardRollingStart(dashboardFixtureToday);
-final _guestRollingPurchases = [
-  ..._fixturePurchases(
-    DateTime.utc(2026, 7),
-  ).where((entry) => !entry.date.isBefore(_fixtureRollingStart)),
-  ..._fixturePurchases(DateTime.utc(2026, 8)),
-];
-
 DashboardBucket _guestBucket(DateTime date, Map<int, int> totals) =>
     DashboardBucket(
       date: date,
@@ -168,21 +163,13 @@ final _guestYearlyBuckets = List<DashboardBucket>.unmodifiable([
     _guestMonthBucket(DateTime.utc(2026, number)),
 ]);
 
-DashboardSummary dashboardFixtureSummary(
-  DateTime month, {
-  bool rolling = false,
-}) {
-  final start = rolling
-      ? _fixtureRollingStart
-      : DateTime.utc(month.year, month.month);
-  final end = rolling
-      ? dashboardFixtureToday
-      : DateTime.utc(month.year, month.month + 1, 0);
+DashboardSummary dashboardFixtureSummary(DateTime month) {
+  final start = DateTime.utc(month.year, month.month);
+  final end = DateTime.utc(month.year, month.month + 1, 0);
   final totals = <int, int>{};
   final categories = <String, int>{};
   final days = <DateTime, Map<int, int>>{};
-  for (final entry
-      in rolling ? _guestRollingPurchases : _fixturePurchases(month)) {
+  for (final entry in _fixturePurchases(month)) {
     totals.update(
       entry.card,
       (value) => value + entry.cents,
@@ -214,13 +201,19 @@ DashboardSummary dashboardFixtureSummary(
   final sortedCategories = categories.entries.toList()
     ..sort((a, b) => b.value.compareTo(a.value));
   return DashboardSummary(
-    monthlySpendingCents: rolling ? _guestSpending[8]! : total,
-    rollingSpendingCents: _guestRollingPurchases.fold(
-      0,
-      (sum, entry) => sum + entry.cents,
+    monthlySpendingCents: total,
+    paymentMethodTotals: {
+      for (final entry in sortedMethods)
+        DashboardFixtureData.paymentMethodIds[entry.key - 1]: entry.value,
+    },
+    monthComparison: DashboardMonthComparison(
+      current: (start: DateTime.utc(2026, 8, 1), end: dashboardFixtureToday, cents: 81245),
+      previous: (start: DateTime.utc(2026, 7, 1), end: DateTime.utc(2026, 7, 24), cents: 95000),
+      monthEnd: DateTime.utc(2026, 8, 31),
     ),
     statements: [
       DashboardStatement(
+        paymentMethodId: DashboardFixtureData.paymentMethodIds.first,
         name: HomeFixtureData.cardNames[1],
         color: HomeFixtureData.cardColors[1],
         totalCents: 48230,
@@ -229,6 +222,7 @@ DashboardSummary dashboardFixtureSummary(
         spentThrough: DateTime.utc(2026, 8, 24),
       ),
       DashboardStatement(
+        paymentMethodId: DashboardFixtureData.paymentMethodIds[1],
         name: HomeFixtureData.cardNames[2],
         color: HomeFixtureData.cardColors[2],
         totalCents: 9620,
@@ -306,10 +300,71 @@ class _DashboardFixtureRepository extends DashboardRepository {
       SynchronousFuture(dashboardFixtureSummary(month ?? today));
 
   @override
-  Future<DashboardSummary> loadPast30Days(DateTime today) =>
-      SynchronousFuture(dashboardFixtureSummary(today, rolling: true));
+  Future<List<PaymentMethod>> loadWallet() async => dashboardFixtureMethods();
+
+  @override
+  Future<DashboardPaymentPeriod> loadPaymentPeriod(
+    DateTime today, {
+    required PaymentMethod method,
+    required DateTime anchor,
+  }) async => dashboardFixturePaymentPeriod(method, anchor);
 
   @override
   Future<Map<DateTime, int>> loadReceivedIncome(DateTime today) =>
       SynchronousFuture(dashboardFixtureIncome());
+}
+
+/// 거래 내역이 없어도 Wallet에서 찾을 수 있는 결제수단을 준비한다.
+List<PaymentMethod> dashboardFixtureMethods() => [
+  for (final (index, id) in DashboardFixtureData.paymentMethodIds.indexed)
+    PaymentMethod(
+      id: id,
+      name: HomeFixtureData.cardNames[index + 1],
+      color: '#${(HomeFixtureData.cardColors[index + 1].toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+      type: index < 2 ? 'credit' : 'cash-like',
+      closingDay: [5, 15, null, null][index],
+    ),
+];
+
+/// 실제 응답처럼 결제수단별 일별 합계와 신용카드 사이클 경계를 반환한다.
+DashboardPaymentPeriod dashboardFixturePaymentPeriod(PaymentMethod method, DateTime anchor) {
+  final closingDay = method.closingDay;
+  final month = DateTime.utc(anchor.year, anchor.month);
+  final cycleMonth = closingDay != null && anchor.day > closingDay
+      ? DateTime.utc(anchor.year, anchor.month + 1)
+      : month;
+  final window = closingDay == null
+      ? CalendarWindow(month, DateTime.utc(month.year, month.month + 1))
+      : CalendarWindow(
+          DateTime.utc(cycleMonth.year, cycleMonth.month - 1, closingDay + 1),
+          DateTime.utc(cycleMonth.year, cycleMonth.month, closingDay + 1),
+        );
+  final months = {
+    for (final date in window.dates) DateTime.utc(date.year, date.month),
+  };
+  final daily = [
+    for (final month in months)
+      for (final day in dashboardFixtureSummary(month).daily)
+        if (window.contains(day.date))
+          DashboardBucket(
+            date: day.date,
+            cents: day.paymentMethods[method.id]?.cents ?? 0,
+            paymentMethods: {method.id: ?day.paymentMethods[method.id]},
+          ),
+  ];
+  return (
+    summary: DashboardSummary(
+      monthlySpendingCents: 0,
+      statements: const [],
+      daily: daily,
+      yearly: const [],
+      paymentMethods: const [],
+      categories: [(name: method.name, color: HomeFixtureData.cardColors[1], cents: 1000)],
+    ),
+    cycle: closingDay == null ? null : (
+      window: window,
+      previousAnchor: window.start.subtract(const Duration(days: 1)),
+      nextAnchor: window.endExclusive,
+    ),
+  );
 }
