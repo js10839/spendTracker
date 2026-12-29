@@ -29,6 +29,7 @@ class ManualEntryPage extends StatelessWidget {
       key: const Key('manual-entry-page'),
       backgroundColor: AppTokens.background,
       body: ReceiptEditor(
+        keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
         title: 'Enter manually',
         date: date,
         methods: methods,

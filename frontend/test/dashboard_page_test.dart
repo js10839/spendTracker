@@ -121,8 +121,6 @@ void main() {
       expect(firstRect.center.dx, closeTo(center, .01));
       expect(firstRect.left, closeTo(AppSpacing.xl, .01));
       expect(firstRect.height, 208);
-      expect(tester.getRect(find.descendant(of: first, matching: find.byType(SvgPicture))).right,
-          closeTo(firstRect.right - AppSpacing.xl, .01));
       final secondRect = tester.getRect(find.byKey(ValueKey(methods.first.id)));
       expect(secondRect.left - firstRect.right, closeTo(AppSpacing.md, .01));
       expect(find.descendant(of: carousel, matching: find.byType(StretchingOverscrollIndicator)), findsNothing);
@@ -148,8 +146,6 @@ void main() {
       expect(find.text('Add a card'), findsNothing);
       final last = find.byKey(ValueKey(methods.last.id));
       final lastRect = tester.getRect(last);
-      expect(tester.getRect(find.descendant(of: last, matching: find.byType(SvgPicture))).right,
-          closeTo(lastRect.right - AppSpacing.xl, .01));
       expect(lastRect.center.dx, closeTo(center, .01));
       expect(tester.view.physicalSize.width - lastRect.right, closeTo(AppSpacing.xl, .01));
 
@@ -164,7 +160,7 @@ void main() {
     });
   }
 
-  testWidgets('글자를 확대해도 모든 캐러셀 카드에서 화살표가 오른쪽에 정렬된다', (tester) async {
+  testWidgets('글자를 확대해도 캐러셀 카드의 남은 일수가 오른쪽에 정렬된다', (tester) async {
     installDashboardFixture();
     tester.view.physicalSize = const Size(320, 874);
     tester.view.devicePixelRatio = 1;
@@ -187,13 +183,12 @@ void main() {
       controller.jumpToPage(page);
       await tester.pumpAndSettle();
       final card = find.byKey(key);
-      final chevron = find.descendant(of: card, matching: find.byType(SvgPicture));
+      expect(find.descendant(of: card, matching: find.byType(SvgPicture)), findsNothing);
+      expect(find.descendant(of: card, matching: find.byType(InkWell)), findsNothing);
       final bounds = tester.getRect(card);
       expect(bounds.height, greaterThan(208));
-      expect(tester.getRect(chevron).right, closeTo(bounds.right - AppSpacing.xl, .01));
       final countdown = find.descendant(of: card, matching: find.textContaining('days left'));
-      expect(tester.getRect(chevron).left - tester.getRect(countdown).right,
-          closeTo(AppSpacing.sm, .01));
+      expect(tester.getRect(countdown).right, closeTo(bounds.right - AppSpacing.xl, .01));
       expect(tester.takeException(), isNull);
     }
   });
@@ -310,7 +305,6 @@ void main() {
         color: color,
         totalCents: 0,
         today: DateTime.utc(2028, 2, 29),
-        onTap: () {},
       ),
     )))));
     expect(find.text('Month ends today'), findsOneWidget);

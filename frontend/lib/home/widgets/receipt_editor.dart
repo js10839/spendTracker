@@ -8,13 +8,14 @@ import '../../calendar/calendar_models.dart';
 import '../../data/categories/category_lookup.dart';
 import '../../models/manual_transaction.dart';
 import '../../design_system/app_icon.dart';
+import '../../design_system/date_picker_sheet.dart';
+import '../../design_system/scroll_bottom_fade.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../home_format.dart';
 import 'category_sheet.dart';
 import 'home_note_sheet.dart';
 import 'payment_method_sheet.dart';
-import 'receipt_date_sheet.dart';
 
 /// 수동 입력과 영수증 수정이 공유하는 편집 폼.
 ///
@@ -35,7 +36,7 @@ class ReceiptEditor extends StatefulWidget {
     required this.onSave,
     this.isReceiptReview = false,
     this.isExpenseEdit = false,
-    this.footer,
+    this.keyboardVisible = false,
     this.receiptTotalCents,
   });
 
@@ -49,7 +50,9 @@ class ReceiptEditor extends StatefulWidget {
   final Future<void> Function(ManualTransaction) onSave;
   final bool isReceiptReview;
   final bool isExpenseEdit;
-  final Widget? footer;
+
+  /// Scaffold가 하단 인셋을 소비하기 전에 페이지에서 확인한 키보드 상태다.
+  final bool keyboardVisible;
 
   /// 읽어낸 원본 총액이 있을 때만 계산한 합계와 비교한다.
   final int? receiptTotalCents;
@@ -237,15 +240,13 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     super.dispose();
   }
 
+  /// 휠에서 Done으로 확정한 결제일만 폼에 반영한다.
   Future<void> _pickDate() async {
     FocusScope.of(context).unfocus();
-    final picked = await showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: AppTokens.overlayDim,
-      builder: (_) => ReceiptDateSheet(initialDate: _date),
+    final picked = await AppDatePickerSheet.show(
+      context,
+      initial: _date,
+      subtitle: 'When did you pay?',
     );
     if (mounted && picked != null) setState(() => _date = picked);
   }
@@ -448,7 +449,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: IgnorePointer(
+                      child: AppScrollWithBottomFade(child: IgnorePointer(
                         ignoring: _saving,
                         child: ListView(
                           key: const Key('receipt-entry-scroll'),
@@ -676,34 +677,9 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                                 ],
                               ),
                             ),
-                            if (widget.footer case final footer?) ...[
-                              const SizedBox(height: 16),
-                              // 저장 요청이 끝날 때까지 같은 거래를 삭제할 수 없다.
-                              AbsorbPointer(absorbing: _saving, child: footer),
-                            ],
                           ],
                         ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 28,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                AppTokens.background.withValues(alpha: 0),
-                                AppTokens.background,
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                      )),
                     ),
                     Positioned(
                       left: AppSpacing.xl,
@@ -757,7 +733,8 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                     ),
                   ),
                 ),
-              SafeArea(
+              // 키보드 위에서 저장 버튼을 잘못 누르지 않도록 편집 중에는 숨긴다.
+              if (!widget.keyboardVisible) SafeArea(
                 top: false,
                 child: Padding(
                   padding: !widget.isReceiptReview
@@ -1020,6 +997,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     final style = baseStyle.copyWith(
       color: changedAmount ? AppTokens.statusDanger : null,
     );
+    final hintStyle = baseStyle.copyWith(
+      color: strong ? AppTokens.textDisabled : AppTokens.textSecondary,
+    );
+    final negative = money && controller.text.startsWith('-');
+    final prefix = negative ? '-' : '\$';
     final field = TextField(
       key: key,
       controller: controller,
@@ -1027,7 +1009,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       inputFormatters: money
           ? [amountItem == null ? _moneyFormat : _signedMoneyFormat]
           : null,
-      textAlign: money ? TextAlign.right : TextAlign.left,
+      textAlign: TextAlign.left,
       textInputAction: TextInputAction.done,
       onChanged: (_) => setState(() {
         if (amountItem != null) _amountChanged(amountItem);
@@ -1038,21 +1020,10 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       style: style,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle:
-            (strong ? AppTypography.bodyLargeStrong : AppTypography.bodyLarge)
-                .copyWith(
-                  color: strong
-                      ? AppTokens.textDisabled
-                      : AppTokens.textSecondary,
-                ),
-        prefixText: money && controller.text.isNotEmpty
-            ? controller.text.startsWith('-')
-                  ? '-'
-                  : '\$'
-            : null,
-        prefixStyle: AppTypography.bodyLargeStrong.copyWith(
-          color: changedAmount ? AppTokens.statusDanger : null,
-        ),
+        hintStyle: hintStyle,
+        floatingLabelBehavior: money ? FloatingLabelBehavior.always : null,
+        prefixText: money ? prefix : null,
+        prefixStyle: controller.text.isEmpty ? hintStyle : style,
         isDense: true,
         filled: filled,
         fillColor: AppTokens.surface,
@@ -1069,24 +1040,25 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     );
     if (!money) return field;
 
-    // prefixText는 입력 영역의 왼쪽에 고정되므로, 금액 전체 너비만큼만
-    // 입력란을 잡아 달러 기호와 오른쪽 정렬된 숫자가 붙어 있게 한다.
+    // 빈 칸도 통화 기호와 숫자를 같은 구조로 그려 초점에 따라 간격이 바뀌지 않게 한다.
     final painter = TextPainter(
-      text: TextSpan(
-        text: controller.text.isEmpty
-            ? hint
-            : controller.text.startsWith('-')
-            ? '-\$${controller.text.substring(1)}'
-            : '\$${controller.text}',
-        style: style,
-      ),
+      text: TextSpan(text: prefix, style: style),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final width = painter.width + 2; // 커서 공간
+    final prefixWidth = painter.width;
+    final amount = controller.text.isEmpty
+        ? hint
+        : negative
+        ? '\$${controller.text.substring(1)}'
+        : controller.text;
+    painter.text = TextSpan(text: amount, style: style);
+    painter.layout();
+    final width = prefixWidth + painter.width + field.cursorWidth;
     painter.dispose();
     final aligned = Align(
       alignment: Alignment.centerRight,
+      widthFactor: 1,
       child: SizedBox(width: width, child: field),
     );
     if (amountItem == null) return aligned;
@@ -1190,7 +1162,7 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                   width: 90,
                   child: _textInput(
                     item.amount,
-                    '\$0.00',
+                    '0.00',
                     key: ValueKey('receipt-item-amount-$index'),
                     money: true,
                     amountItem: item,
@@ -1216,18 +1188,19 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
                 color: AppPalette.neutral600,
               ),
             ),
-            Container(
-              width: controller.text.length > 5 ? 110 : 68,
-              padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
-              decoration: BoxDecoration(
-                color: AppTokens.background,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: _textInput(
-                controller,
-                '\$0.00',
-                key: ValueKey(key),
-                money: true,
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+                decoration: BoxDecoration(
+                  color: AppTokens.background,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: _textInput(
+                  controller,
+                  '0.00',
+                  key: ValueKey(key),
+                  money: true,
+                ),
               ),
             ),
           ],

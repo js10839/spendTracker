@@ -15,6 +15,7 @@ import '../data/payment_methods/payment_method_repository.dart';
 import '../design_system/color_picker.dart';
 import '../design_system/closing_day_picker.dart';
 import '../design_system/components.dart';
+import '../design_system/scroll_bottom_fade.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../models/income_models.dart';
@@ -93,15 +94,10 @@ class _WalletPageState extends State<WalletPage> {
     }
     final access = CalendarAccess.instance;
     final methods = _orderedMethods;
-    final loadCalendar = access == null ? null : (DateTime month) async {
-      final ledger = _incomeLedgerId ?? await access.loadLedgerId();
-      return access.loadMonth(ledger, month);
-    };
     final saved = await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
       builder: (_) => paycheck == null
           ? IncomeFormPage(
               methods: methods,
-              loadCalendar: loadCalendar,
               onSave: (input) async {
                 if (access == null) throw StateError('Income API is not configured');
                 final ledger = _incomeLedgerId ?? await access.loadLedgerId();
@@ -110,7 +106,6 @@ class _WalletPageState extends State<WalletPage> {
             )
           : IncomeFormPage.editPaycheck(
               plan: paycheck,
-              loadCalendar: loadCalendar,
               onUpdatePlan: (input) async {
                 if (access == null) throw StateError('Income API is not configured');
                 final ledger = _incomeLedgerId ?? await access.loadLedgerId();
@@ -552,8 +547,8 @@ class _WalletFormState extends State<_WalletForm> {
                 ),
               ),
               Expanded(
-                child: ListView(
-                  children: [
+                child: AppScrollWithBottomFade(
+                  child: ListView(children: [
                     const SizedBox(height: 14),
                     AppSegmentedControl(
                       tone: AppSegmentedControlTone.wallet,
@@ -732,7 +727,7 @@ class _WalletFormState extends State<_WalletForm> {
                       _saveButton,
                       const SizedBox(height: AppSpacing.md),
                     ],
-                  ],
+                  ]),
                 ),
               ),
               if (!_credit) ...[

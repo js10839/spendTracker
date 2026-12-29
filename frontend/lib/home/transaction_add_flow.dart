@@ -108,7 +108,6 @@ Future<void> showTransactionAddFlow(
               closingDay: method.closingDay,
             ),
         ],
-        loadCalendar: (month) => access.loadMonth(ledger, month),
         onSave: (input) => access.createIncomeRecord(ledger, input),
       ),
     };

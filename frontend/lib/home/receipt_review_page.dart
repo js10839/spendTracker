@@ -33,6 +33,7 @@ class ReceiptReviewPage extends StatelessWidget {
         key: const Key('receipt-review-page'),
         backgroundColor: AppTokens.background,
         body: ReceiptEditor(
+          keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
           title: 'Edit receipt',
           date: date,
           initialValue: initialValue,

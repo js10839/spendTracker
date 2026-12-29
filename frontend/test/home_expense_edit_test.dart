@@ -130,6 +130,13 @@ void main() {
     await tester.pumpAndSettle();
     await _openEdit(tester, 'Cafe');
     expect(find.text('Edit expense'), findsOneWidget);
+    expect(find.text('Delete expense', skipOffstage: false), findsNothing);
+    expect(find.text('Oct 20'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receipt-date')));
+    await tester.pumpAndSettle();
+    expect(find.text('When did you pay?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.text('Oct 20'), findsOneWidget);
     expect(find.text('Chase'), findsOneWidget);
     final merchantField = find.byKey(const Key('receipt-merchant'));
@@ -141,10 +148,12 @@ void main() {
     await tester.enterText(merchantField, 'Cafe Updated');
     await tester.pumpAndSettle();
     final save = find.byKey(const Key('receipt-save'));
-    expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(522));
+    expect(save, findsNothing);
+    expect(updates, isEmpty);
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip('Remove item').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('receipt-add-item')));

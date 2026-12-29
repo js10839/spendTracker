@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spending_tracker/design_system/calendar.dart';
+import 'package:spending_tracker/design_system/date_picker_sheet.dart';
 
 void main() {
   // 윤년의 날짜와 시작 요일을 확인해 달력 칸이 한 칸씩 밀리지 않게 한다.
@@ -57,6 +58,54 @@ void main() {
     expect(selected, isNull);
     await tester.tap(find.text('24:on:plain'));
     expect(selected, DateTime(2026, 8, 24));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('공통 날짜 휠은 미래 날짜를 표시해도 Done으로 확정하지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final today = DateUtils.dateOnly(DateTime.now());
+    DateTime? result;
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await AppDatePickerSheet.show(
+                context,
+                initial: DateTime(today.year + 1),
+                subtitle: 'When did you pay?',
+              );
+            },
+            child: const Text('Open date picker'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open date picker'));
+    await tester.pumpAndSettle();
+
+    final done = find.byKey(const Key('date-picker-done'));
+    expect(tester.widget<InkWell>(done).onTap, isNotNull);
+    final year = tester.widget<ListWheelScrollView>(
+      find.byKey(const Key('date-picker-year')),
+    ).controller! as FixedExtentScrollController;
+    final initialYear = year.selectedItem;
+    year.jumpToItem(initialYear + 1);
+    await tester.pumpAndSettle();
+    expect(tester.widget<InkWell>(done).onTap, isNull);
+
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    expect(year.selectedItem, initialYear);
+    expect(result, isNull);
+    await tester.ensureVisible(done);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(result, today);
     expect(tester.takeException(), isNull);
   });
 }

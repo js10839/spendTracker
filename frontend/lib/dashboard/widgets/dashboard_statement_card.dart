@@ -12,11 +12,9 @@ class DashboardStatementCard extends StatelessWidget {
   const DashboardStatementCard({
     super.key,
     required this.statement,
-    required this.onTap,
   });
 
   final DashboardStatement statement;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +24,6 @@ class DashboardStatementCard extends StatelessWidget {
       color: statement.color,
       totalCents: statement.totalCents,
       daysLeft: daysLeft,
-      onTap: onTap,
       description:
           'Statement so far · Cycle ${formatDashboardShortDate(statement.start)} – ${formatDashboardShortDate(statement.end)}',
       footer: DashboardCardTimeline(
@@ -47,14 +44,12 @@ class DashboardMonthlyPaymentCard extends StatelessWidget {
     required this.color,
     required this.totalCents,
     required this.today,
-    required this.onTap,
   });
 
   final String name;
   final Color color;
   final int totalCents;
   final DateTime today;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +62,6 @@ class DashboardMonthlyPaymentCard extends StatelessWidget {
       totalCents: totalCents,
       daysLeft: end.difference(spentThrough).inDays,
       lastDayLabel: 'Month ends today',
-      onTap: onTap,
       description:
           'Spent this month · ${homeMonths[start.month - 1]} ${start.day} – ${end.day}',
       footer: DashboardCardTimeline(

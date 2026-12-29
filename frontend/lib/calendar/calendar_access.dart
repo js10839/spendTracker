@@ -47,7 +47,7 @@ class CalendarAccess {
   /// 사용자가 확인한 수입 회차를 확정한다.
   Future<void> confirmIncomePlan(String ledgerId, IncomePlan plan, {int? amountCents}) => IncomeRepository(ledgers.api).confirmPlan(ledgerId, plan, amountCents: amountCents);
 
-  /// 날짜 선택에는 특정 카드 필터를 적용하지 않은 달력 데이터를 제공한다.
+  /// 거래 입력에 필요한 결제수단을 전체 달력 데이터에서 조회할 때 사용한다.
   Future<CalendarPeriod> loadMonth(String ledgerId, DateTime month) => dataSource.loadCalendar(ledgerId: ledgerId, anchorDate: month);
 
   /// 등록된 카드의 오늘 기준 명세서 기간을 서버에서 가져온다.
