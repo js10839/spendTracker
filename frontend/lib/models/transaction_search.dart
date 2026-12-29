@@ -3,14 +3,15 @@ import '../calendar/calendar_dates.dart';
 /// 서버 검색 결과의 품목과 일치한 필드다.
 class TransactionSearchItem {
   TransactionSearchItem.fromJson(Map<String, dynamic> json)
-      : transactionId = json['transaction_id'] as String,
+      : itemId = json['item_id'] as String,
+        transactionId = json['transaction_id'] as String,
         name = json['name'] as String,
         merchant = json['merchant'] as String?,
         category = json['category_name'] as String,
         date = parseCalendarDate(json['transacted_at'] as String),
         cents = json['amount_cents'] as int,
         matchedFields = (json['matched_fields'] as List).cast<String>();
-  final String transactionId, name, category;
+  final String itemId, transactionId, name, category;
   final String? merchant;
   final DateTime date;
   final int cents;

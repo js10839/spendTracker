@@ -167,8 +167,12 @@ class _AppSwipeActionsState extends State<AppSwipeActions> with SingleTickerProv
                   clipBehavior: Clip.none,
                   children: [
                     Positioned(
-                      left: -AppSpacing.md, top: -10, right: 0, bottom: -10,
-                      child: Container(decoration: BoxDecoration(
+                      // 스와이프할 때는 양쪽 구분선까지의 여백을 남긴다.
+                      left: -AppSpacing.md,
+                      top: animatedDistance > 0 ? 0 : -10,
+                      right: 0,
+                      bottom: animatedDistance > 0 ? 0 : -10,
+                      child: Container(key: const Key('swipe-row-background'), decoration: BoxDecoration(
                         color: animatedDistance > 0 ? AppTokens.surface : hintActive
                             ? Color.lerp(AppTokens.surface, AppTokens.background, ((_hint.value - 1100 / 1300) / (200 / 1300)).clamp(0.0, 1.0))
                             : Colors.transparent,

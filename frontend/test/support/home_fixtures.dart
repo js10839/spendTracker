@@ -192,6 +192,7 @@ void installHomeFixture() {
             'matched_items_total_cents': 949,
             'items': [
               {
+                'item_id': '24-0-0',
                 'transaction_id': '24-0',
                 'name': 'Groceries',
                 'merchant': 'Target',

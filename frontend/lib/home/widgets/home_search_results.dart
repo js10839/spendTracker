@@ -55,7 +55,7 @@ class HomeSearchResults extends StatelessWidget {
   }
 
   /// 검색 품목은 실제 카테고리와 날짜·결제수단 색상으로 표시한다.
-  Widget _liveItem(TransactionSearchItem item) => InkWell(key: Key('home-search-item-${item.transactionId}-${item.name}'), onTap: () => onItemTap?.call(item.date, item.transactionId), child: Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm), child: Row(children: [
+  Widget _liveItem(TransactionSearchItem item) => InkWell(key: Key('home-search-item-${item.itemId}'), onTap: () => onItemTap?.call(item.date, item.transactionId), child: Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm), child: Row(children: [
     AppCategoryIcon(category: item.category), const SizedBox(width: AppSpacing.md),
     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMediumStrong), Row(children: [
       if (methodColors[item.transactionId] case final color?) ...[Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)), const SizedBox(width: 5)],

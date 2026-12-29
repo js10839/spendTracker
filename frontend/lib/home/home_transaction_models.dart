@@ -9,8 +9,8 @@ class HomeTransactionMethod {
 
 /// 거래 위젯에 필요한 품목 표시 정보다.
 class HomeTransactionItem {
-  const HomeTransactionItem(this.name, this.category, this.cents);
-  final String name;
+  const HomeTransactionItem(this.id, this.name, this.category, this.cents);
+  final String id, name;
   final String? category;
   final int cents;
 }

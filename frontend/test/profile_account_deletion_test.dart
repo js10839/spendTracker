@@ -70,6 +70,8 @@ void main() {
     addTearDown(() { AuthService.instance = oldAuth; UserRepository.instance = oldUsers; router.dispose(); TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(notifications, null); });
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.scrollUntilVisible(find.text('Delete account'), 200, scrollable: find.byType(Scrollable).first);
+    // 사용량 카드의 로딩과 이동한 스크롤 위치가 화면에 반영된 뒤 누른다.
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
     expect(find.text('Delete your account?'), findsOneWidget);

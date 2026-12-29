@@ -117,7 +117,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(searches, 1);
-    final result = find.byKey(const Key('home-search-item-purchase-Coffee'));
+    final result = find.byKey(const Key('home-search-item-coffee'));
     final homeScroll = find
         .descendant(
           of: find.byType(ListView).first,

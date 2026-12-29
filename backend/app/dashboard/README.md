@@ -11,7 +11,7 @@ No frontend changes or production migrations are required.
 | `as_of` (required date) | User's local today, e.g. `2026-11-13`. All spending excludes dates after this date. |
 | `month` (optional date) | Month to chart; any date in that month. Defaults to `as_of` month. |
 | `year` (optional integer) | Year to chart; defaults to `as_of` year. |
-| `payment_method_id` (optional UUID) | Owned credit card for monthly/yearly charts and category breakdown; omit for All. |
+| `payment_method_id` (optional UUID) | Owned credit or cash-like payment method for monthly/yearly charts and category breakdown. Omit for All. Unknown and unowned IDs return 404. |
 | `category_start`, `category_end` (optional dates) | Both or neither; inclusive category window, at most 366 days. Defaults to selected month. |
 
 Example: `/ledgers/{id}/dashboard?as_of=2026-11-13&month=2026-10-01&year=2026`.
@@ -33,8 +33,8 @@ separate-currency product decision before they can be summed.
 - `next_payday`: earliest upcoming planned **paycheck**, including today. Amount
   sums sources paying on that date; `sources` preserves each amount and original
   expected date. Returns null when there are no upcoming paycheck plans. Overdue
-  unconfirmed occurrences are skipped; monthly/biweekly recurrence is advanced in
-  SQL without updating the plan. Monthly dates retain the original anchor day.
+  unconfirmed occurrences are skipped. SQL calculates upcoming weekly, biweekly,
+  and monthly occurrences. Monthly dates retain the original anchor day.
   Uses the existing bank-holiday cache refresh and preceding-business-day rules;
   stale cache is usable, absent cache falls back to the original expected date.
   Cashback and Other income never count as payday.
@@ -44,16 +44,17 @@ separate-currency product decision before they can be summed.
   The daily total equals the sum of its payment-method amounts. Empty days have
   total zero and an empty list; unused methods are omitted. Methods are ordered
   by name then ID; use ID to identify a series and its stored color for display.
-  Includes cash-like methods in All mode; card selection restricts the breakdown.
+  Selecting a method restricts the chart to that ID, including Cash or Debit.
   No monthly total is added.
 - `yearly_spending`: twelve buckets, dated on each month's first day, with the same
   signed payment-method totals and colors as the daily buckets. Empty and future
-  months have a zero total and an empty list. Card selection applies to both charts.
+  months have a zero total and an empty list. The payment method filter applies
+  to both charts.
 - `payment_method_breakdown`: replaces `monthly_cash_spending`. Selected calendar
   month's `start_date`, `end_date`, overall `total_cents`, and `payment_methods`:
   each has `payment_method_id`, `name`, `color`, and `total_cents`. Includes every
   method used for spending, including cash-like methods/bank transfers, independently
-  of the optional credit-card filter. Methods remain separate by ID, even with
+  of the optional payment method filter. Methods remain separate by ID, even with
   identical names; cash-like methods are not merged into a single Cash slice.
   Ordered by amount descending, then name/ID; net-zero methods are omitted.
   Excludes deleted/future transactions and retains signed refunds. Empty months
@@ -64,8 +65,8 @@ separate-currency product decision before they can be summed.
   number of elapsed days in the previous period, capped at that period's end.
   Returned comparison bounds make unequal period lengths explicit. These are
   partial-period totals, not full previous statements. Never subtract cashback.
-- `category_breakdown`: selected range/card, grouped by item category. A null-ID
-  `Tax, tip & unitemized` remainder reconciles categories with transaction totals;
+- `category_breakdown`: selected range and payment method, grouped by item category.
+  A null-ID `Tax, tip & unitemized` remainder reconciles categories with transaction totals;
   it is omitted when zero. Includes category names, not frontend color choices.
 
 Deleted transactions and inactive/deleted income plans are excluded. All sums are

@@ -34,18 +34,17 @@ FROM bounds
 """
 
 
-def find_card(connection: Connection, user_id: UUID, method_id: UUID):
-    return (
-        connection.execute(
-            text("""
-        SELECT closing_day FROM payment_methods
-        WHERE id = :method_id AND user_id = :user_id AND type = 'credit'
-    """),
-            {"method_id": method_id, "user_id": user_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
+def owns_payment_method(connection: Connection, user_id: UUID, method_id: UUID) -> bool:
+    """대시보드 필터에 지정한 결제수단이 사용자 소유인지 확인한다."""
+    return connection.execute(
+        text("""
+            SELECT EXISTS (
+                SELECT 1 FROM payment_methods
+                WHERE id = :method_id AND user_id = :user_id
+            )
+        """),
+        {"method_id": method_id, "user_id": user_id},
+    ).scalar_one()
 
 
 def _period(anchor: str, closing: str) -> str:
