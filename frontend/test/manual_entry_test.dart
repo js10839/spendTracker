@@ -489,7 +489,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('좁은 화면에서 저장 버튼은 키보드 뒤에 고정되고 본문은 스크롤된다', (tester) async {
+  testWidgets('좁은 화면에서 저장 버튼은 키보드 위로 올라가고 본문은 스크롤된다', (tester) async {
     setSize(tester, const Size(320, 568));
     const bottomSafeArea = FakeViewPadding(bottom: 34);
     tester.view.viewPadding = bottomSafeArea;
@@ -515,8 +515,9 @@ void main() {
     final saveRect = tester.getRect(save);
     expect(save.hitTestable(), findsOneWidget);
 
+    const keyboardInset = FakeViewPadding(bottom: 180);
     tester.view.padding = const FakeViewPadding();
-    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    tester.view.viewInsets = keyboardInset;
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('receipt-total')),
@@ -530,8 +531,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.element(save), same(saveElement));
-    expect(tester.getRect(save), saveRect);
-    expect(save.hitTestable(), findsNothing);
+    expect(
+      tester.getRect(save),
+      saveRect.translate(0, bottomSafeArea.bottom - keyboardInset.bottom),
+    );
+    expect(save.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     tester.view.padding = bottomSafeArea;

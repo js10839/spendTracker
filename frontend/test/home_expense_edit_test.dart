@@ -147,12 +147,13 @@ void main() {
     final save = find.byKey(const Key('receipt-save'));
     final saveElement = tester.element(save);
     final saveRect = tester.getRect(save);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    const keyboardInset = FakeViewPadding(bottom: 290);
+    tester.view.viewInsets = keyboardInset;
     await tester.enterText(merchantField, 'Cafe Updated');
     await tester.pumpAndSettle();
     expect(tester.element(save), same(saveElement));
-    expect(tester.getRect(save), saveRect);
-    expect(save.hitTestable(), findsNothing);
+    expect(tester.getRect(save), saveRect.translate(0, -keyboardInset.bottom));
+    expect(save.hitTestable(), findsOneWidget);
     expect(updates, isEmpty);
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();

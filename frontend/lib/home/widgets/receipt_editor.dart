@@ -404,9 +404,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
       children: [
         Scaffold(
           backgroundColor: AppTokens.background,
-          body: _buildForm(),
-          bottomNavigationBar: _buildSaveFooter(
-            keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
+          body: Column(
+            children: [
+              Expanded(child: _buildForm()),
+              _buildSaveFooter(),
+            ],
           ),
         ),
         if (_categoryItem case final item?) ...[
@@ -794,63 +796,56 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     ),
   );
 
-  /// 저장 영역은 키보드에 가려져도 같은 위치와 위젯을 유지한다.
-  Widget _buildSaveFooter({required bool keyboardVisible}) => ExcludeFocus(
-    excluding: keyboardVisible,
-    child: IgnorePointer(
-      ignoring: keyboardVisible,
-      child: SafeArea(
-        top: false,
-        maintainBottomViewPadding: true,
-        child: Padding(
-          padding: !widget.isReceiptReview
-              ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
-              : const EdgeInsets.fromLTRB(20, 10, 20, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_failed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Unable to save. Please try again.',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppTokens.statusDanger,
-                    ),
-                  ),
-                ),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton(
-                  key: const Key('receipt-save'),
-                  onPressed: _valid && !_saving ? _save : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: widget.isReceiptReview || widget.isExpenseEdit
-                        ? AppTokens.brandPurple
-                        : AppTokens.brandLime,
-                    foregroundColor: widget.isReceiptReview || widget.isExpenseEdit
-                        ? AppTokens.textInverse
-                        : AppTokens.textPrimary,
-                    disabledBackgroundColor: AppTokens.borderSubtle,
-                    disabledForegroundColor: AppTokens.textSecondary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    textStyle: AppTypography.heading3,
-                  ),
-                  child: Text(
-                    _saving
-                        ? 'Saving...'
-                        : !widget.isReceiptReview
-                        ? widget.saveLabel
-                        : '${widget.saveLabel} ${_money(_total)}',
-                  ),
+  /// 본문과 같은 영역에 저장 버튼을 두어 키보드가 올라오면 함께 올린다.
+  Widget _buildSaveFooter() => SafeArea(
+    top: false,
+    child: Padding(
+      padding: !widget.isReceiptReview
+          ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
+          : const EdgeInsets.fromLTRB(20, 10, 20, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_failed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Unable to save. Please try again.',
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppTokens.statusDanger,
                 ),
               ),
-            ],
+            ),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: FilledButton(
+              key: const Key('receipt-save'),
+              onPressed: _valid && !_saving ? _save : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.isReceiptReview || widget.isExpenseEdit
+                    ? AppTokens.brandPurple
+                    : AppTokens.brandLime,
+                foregroundColor: widget.isReceiptReview || widget.isExpenseEdit
+                    ? AppTokens.textInverse
+                    : AppTokens.textPrimary,
+                disabledBackgroundColor: AppTokens.borderSubtle,
+                disabledForegroundColor: AppTokens.textSecondary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                textStyle: AppTypography.heading3,
+              ),
+              child: Text(
+                _saving
+                    ? 'Saving...'
+                    : !widget.isReceiptReview
+                    ? widget.saveLabel
+                    : '${widget.saveLabel} ${_money(_total)}',
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );
