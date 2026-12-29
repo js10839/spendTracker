@@ -1,29 +1,14 @@
-import '../api/api_client.dart';
-import '../calendar/calendar_dates.dart';
-import '../data/ledgers/ledger_repository.dart';
-import '../design_system/tokens.dart';
-import 'dashboard_color.dart';
-import 'dashboard_models.dart';
+// Dashboard 탭에 필요한 가계부 집계, 결제수단 목록, 카드 사이클, 확정 수입을 조회해 화면 모델로 변환한다.
 
-Map<String, DashboardAmount> sumDashboardPaymentMethods(
-  Iterable<DashboardBucket> buckets,
-) {
-  final methods = <String, DashboardAmount>{};
-  for (final bucket in buckets) {
-    for (final MapEntry(key: id, value: method)
-        in bucket.paymentMethods.entries) {
-      methods[id] = (
-        name: method.name,
-        color: method.color,
-        cents: (methods[id]?.cents ?? 0) + method.cents,
-      );
-    }
-  }
-  return methods;
-}
-
-DateTime dashboardRollingStart(DateTime today) =>
-    calendarDate(today).subtract(const Duration(days: 29));
+import '../../api/api_client.dart';
+import '../../calendar/calendar_dates.dart';
+import '../../calendar/http_calendar_data_source.dart';
+import '../../dashboard/dashboard_color.dart';
+import '../../models/dashboard_models.dart';
+import '../../design_system/tokens.dart';
+import '../../models/payment_method.dart';
+import '../ledgers/ledger_repository.dart';
+import '../payment_methods/payment_method_repository.dart';
 
 const dashboardCategoryColors = [
   AppPalette.accentGreen,
@@ -56,7 +41,8 @@ class DashboardRepository {
     String ledgerId,
     DateTime today, {
     DateTime? month,
-    DateTime? categoryStart,
+    String? paymentMethodId,
+    CalendarWindow? categoryWindow,
   }) async => await api.getJson(
     ['ledgers', ledgerId, 'dashboard'],
     queryParameters: {
@@ -65,59 +51,94 @@ class DashboardRepository {
         'month': calendarDateKey(month),
         'year': '${month.year}',
       },
-      if (categoryStart != null) ...{
-        'category_start': calendarDateKey(categoryStart),
-        'category_end': calendarDateKey(today),
+      'payment_method_id': ?paymentMethodId,
+      if (categoryWindow != null) ...{
+        'category_start': calendarDateKey(categoryWindow.start),
+        'category_end': calendarDateKey(categoryWindow.endInclusive),
       },
     },
   ) as Map<String, dynamic>;
 
-  Future<DashboardSummary> loadPast30Days(DateTime today) async {
-    final end = calendarDate(today);
-    final start = dashboardRollingStart(end);
-    final current = DateTime.utc(end.year, end.month);
+  /// 거래가 없는 카드도 캐러셀에 나오도록 Wallet 목록을 사용한다.
+  Future<List<PaymentMethod>> loadWallet() =>
+      PaymentMethodRepository.instance.listPaymentMethods();
+
+  /// 신용카드는 서버의 사이클, 현금성 결제수단은 달력 월로 조회한다.
+  Future<DashboardPaymentPeriod> loadPaymentPeriod(
+    DateTime today, {
+    required PaymentMethod method,
+    required DateTime anchor,
+  }) async {
     final ledgerId = await _ledgerId();
-    // Daily API buckets are calendar months. A 30-day span can touch three.
-    final responses = await Future.wait([
-      for (
-        var month = DateTime.utc(start.year, start.month);
-        !month.isAfter(current);
-        month = DateTime.utc(month.year, month.month + 1)
-      )
-        _fetch(
-          ledgerId,
-          end,
-          month: month,
-          categoryStart: month == current ? start : null,
-        ),
-    ]);
-    final result = responses.last;
-    final days = [
-      for (final response in responses)
-        for (final bucket in _buckets(response['monthly_spending']))
-          if (!bucket.date.isBefore(start) && !bucket.date.isAfter(end)) bucket,
-    ];
-    final methods = sumDashboardPaymentMethods(days);
-    final breakdown = methods.values.where((entry) => entry.cents != 0).toList()
-      ..sort((a, b) {
-        final amount = b.cents.compareTo(a.cents);
-        return amount == 0 ? a.name.compareTo(b.name) : amount;
-      });
-    return _summary(result, daily: days, paymentMethods: breakdown);
+    if (method.type != 'credit') {
+      final result = await _fetch(
+        ledgerId,
+        today,
+        month: anchor,
+        paymentMethodId: method.id,
+      );
+      return (summary: _summary(result), cycle: null);
+    }
+
+    final period = await HttpCalendarDataSource(api).loadCalendar(
+      ledgerId: ledgerId,
+      anchorDate: anchor,
+      paymentMethodId: method.id,
+    );
+    final result = await _fetch(
+      ledgerId,
+      today,
+      paymentMethodId: method.id,
+      categoryWindow: period.window,
+    );
+    final color = parseDashboardColor(method.color);
+    return (
+      summary: _summary(
+        result,
+        daily: [
+          for (final date in period.window.dates)
+            DashboardBucket(
+              date: date,
+              cents: period.days[date]?.spendingCents ?? 0,
+              paymentMethods: {
+                if (period.days[date]?.spendingCents case final cents?)
+                  method.id: (name: method.name, cents: cents, color: color),
+              },
+            ),
+        ],
+      ),
+      cycle: (
+        window: period.window,
+        previousAnchor: period.previousAnchorDate,
+        nextAnchor: period.nextAnchorDate,
+      ),
+    );
   }
 
+  /// 파이 차트와 캐러셀에 필요한 집계를 같은 응답에서 읽는다.
   DashboardSummary _summary(
     Map<String, dynamic> result, {
     List<DashboardBucket>? daily,
-    List<DashboardAmount>? paymentMethods,
   }) {
     final monthly = result['payment_method_breakdown'] as Map<String, dynamic>;
+    final methods = (monthly['payment_methods'] as List<dynamic>?) ?? const [];
     final statements = result['card_statements'] as List<dynamic>;
+    final pace = (result['cycle_pace'] as List<dynamic>?) ?? const [];
+    final allPace = pace
+        .cast<Map<String, dynamic>>()
+        .where((entry) => entry['mode'] == 'all')
+        .firstOrNull;
     final categories =
         result['category_breakdown']['categories'] as List<dynamic>;
     return DashboardSummary(
       monthlySpendingCents: monthly['total_cents'] as int,
-      rollingSpendingCents: result['spending_30_days']['total_cents'] as int,
+      monthComparison: allPace == null
+          ? null
+          : DashboardMonthComparison.fromJson(allPace),
+      paymentMethodTotals: {
+        for (final method in methods)
+          method['payment_method_id'] as String: method['total_cents'] as int,
+      },
       statements: List.unmodifiable(
         statements.map(
           (item) => DashboardStatement.fromJson(item as Map<String, dynamic>),
@@ -125,12 +146,9 @@ class DashboardRepository {
       ),
       daily: daily ?? _buckets(result['monthly_spending']),
       yearly: _buckets(result['yearly_spending']),
-      paymentMethods:
-          paymentMethods ??
-          [
-            for (final method in monthly['payment_methods'] as List<dynamic>)
-              _paymentMethodAmount(method),
-          ],
+      paymentMethods: [
+        for (final method in methods) _paymentMethodAmount(method),
+      ],
       categories: [
         for (final (index, category) in categories.indexed)
           (

@@ -1,6 +1,6 @@
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,11 +10,15 @@ import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
 import 'package:spending_tracker/dashboard/dashboard_analytics.dart';
 import 'package:spending_tracker/dashboard/dashboard_page.dart';
-import 'package:spending_tracker/dashboard/dashboard_models.dart';
-import 'package:spending_tracker/dashboard/dashboard_repository.dart';
-import 'package:spending_tracker/home/home_format.dart';
+import 'package:spending_tracker/models/dashboard_models.dart';
+import 'package:spending_tracker/data/dashboard/dashboard_repository.dart';
+import 'package:spending_tracker/dashboard/widgets/dashboard_statement_card.dart';
+import 'package:spending_tracker/dashboard/widgets/dashboard_spending_chart.dart';
+import 'package:spending_tracker/models/payment_method.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
+import 'package:spending_tracker/home/home_format.dart';
+import 'package:spending_tracker/design_system/page_indicator.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/main.dart';
 
@@ -45,18 +49,14 @@ void main() {
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 1);
       await tester.pumpAndSettle();
       expect(find.text(r'$0.00'), findsWidgets);
-      expect(find.byKey(const Key('dashboard-statement-carousel')), findsNothing);
+      expect(find.byKey(const ValueKey('dashboard-all-cards')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const Key('dashboard-spending-card')), matching: find.text('Spending')), findsOneWidget);
       expect(find.text('By card'), findsOneWidget);
       expect(find.text('Category breakdown'), findsOneWidget);
       expect(find.text('No spending for this period'), findsNWidgets(3));
-      for (final period in ['Week', 'Month', 'Day']) {
-        final toggle = find.text(period);
-        await tester.ensureVisible(toggle);
-        await tester.tap(toggle);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      }
+      expect(find.text('Day'), findsNothing);
+      expect(find.text('Week'), findsNothing);
+      expect(find.text('Month'), findsNothing);
       final cashFlow = find.text('Net by month');
       await tester.ensureVisible(cashFlow);
       await tester.pumpAndSettle();
@@ -88,13 +88,119 @@ void main() {
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 0);
+      await tester.tap(find.text('Dashboard'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(tester.widget<AppBottomNavigation>(nav).selectedIndex, 0);
       expect(tester.takeException(), isNull);
     },
   );
 
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('캐러셀의 첫 카드와 마지막 카드는 중앙에 정착하고 양 끝에서 밀리지 않는다 ($platform)', (tester) async {
+    installDashboardFixture();
+      tester.view.physicalSize = Size(platform == TargetPlatform.iOS ? 402 : 375, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: platform),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday),
+      ));
+      await tester.pumpAndSettle();
+
+      final carousel = find.byKey(const Key('dashboard-statement-carousel'));
+      final position = tester.widget<PageView>(carousel).controller!.position;
+      final indicator = find.byType(AppPageIndicator);
+      final methods = dashboardFixtureMethods();
+      final center = tester.view.physicalSize.width / 2;
+      final first = find.byKey(const ValueKey('dashboard-all-cards'));
+      final firstRect = tester.getRect(first);
+      expect(firstRect.center.dx, closeTo(center, .01));
+      expect(firstRect.left, closeTo(AppSpacing.xl, .01));
+      expect(firstRect.height, 208);
+      expect(tester.getRect(find.descendant(of: first, matching: find.byType(SvgPicture))).right,
+          closeTo(firstRect.right - AppSpacing.xl, .01));
+      final secondRect = tester.getRect(find.byKey(ValueKey(methods.first.id)));
+      expect(secondRect.left - firstRect.right, closeTo(AppSpacing.md, .01));
+      expect(find.descendant(of: carousel, matching: find.byType(StretchingOverscrollIndicator)), findsNothing);
+      expect(find.descendant(of: carousel, matching: find.byType(GlowingOverscrollIndicator)), findsNothing);
+
+      // 손을 떼기 전에 검사해야 경계를 넘었다가 되돌아오는 동작을 잡을 수 있다.
+      final firstDrag = await tester.startGesture(tester.getCenter(carousel));
+      await firstDrag.moveBy(const Offset(60, 0));
+      await firstDrag.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(position.pixels, position.minScrollExtent);
+      await firstDrag.up();
+      await tester.pumpAndSettle();
+
+      for (var index = 0; index < methods.length; index++) {
+        await tester.timedDrag(carousel, const Offset(-420, 0), const Duration(milliseconds: 450));
+        await tester.pumpAndSettle();
+      }
+      final pages = tester.widget<AppPageIndicator>(indicator);
+      expect(pages.count, methods.length + 1);
+      expect(pages.activeIndex, pages.count - 1);
+      expect(position.pixels, position.maxScrollExtent);
+      expect(find.text('Add a card'), findsNothing);
+      final last = find.byKey(ValueKey(methods.last.id));
+      final lastRect = tester.getRect(last);
+      expect(tester.getRect(find.descendant(of: last, matching: find.byType(SvgPicture))).right,
+          closeTo(lastRect.right - AppSpacing.xl, .01));
+      expect(lastRect.center.dx, closeTo(center, .01));
+      expect(tester.view.physicalSize.width - lastRect.right, closeTo(AppSpacing.xl, .01));
+
+      final lastDrag = await tester.startGesture(tester.getCenter(carousel));
+      await lastDrag.moveBy(const Offset(-60, 0));
+      await lastDrag.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      expect(position.pixels, position.maxScrollExtent);
+      await lastDrag.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('글자를 확대해도 모든 캐러셀 카드에서 화살표가 오른쪽에 정렬된다', (tester) async {
+    installDashboardFixture();
+    tester.view.physicalSize = const Size(320, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: child!,
+      ),
+      home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday),
+    ));
+    await tester.pumpAndSettle();
+
+    final controller = tester.widget<PageView>(
+      find.byKey(const Key('dashboard-statement-carousel')),
+    ).controller!;
+    final cards = [const ValueKey('dashboard-all-cards'), ...dashboardFixtureMethods().map((method) => ValueKey(method.id))];
+    for (final (page, key) in cards.indexed) {
+      controller.jumpToPage(page);
+      await tester.pumpAndSettle();
+      final card = find.byKey(key);
+      final chevron = find.descendant(of: card, matching: find.byType(SvgPicture));
+      final bounds = tester.getRect(card);
+      expect(bounds.height, greaterThan(208));
+      expect(tester.getRect(chevron).right, closeTo(bounds.right - AppSpacing.xl, .01));
+      final countdown = find.descendant(of: card, matching: find.textContaining('days left'));
+      expect(tester.getRect(chevron).left - tester.getRect(countdown).right,
+          closeTo(AppSpacing.sm, .01));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('대시보드 섹션의 제목과 화살표는 화면 이동 없이 공통 토스트를 표시한다', (tester) async {
     installDashboardFixture();
-    await tester.pumpWidget(MaterialApp(home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {})));
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday)));
     await tester.pumpAndSettle();
     final spendingTitle = find.descendant(
       of: find.byKey(const Key('dashboard-spending-card')),
@@ -113,55 +219,173 @@ void main() {
     }
   });
 
-  testWidgets('Dashboard changes chart resolution, period and cash month', (
-    tester,
-  ) async {
+  testWidgets('캐러셀이 집계 범위와 분석 섹션을 바꾼다', (tester) async {
     installDashboardFixture();
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(
+      isMember: true, referenceDate: dashboardFixtureToday,
+    )));
+    await tester.pumpAndSettle();
+
+    final carousel = find.byKey(const Key('dashboard-statement-carousel'));
+    final controller = tester.widget<PageView>(carousel).controller!;
+    final analytics = find.byType(DashboardAnalytics);
+    final periodPill = find.byKey(const Key('dashboard-month-pill'));
+    Finder periodLabel(String label) => find.descendant(of: periodPill, matching: find.text(label));
+    expect(find.text('All cards'), findsOneWidget);
+    expect(find.text('Aug 2026'), findsOneWidget);
+    expect(find.text(r'$137.55 less than last month'), findsOneWidget);
+    expect(find.textContaining('14.5%'), findsNothing);
+    final allCard = find.byKey(const ValueKey('dashboard-all-cards'));
+    for (final (date, amount) in [('Aug 1–24', r'$812.45'), ('Jul 1–24', r'$950.00')]) {
+      final dateLabel = find.descendant(of: allCard, matching: find.text(date));
+      final row = find.ancestor(of: dateLabel, matching: find.byType(Row)).first;
+      final amountLabel = find.descendant(of: row, matching: find.text(amount));
+      final cardRect = tester.getRect(allCard);
+      expect(tester.getRect(dateLabel).left, closeTo(cardRect.left + AppSpacing.xl, .01));
+      expect(tester.getRect(amountLabel).right, closeTo(cardRect.right - AppSpacing.xl, .01));
+    }
+    expect(find.text('By card'), findsOneWidget);
+    expect(find.text('Income vs. spending'), findsOneWidget);
+    expect(find.byTooltip('Show past 30 days'), findsNothing);
+
+    await tester.drag(carousel, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(DashboardStatementCard, 'Chase'), findsOneWidget);
+    expect(find.text('Cycle 8/6 – 9/5'), findsOneWidget);
+    expect(find.text('By card'), findsNothing);
+    expect(find.text('Income vs. spending'), findsNothing);
+    expect(tester.widget<DashboardAnalytics>(analytics).summary.daily.first.date, DateTime.utc(2026, 8, 6));
+
+    await tester.tap(find.byTooltip('Previous cycle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cycle 7/6 – 8/5'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next cycle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cycle 8/6 – 9/5'), findsOneWidget);
+
+    final methods = dashboardFixtureMethods();
+    for (final index in [2, 3]) {
+      controller.jumpToPage(index + 1);
+      await tester.pumpAndSettle();
+      expect(periodLabel('Aug 2026'), findsOneWidget);
+      final card = find.byKey(ValueKey(methods[index].id));
+      expect(tester.widget(card), isA<DashboardMonthlyPaymentCard>());
+      final total = dashboardFixtureSummary(dashboardFixtureToday).paymentMethodTotals[methods[index].id]!;
+      for (final label in ['7 days left', formatHomeMoney(total), 'Spent this month · Aug 1 – 31', '8/1', '8/31', 'Today']) {
+        expect(find.descendant(of: card, matching: find.text(label)), findsOneWidget);
+      }
+      expect(find.text('By card'), findsNothing);
+      expect(find.text('Income vs. spending'), findsNothing);
+      final daily = tester.widget<DashboardAnalytics>(analytics).summary.daily;
+      expect(daily.expand((day) => day.paymentMethods.keys).toSet(), {methods[index].id});
+      final occupiedDay = daily.firstWhere((day) => day.cents != 0);
+      final bar = find.bySemanticsLabel(RegExp('^Aug ${occupiedDay.date.day},')).hitTestable();
+      final clip = find.descendant(of: bar, matching: find.byType(ClipRRect));
+      expect(clip, findsOneWidget);
+      expect(find.descendant(of: clip, matching: find.byType(ColoredBox)), findsNothing);
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jul 2026'), findsOneWidget);
+    }
+
+    controller.jumpToPage(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Aug 2026'), findsOneWidget);
+    expect(find.text('By card'), findsOneWidget);
+    expect(find.text('Income vs. spending'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('월 타임라인은 윤년의 마지막 날과 결제수단 색상을 사용한다', (tester) async {
+    const color = AppPalette.accentOrange;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: SizedBox(
+      width: 330,
+      height: 208,
+      child: DashboardMonthlyPaymentCard(
+        name: 'Cash',
+        color: color,
+        totalCents: 0,
+        today: DateTime.utc(2028, 2, 29),
+        onTap: () {},
       ),
-    );
-    await tester.pumpAndSettle();
+    )))));
+    expect(find.text('Month ends today'), findsOneWidget);
+    expect(find.text('Spent this month · Feb 1 – 29'), findsOneWidget);
+    expect(find.text('2/1'), findsOneWidget);
+    expect(find.text('2/29'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
 
-    expect(find.text('Aug 2026'), findsOneWidget);
-    await tester.tap(find.text('Week'));
-    await tester.pumpAndSettle();
-    expect(find.text('23'), findsOneWidget);
-    await tester.tap(find.text('Month'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
-    expect(find.text('23'), findsOneWidget);
-    await tester.pumpAndSettle();
-    expect(find.text('Jan'), findsOneWidget);
+    final marker = find.byWidgetPredicate((widget) {
+      if (widget is! Container || widget.decoration is! BoxDecoration) return false;
+      final decoration = widget.decoration! as BoxDecoration;
+      return decoration.shape == BoxShape.circle && decoration.color == color;
+    });
+    expect(marker, findsOneWidget);
+    expect(tester.getRect(marker).right, closeTo(
+      tester.getRect(find.byType(DashboardMonthlyPaymentCard)).right - AppSpacing.xl,
+      .01,
+    ));
+    expect(tester.takeException(), isNull);
+  });
 
-    await tester.tap(find.byTooltip('Previous month'));
+  testWidgets('Cash Flow 반기에서 선택한 월로 전체 대시보드를 이동한다', (tester) async {
+    installDashboardFixture();
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: DashboardPage(
+      isMember: true, referenceDate: dashboardFixtureToday,
+    )));
     await tester.pumpAndSettle();
-    expect(find.text('Jul 2026'), findsOneWidget);
-    expect(find.text(r'$812.45'), findsOneWidget);
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    expect(find.text('Aug 2026'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Net by month'));
     await tester.pumpAndSettle();
     expect(find.text(r'−$45.00'), findsOneWidget);
-    await tester.ensureVisible(find.text('Mar'));
+    final cashPager = find.byKey(const Key('dashboard-cash-flow-month-pager'));
+    await tester.ensureVisible(cashPager);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mar'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 125));
-    expect(find.text(r'+$657.80'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 125));
+    for (final tick in ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']) {
+      expect(find.descendant(of: cashPager, matching: find.text(tick)).hitTestable(), findsOneWidget);
+    }
+    expect(find.bySemanticsLabel(RegExp(r'^(Sep|Oct|Nov|Dec) 2026, net')), findsNothing);
+
+    await tester.drag(cashPager, const Offset(230, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Aug 2026'), findsOneWidget);
+    for (final tick in ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun']) {
+      expect(find.descendant(of: cashPager, matching: find.text(tick)).hitTestable(), findsOneWidget);
+    }
+    expect(find.text(r'−$45.00'), findsOneWidget);
+    final march = find.bySemanticsLabel(r'Mar 2026, net +$657.80').hitTestable();
+    final marchInk = tester.widget<InkWell>(find.descendant(of: march, matching: find.byType(InkWell)));
+    expect(marchInk.splashFactory, NoSplash.splashFactory);
+    expect(marchInk.highlightColor, Colors.transparent);
+    await tester.tap(march);
+    await tester.pumpAndSettle();
     expect(find.text(r'+$657.80'), findsOneWidget);
+    expect(find.text('Mar 2026'), findsOneWidget);
+    final analytics = tester.widget<DashboardAnalytics>(find.byType(DashboardAnalytics));
+    final marchSummary = dashboardFixtureSummary(DateTime.utc(2026, 3));
+    expect(analytics.summary.paymentMethods, marchSummary.paymentMethods);
+    expect(analytics.summary.categories, marchSummary.categories);
+
+    await tester.ensureVisible(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Feb 2026'), findsOneWidget);
+    await tester.ensureVisible(cashPager);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(r'Feb 2026, net $0.00').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Day, Week and Month keep the selected bar in color', (
+  testWidgets('All 일별 막대는 선택 여부와 관계없이 결제수단 사이의 1px 구분선을 유지한다', (
     tester,
   ) async {
     installDashboardFixture();
@@ -171,7 +395,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
+        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday),
       ),
     );
     await tester.pumpAndSettle();
@@ -188,44 +412,47 @@ void main() {
         .map((box) => (box.decoration as BoxDecoration).color)
         .toSet();
 
-    for (final (range, firstLabel, secondLabel) in [
-      ('Day', 'Aug 1', 'Aug 2'),
-      ('Week', 'Aug 1', 'Aug 2'),
-      ('Month', 'Mar', 'Apr'),
-    ]) {
-      final rangeButton = find.text(range);
-      await tester.tap(rangeButton);
-      await tester.pumpAndSettle();
-      final first = bar(firstLabel);
-      final second = bar(secondLabel);
-      final firstColors = colors(first);
-      final secondColors = colors(second);
-      expect(firstColors.length, greaterThan(1));
-      expect(secondColors.length, greaterThan(1));
-      expect(firstColors, isNot(contains(AppTokens.borderStrong)));
-      expect(secondColors, isNot(contains(AppTokens.borderStrong)));
-
-      await tester.tap(first);
-      await tester.pumpAndSettle();
-      expect(tester.widget<Semantics>(first).properties.selected, isTrue);
-      final firstTotal = tester
-          .widget<Semantics>(first)
-          .properties
-          .label!
-          .substring(firstLabel.length + 2);
-      expect(find.text(firstTotal), findsWidgets);
-      expect(colors(first), firstColors);
-      expect(colors(second), {AppTokens.borderStrong});
-
-      await tester.tap(first);
-      await tester.pumpAndSettle();
-      expect(tester.widget<Semantics>(first).properties.selected, isFalse);
-      expect(colors(first), firstColors);
-      expect(colors(second), secondColors);
+    // 색이 있는 막대와 회색 막대 모두 하나의 외곽선 안에서 구간을 나눈다.
+    void expectContinuousStack(Finder bar) {
+      final clip = find.descendant(of: bar, matching: find.byType(ClipRRect));
+      expect(clip, findsOneWidget);
+      final segments = find.descendant(of: clip, matching: find.byType(DecoratedBox));
+      final dividers = find.descendant(of: clip, matching: find.byType(ColoredBox));
+      final dividerCount = segments.evaluate().length - 1;
+      expect(dividers, findsExactly(dividerCount));
+      final barWidth = tester.getSize(clip).width;
+      for (var index = 0; index < dividerCount; index++) {
+        expect(tester.getSize(dividers.at(index)), Size(barWidth, 1));
+      }
+      expect(
+        tester.widgetList<DecoratedBox>(segments).map(
+          (segment) => (segment.decoration as BoxDecoration).borderRadius,
+        ),
+        everyElement(isNull),
+      );
     }
+
+    final first = bar('Aug 1');
+    final second = bar('Aug 2');
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Semantics>(first).properties.selected, isTrue);
+    final tooltip = find.byKey(const Key('dashboard-spending-tooltip'));
+    expect(tester.getCenter(tooltip).dx, closeTo(tester.getCenter(first).dx, .01));
+    expect(colors(first).length, greaterThan(1));
+    expect(colors(first), isNot(contains(AppTokens.borderStrong)));
+    expect(colors(second), {AppTokens.borderStrong});
+    expectContinuousStack(first);
+    expectContinuousStack(second);
+
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Semantics>(first).properties.selected, isFalse);
+    expect(colors(first).length, greaterThan(1));
+    expect(colors(second).length, greaterThan(1));
   });
 
-  testWidgets('Spending stacks use one net-spending order per date range', (
+  testWidgets('일별 결제수단을 같은 순서로 쌓고 환불은 0축 아래에 표시한다', (
     tester,
   ) async {
     const alpha = AppPalette.accentSky;
@@ -246,7 +473,7 @@ void main() {
 
     Future<void> show(
       List<DashboardBucket> daily, {
-      required bool rolling,
+      int month = 8,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -255,15 +482,16 @@ void main() {
               child: DashboardAnalytics(
                 summary: DashboardSummary(
                   monthlySpendingCents: 0,
-                  rollingSpendingCents: 0,
                   statements: const [],
                   daily: daily,
                   yearly: yearly,
                   paymentMethods: const [],
                   categories: const [],
                 ),
-                rolling: rolling,
-                cashFlow: Future.value(null),
+                showAll: true,
+                month: DateTime.utc(2026, month),
+                today: DateTime.utc(2026, 9, 10),
+                receivedIncome: Future.value(null),
                 onRetryCashFlow: () {},
               ),
             ),
@@ -292,231 +520,70 @@ void main() {
       );
     }
 
-    await show([aug2, aug3, aug9], rolling: false);
+    await show([aug2, aug3, aug9]);
     expectStack('Aug 2', [zed, alpha]);
+    expectStack('Aug 3', [zed, alpha]);
     expectStack('Aug 9', [zed, alpha]);
+    final refund = find.bySemanticsLabel(RegExp('^Aug 3,'));
+    final segments = find.descendant(of: refund, matching: find.byType(DecoratedBox));
+    expect(tester.getRect(segments.last).top, tester.getRect(segments.first).bottom);
 
-    await tester.tap(find.text('Week'));
-    await tester.pumpAndSettle();
-    expectStack('Aug 2', [zed, alpha]);
-    expectStack('Aug 9', [zed, alpha]);
-
-    await tester.tap(find.text('Month'));
-    await tester.pumpAndSettle();
-    expectStack('Aug', [alpha, zed]);
-    expectStack('Sep', [alpha, zed]);
-
-    await show([bucket(7, 26, 1000, 100), aug2, aug3], rolling: true);
+    await show([bucket(7, 26, 1000, 100), aug2, aug3]);
     expectStack('Jul 26', [alpha, zed]);
     expectStack('Aug 2', [alpha, zed]);
   });
 
-  testWidgets('Period pills resize and restore the applied month', (
-    tester,
-  ) async {
-    installDashboardFixture();
-    tester.view.physicalSize = const Size(320, 700);
+  testWidgets('소액 환불이 있어도 양수 눈금을 유지하고 정확한 환불액을 표시한다', (tester) async {
+    tester.view.physicalSize = const Size(375, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
-      ),
-    );
-    await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    expect(find.text('Jul 2026'), findsOneWidget);
-    final rollingPill = find.byKey(const Key('dashboard-rolling-pill'));
-    final monthPill = find.byKey(const Key('dashboard-month-pill'));
-    final collapsed = tester.getSize(rollingPill).width;
-    final expanded = tester.getSize(monthPill).width;
-    final clock = find.byTooltip('Show past 30 days');
-    final clockCenter = tester.getCenter(clock);
-
-    await tester.tap(clock);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 170));
-    expect(
-      tester.getSize(rollingPill).width,
-      inExclusiveRange(collapsed, expanded),
-    );
-    expect(find.text('Spent this month'), findsOneWidget);
-    expect(tester.getCenter(clock), clockCenter);
-    expect(
-      tester.getTopLeft(monthPill).dx - tester.getTopRight(rollingPill).dx,
-      closeTo(8, .1),
-    );
-    await tester.pumpAndSettle();
-    expect(tester.getSize(rollingPill).width, closeTo(expanded, .1));
-    expect(
-      find.text('Past 30 days (Jul 26 – Aug 24)', findRichText: true),
-      findsOneWidget,
-    );
-    expect(find.text('7/26'), findsOneWidget);
-
-    final firstDay = dashboardFixtureSummary(
-      dashboardFixtureToday,
-      rolling: true,
-    ).daily.first;
-    final dayBar = find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics &&
-          widget.properties.label ==
-              'Jul 26, ${formatHomeMoney(firstDay.cents)}',
-    );
-    await tester.ensureVisible(dayBar);
-    await tester.pumpAndSettle();
-    expect(
-      firstDay.paymentMethods.values.map((method) => method.name),
-      contains('Cash'),
-    );
-    for (final method in firstDay.paymentMethods.values) {
-      final segment = find.descendant(
-        of: dayBar,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is DecoratedBox &&
-              widget.decoration is BoxDecoration &&
-              (widget.decoration as BoxDecoration).color == method.color,
-        ),
-      );
-      expect(segment, findsOneWidget);
-    }
-    await tester.tap(dayBar);
-    await tester.pumpAndSettle();
-    expect(find.text(formatHomeMoney(firstDay.cents)), findsOneWidget);
-    for (final method in firstDay.paymentMethods.values) {
-      expect(find.text(method.name), findsWidgets);
-      expect(find.text(formatHomeMoney(method.cents)), findsOneWidget);
+    Future<void> show(List<DashboardBucket> buckets, {int? selected}) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardSpendingChart(
+        buckets: buckets,
+        isCycle: false,
+        today: DateTime.utc(2026, 12, 24),
+        methodOrder: const [],
+        selected: selected,
+        onSelected: (_) {},
+      ))));
+      await tester.pumpAndSettle();
     }
 
-    await tester.ensureVisible(find.byTooltip('Show calendar month'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Show calendar month'));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(rollingPill).width, closeTo(collapsed, .1));
-    expect(find.text('Jul 2026'), findsOneWidget);
+    final spending = DashboardBucket(date: DateTime.utc(2026, 12, 2), cents: 4200);
+    final refund = DashboardBucket(date: DateTime.utc(2026, 12, 3), cents: -540);
+    await show([spending]);
+    for (final label in [r'$50', r'$25', r'$0']) {
+      expect(find.text(label), findsOneWidget);
+    }
+
+    await show([spending, refund], selected: 1);
+    for (final label in [r'$50', r'$25', r'$0']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text(r'−$10'), findsNothing);
+    final top = tester.getCenter(find.text(r'$50')).dy;
+    final middle = tester.getCenter(find.text(r'$25')).dy;
+    final zero = tester.getCenter(find.text(r'$0')).dy;
+    expect(top, lessThan(middle));
+    expect(middle, lessThan(zero));
+    final refundBar = find.bySemanticsLabel(RegExp('^Dec 3,'));
+    final clip = find.descendant(of: refundBar, matching: find.byType(ClipRRect));
+    final baseline = find.byWidgetPredicate(
+      (widget) => widget is ColoredBox && widget.color == AppTokens.borderStrong,
+    );
+    expect(tester.getTopLeft(clip).dy, closeTo(tester.getTopLeft(baseline).dy, .01));
+    expect(tester.getSize(clip).height, closeTo(9.9, .1));
+    final tooltip = find.byKey(const Key('dashboard-spending-tooltip'));
+    expect(find.descendant(of: tooltip, matching: find.text(r'-$5.40')), findsOneWidget);
+
+    await show([refund]);
+    for (final label in [r'$0', r'−$5', r'−$10']) {
+      expect(find.text(label), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('Past 30 days anchors cash flow to the current month', (
-    tester,
-  ) async {
-    installDashboardFixture();
-    tester.view.physicalSize = const Size(402, 874);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: DashboardPage(isMember: true, referenceDate: dashboardFixtureToday, onHome: () {}, onProfile: () {}),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    Finder selectedCashMonth(String month) => find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics &&
-          widget.properties.selected == true &&
-          (widget.properties.label?.startsWith('$month 2026, net ') ?? false),
-    );
-
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    expect(selectedCashMonth('Jul'), findsOneWidget);
-    expect(find.text(r'−$22.00'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Show past 30 days'));
-    await tester.pumpAndSettle();
-    expect(selectedCashMonth('Aug'), findsOneWidget);
-    expect(find.text(r'−$45.00'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Show calendar month'));
-    await tester.pumpAndSettle();
-    expect(selectedCashMonth('Jul'), findsOneWidget);
-    expect(find.text(r'−$22.00'), findsOneWidget);
-  });
-
-  test(
-    'Rolling periods combine three calendar months and keep signed totals',
-    () async {
-      final requests = <String>[];
-      final api = ApiClient(
-        baseUrl: Uri.parse('https://example.com'),
-        accessToken: () => 'test-token',
-        client: MockClient((request) async {
-          if (request.url.path == '/ledgers') {
-            return http.Response('[{"id":"personal","name":"Personal"}]', 200);
-          }
-          final query = request.url.queryParameters;
-          final month = query['month']!;
-          requests.add(month);
-          if (month == '2026-03-01') {
-            expect(query['category_start'], '2026-01-31');
-            expect(query['category_end'], '2026-03-01');
-          }
-          Map<String, Object> day(String date, int amount, {int cash = 0}) => {
-            'date': date,
-            'total_cents': amount,
-            'payment_methods': [
-              {
-                'payment_method_id': 'card',
-                'name': 'Card',
-                'color': '#5AD4FC',
-                'total_cents': amount - cash,
-              },
-              if (cash != 0)
-                {
-                  'payment_method_id': 'cash',
-                  'name': 'Cash',
-                  'color': '#FFA052',
-                  'total_cents': cash,
-                },
-            ],
-          };
-          final buckets = switch (month) {
-            '2026-01-01' => [day('2026-01-30', 9900), day('2026-01-31', 1000)],
-            '2026-02-01' => [day('2026-02-01', -300, cash: 400)],
-            _ => [day('2026-03-01', 100), day('2026-03-02', 0)],
-          };
-          return http.Response(
-            jsonEncode({
-              'spending_30_days': {'total_cents': 800},
-              'payment_method_breakdown': {'total_cents': 100},
-              'monthly_spending': {'buckets': buckets},
-              'yearly_spending': {'buckets': []},
-              'category_breakdown': {
-                'categories': [
-                  {'name': 'Refund', 'amount_cents': -300},
-                ],
-              },
-              'card_statements': [],
-            }),
-            200,
-          );
-        }),
-      );
-      addTearDown(api.close);
-
-      final period = await DashboardRepository(api)
-          .loadPast30Days(DateTime(2026, 3, 1));
-      expect(
-        requests,
-        unorderedEquals(['2026-01-01', '2026-02-01', '2026-03-01']),
-      );
-      expect(period.daily.map((day) => day.cents), [1000, -300, 100]);
-      expect(period.daily[1].paymentMethods, {
-        'card': (name: 'Card', cents: -700, color: const Color(0xFF5AD4FC)),
-        'cash': (name: 'Cash', cents: 400, color: const Color(0xFFFFA052)),
-      });
-      expect(period.paymentMethods.map((method) => method.cents), [400, 400]);
-      expect(period.rollingSpendingCents, 800);
-      expect(period.categories.single.cents, -300);
-    },
-  );
 
   test(
     'Dashboard uses the month breakdown total and card cycle dates',
@@ -543,7 +610,9 @@ void main() {
              "payment_methods":[{"payment_method_id":"cash","name":"Cash","color":"#FFA052",
                "total_cents":5678}]}]},
            "category_breakdown":{"categories":[{"name":"Refund","amount_cents":-500}]},
-           "card_statements":[{"name":"Amex","color":"#5AD4FC","total_cents":9620,
+           "cycle_pace":[{"mode":"all","current":{"start_date":"2026-08-01","end_date":"2026-08-24","total_cents":5678},
+            "previous":{"start_date":"2026-07-01","end_date":"2026-07-24","total_cents":9000},"current_cycle_end":"2026-08-31"}],
+           "card_statements":[{"payment_method_id":"amex","name":"Amex","color":"#5AD4FC","total_cents":9620,
              "start_date":"2026-08-16","end_date":"2026-09-15",
              "spent_through":"2026-08-24","top_categories":[]}]}
           ''', 200);
@@ -554,6 +623,8 @@ void main() {
       final dashboard = await DashboardRepository(api)
           .load(DateTime(2026, 8, 24), month: DateTime(2026, 8, 1));
       expect(dashboard.monthlySpendingCents, 5678);
+      expect(dashboard.monthComparison?.previous.cents, 9000);
+      expect(dashboard.statements.single.paymentMethodId, 'amex');
       expect(dashboard.statements.single.totalCents, 9620);
       expect(dashboard.statements.single.end, DateTime.utc(2026, 9, 15));
       expect(dashboard.daily.single.cents, 5678);
@@ -565,4 +636,70 @@ void main() {
       expect(dashboard.categories.single.cents, -500);
     },
   );
+
+  test('Cash·Debit은 달력 월, 신용카드는 서버의 사이클로 요청한다', () async {
+    final queries = <Map<String, String>>[];
+    final api = ApiClient(
+      baseUrl: Uri.parse('https://example.com'),
+      accessToken: () => 'test-token',
+      client: MockClient((request) async {
+        if (request.url.path == '/ledgers') {
+          return http.Response('[{"id":"personal","name":"Personal"}]', 200);
+        }
+        if (request.url.path == '/ledgers/personal/calendar') {
+          expect(request.url.queryParameters, {
+            'anchor_date': '2026-08-24',
+            'payment_method_id': 'credit',
+          });
+          return http.Response("""
+            {"start_date":"2026-08-06","end_date":"2026-09-05",
+             "previous_anchor_date":"2026-08-05","next_anchor_date":"2026-09-06",
+             "mode":"card","payment_method_id":"credit","payment_methods":[],"cards":[],
+             "days":[{"date":"2026-08-24","transactions":[],"dots":[],"income":[],
+                      "closing_cards":[],"spending_cents":-200,"received_income_cents":0}]}
+          """, 200);
+        }
+        expect(request.url.path, '/ledgers/personal/dashboard');
+        queries.add(request.url.queryParameters);
+        return http.Response("""
+          {"payment_method_breakdown":{"total_cents":8000,"payment_methods":[]},
+           "monthly_spending":{"buckets":[{"date":"2026-08-24","total_cents":1000}]},
+           "yearly_spending":{"buckets":[]},"card_statements":[],
+           "category_breakdown":{"categories":[{"name":"Food","amount_cents":1000}]}}
+        """, 200);
+      }),
+    );
+    addTearDown(api.close);
+    final repository = DashboardRepository(api);
+    for (final id in ['cash', 'debit']) {
+      final period = await repository.loadPaymentPeriod(
+        dashboardFixtureToday,
+        method: PaymentMethod(id: id, name: id, type: 'cash-like', color: '#FFA052'),
+        anchor: DateTime.utc(2026, 8),
+      );
+      expect(period.cycle, isNull);
+      expect(period.summary.daily.single.cents, 1000);
+      expect(queries.last, {
+        'as_of': '2026-08-24', 'month': '2026-08-01', 'year': '2026',
+        'payment_method_id': id,
+      });
+    }
+
+    final period = await repository.loadPaymentPeriod(
+      dashboardFixtureToday,
+      method: const PaymentMethod(id: 'credit', name: 'Credit', type: 'credit', color: '#5AD4FC', closingDay: 5),
+      anchor: dashboardFixtureToday,
+    );
+    expect(queries.last, {
+      'as_of': '2026-08-24', 'payment_method_id': 'credit',
+      'category_start': '2026-08-06', 'category_end': '2026-09-05',
+    });
+    expect(period.cycle?.previousAnchor, DateTime.utc(2026, 8, 5));
+    expect(period.cycle?.nextAnchor, DateTime.utc(2026, 9, 6));
+    expect(period.summary.daily, hasLength(31));
+    expect(period.summary.daily.first.date, DateTime.utc(2026, 8, 6));
+    expect(period.summary.daily.last.date, DateTime.utc(2026, 9, 5));
+    final spending = period.summary.daily.singleWhere((day) => day.cents != 0);
+    expect(spending.paymentMethods['credit']?.cents, -200);
+  });
 }
