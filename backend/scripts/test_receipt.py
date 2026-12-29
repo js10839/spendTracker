@@ -38,7 +38,7 @@ def main():
         print(f"Output: {output}")
 
         if report.issues:
-            print("Issues: " + "; ".join(report.issues))
+            print("Issues: " + "; ".join(issue.code for issue in report.issues))
         return 0 if report.status == "pass" else 2
     except (OpenAIError, OSError, ValueError, RuntimeError) as exc:
         print(f"Parsing failed: {type(exc).__name__}: {exc}", file=sys.stderr)
