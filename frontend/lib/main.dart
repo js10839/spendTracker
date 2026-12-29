@@ -11,7 +11,7 @@ import 'calendar/calendar_access.dart';
 import 'calendar/http_calendar_data_source.dart';
 import 'api/api_client.dart' as transport;
 import 'data/receipts/receipt_repository.dart';
-import 'dashboard/dashboard_repository.dart';
+import 'data/dashboard/dashboard_repository.dart';
 import 'notifications/card_reminders.dart';
 import 'navigation/swipe_back.dart';
 

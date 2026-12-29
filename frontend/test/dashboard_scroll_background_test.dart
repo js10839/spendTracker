@@ -18,7 +18,7 @@ void main() {
     const boundaryKey = Key('dashboard-paint-boundary');
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData(platform: TargetPlatform.iOS),
-      home: RepaintBoundary(key: boundaryKey, child: DashboardPage(isMember: false, onHome: () {}, onProfile: () {})),
+      home: RepaintBoundary(key: boundaryKey, child: DashboardPage(isMember: false)),
     ));
     await tester.pumpAndSettle();
     final background = find.byKey(const Key('dashboard-status-background'));
@@ -68,7 +68,9 @@ void main() {
     scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
     final bottomDrag = await tester.startGesture(viewport.bottomCenter - const Offset(0, 60));
-    await bottomDrag.moveBy(const Offset(0, -120));
+    // 반기 차트 위에서는 첫 이동으로 가로·세로 제스처 방향을 먼저 결정한다.
+    await bottomDrag.moveBy(const Offset(0, -40));
+    await bottomDrag.moveBy(const Offset(0, -80));
     await tester.pump();
     expect(scroll.position.pixels, greaterThan(scroll.position.maxScrollExtent + 5));
     expect(await paintedColor(viewport.bottomCenter - const Offset(0, 4)), AppTokens.background);
