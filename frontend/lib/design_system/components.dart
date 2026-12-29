@@ -41,12 +41,14 @@ enum AppInfoCardTone { neutral, brand, income, warning, danger }
 
 /// 거래와 계정 삭제 확인 화면의 경고 아이콘 배지다.
 class AppDestructiveWarningBadge extends StatelessWidget {
-  const AppDestructiveWarningBadge({super.key});
+  const AppDestructiveWarningBadge({super.key, this.showBackground = true});
+
+  final bool showBackground;
 
   @override
   Widget build(BuildContext context) => CircleAvatar(
     radius: AppRadius.xl,
-    backgroundColor: AppTokens.surface,
+    backgroundColor: showBackground ? AppTokens.surface : Colors.transparent,
     child: SvgPicture.asset('assets/icons/alert.svg', width: 24, height: 24, excludeFromSemantics: true),
   );
 }
@@ -265,6 +267,7 @@ class AppChip extends StatelessWidget {
     this.size = AppChipSize.regular,
     this.leadingColor,
     this.selected,
+    this.labelStyle,
     this.onTap,
   });
 
@@ -273,6 +276,9 @@ class AppChip extends StatelessWidget {
   final AppChipSize size;
   final Color? leadingColor;
   final bool? selected;
+
+  /// 레퍼런스에서 다른 글자 스타일을 지정한 경우 사용한다.
+  final TextStyle? labelStyle;
   final VoidCallback? onTap;
 
   @override
@@ -312,7 +318,7 @@ class AppChip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
             child: Row(mainAxisSize: MainAxisSize.min, spacing: AppSpacing.sm, children: [
               if (leadingColor != null) DecoratedBox(decoration: BoxDecoration(color: leadingColor, shape: BoxShape.circle), child: const SizedBox.square(dimension: 10)),
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.bodyMediumStrong.copyWith(color: textColor))),
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: labelStyle ?? AppTypography.bodyMediumStrong.copyWith(color: textColor))),
             ]),
           ),
         ) : Padding(
@@ -340,7 +346,7 @@ class AppChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
+                style: labelStyle ??
                     (status ? AppTypography.bodyMediumStrong : compact
                             ? AppTypography.caption.copyWith(
                                 fontWeight: FontWeight.w400,

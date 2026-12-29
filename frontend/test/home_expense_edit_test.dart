@@ -130,6 +130,13 @@ void main() {
     await tester.pumpAndSettle();
     await _openEdit(tester, 'Cafe');
     expect(find.text('Edit expense'), findsOneWidget);
+    expect(find.text('Delete expense', skipOffstage: false), findsNothing);
+    expect(find.text('Oct 20'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receipt-date')));
+    await tester.pumpAndSettle();
+    expect(find.text('When did you pay?'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.text('Oct 20'), findsOneWidget);
     expect(find.text('Chase'), findsOneWidget);
     final merchantField = find.byKey(const Key('receipt-merchant'));
@@ -137,14 +144,21 @@ void main() {
     expect(tester.widget<TextField>(merchantField).controller!.text, 'Cafe');
     expect(tester.widget<TextField>(firstItem).controller!.text, 'Coffee');
 
-    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    final save = find.byKey(const Key('receipt-save'));
+    final saveElement = tester.element(save);
+    final saveRect = tester.getRect(save);
+    const keyboardInset = FakeViewPadding(bottom: 290);
+    tester.view.viewInsets = keyboardInset;
     await tester.enterText(merchantField, 'Cafe Updated');
     await tester.pumpAndSettle();
-    final save = find.byKey(const Key('receipt-save'));
-    expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(522));
+    expect(tester.element(save), same(saveElement));
+    expect(tester.getRect(save), saveRect.translate(0, -keyboardInset.bottom));
+    expect(save.hitTestable(), findsOneWidget);
+    expect(updates, isEmpty);
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
+    expect(save.hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip('Remove item').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('receipt-add-item')));

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import '../calendar/calendar_models.dart';
 import '../models/manual_transaction.dart';
-import '../design_system/tokens.dart';
 import 'widgets/receipt_editor.dart';
 
 /// 촬영·인식된 영수증을 공통 입력 폼에서 검토한다.
@@ -29,21 +28,18 @@ class ReceiptReviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
+      child: ReceiptEditor(
         key: const Key('receipt-review-page'),
-        backgroundColor: AppTokens.background,
-        body: ReceiptEditor(
-          title: 'Edit receipt',
-          date: date,
-          initialValue: initialValue,
-          isReceiptReview: true,
-          receiptTotalCents: receiptTotalCents,
-          methods: methods,
-          categories: categories,
-          onCancel: () => Navigator.of(context).pop(),
-          onSave: onSave,
-          onSaved: (transaction) => Navigator.of(context).pop(transaction),
-        ),
+        title: 'Edit receipt',
+        date: date,
+        initialValue: initialValue,
+        isReceiptReview: true,
+        receiptTotalCents: receiptTotalCents,
+        methods: methods,
+        categories: categories,
+        onCancel: () => Navigator.of(context).pop(),
+        onSave: onSave,
+        onSaved: (transaction) => Navigator.of(context).pop(transaction),
       ),
     );
   }

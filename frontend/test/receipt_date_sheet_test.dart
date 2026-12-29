@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spending_tracker/home/widgets/receipt_date_sheet.dart';
+import 'package:spending_tracker/design_system/date_picker_sheet.dart';
 import 'package:spending_tracker/home/widgets/receipt_editor.dart';
 
 void main() {
@@ -26,10 +26,10 @@ void main() {
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async => onResult(
-                await showModalBottomSheet<DateTime>(
-                  context: context,
-                  isScrollControlled: true,
-                  builder: (_) => ReceiptDateSheet(initialDate: initial),
+                await AppDatePickerSheet.show(
+                  context,
+                  initial: initial,
+                  subtitle: 'When did you pay?',
                 ),
               ),
               child: const Text('Open'),
@@ -44,7 +44,7 @@ void main() {
 
   Future<void> jumpWheel(WidgetTester tester, String part, int index) async {
     final wheel = tester.widget<ListWheelScrollView>(
-      find.byKey(Key('receipt-date-$part')),
+      find.byKey(Key('date-picker-$part')),
     );
     (wheel.controller! as FixedExtentScrollController).jumpToItem(index);
     await tester.pumpAndSettle();
@@ -77,7 +77,7 @@ void main() {
     await tester.tap(find.byKey(const Key('receipt-date')));
     await tester.pumpAndSettle();
     await jumpWheel(tester, 'day', 22);
-    await tester.tap(find.byKey(const Key('receipt-date-done')));
+    await tester.tap(find.byKey(const Key('date-picker-done')));
     await tester.pumpAndSettle();
     expect(find.text('Aug 23'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -90,7 +90,7 @@ void main() {
     await openSheet(tester, DateTime(2024, 1, 31), (value) => result = value);
     await jumpWheel(tester, 'month', 1);
     final day = tester.widget<ListWheelScrollView>(
-      find.byKey(const Key('receipt-date-day')),
+      find.byKey(const Key('date-picker-day')),
     );
     expect((day.controller! as FixedExtentScrollController).selectedItem, 28);
     await jumpWheel(tester, 'year', 2025 - 1900);
@@ -120,7 +120,7 @@ void main() {
         'year': date.year - 1900,
       }.entries) {
         final wheel = tester.widget<ListWheelScrollView>(
-          find.byKey(Key('receipt-date-${entry.key}')),
+          find.byKey(Key('date-picker-${entry.key}')),
         );
         expect(
           (wheel.controller! as FixedExtentScrollController).selectedItem,
@@ -140,7 +140,7 @@ void main() {
     DateTime? result;
     await openSheet(tester, DateTime(2026, 8, 24), (value) => result = value);
     await tester.drag(
-      find.byKey(const Key('receipt-date-day')),
+      find.byKey(const Key('date-picker-day')),
       const Offset(0, -44),
     );
     await tester.pumpAndSettle();

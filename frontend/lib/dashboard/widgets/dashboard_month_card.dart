@@ -15,7 +15,6 @@ class DashboardMonthCard extends StatelessWidget {
     required this.name,
     required this.color,
     required this.totalCents,
-    required this.onTap,
     this.comparison,
     this.periodLabel,
   });
@@ -23,7 +22,6 @@ class DashboardMonthCard extends StatelessWidget {
   final String name;
   final Color color;
   final int totalCents;
-  final VoidCallback onTap;
   final DashboardMonthComparison? comparison;
   final String? periodLabel;
 
@@ -44,7 +42,6 @@ class DashboardMonthCard extends StatelessWidget {
       color: color,
       totalCents: totalCents,
       daysLeft: pace?.monthEnd.difference(pace.current.end).inDays,
-      onTap: onTap,
       description: pace == null ? periodLabel : comparisonText,
       headerSpacing: pace == null ? AppSpacing.xs : AppSpacing.sm,
       descriptionColor: pace == null

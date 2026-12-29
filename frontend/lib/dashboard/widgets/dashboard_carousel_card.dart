@@ -3,7 +3,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
@@ -43,7 +42,6 @@ class DashboardCarouselCard extends StatelessWidget {
     required this.name,
     required this.color,
     required this.totalCents,
-    required this.onTap,
     this.daysLeft,
     this.lastDayLabel = 'Closes today',
     this.description,
@@ -55,7 +53,6 @@ class DashboardCarouselCard extends StatelessWidget {
   final String name;
   final Color color;
   final int totalCents;
-  final VoidCallback onTap;
   final int? daysLeft;
   final String lastDayLabel;
   final String? description;
@@ -71,22 +68,22 @@ class DashboardCarouselCard extends StatelessWidget {
       borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),
     ),
     clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xl,
-          vertical: AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: headerSpacing,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xl,
+        vertical: AppSpacing.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: headerSpacing,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: AppSpacing.twoXL),
                   child: DashboardCardLabelRow(
                     gap: AppSpacing.sm,
                     leadingIcon: Icon(Icons.circle, size: 10, color: color),
@@ -96,60 +93,46 @@ class DashboardCarouselCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.bodyMediumStrong,
                     ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (daysLeft case final remaining?)
-                          Flexible(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                                vertical: AppSpacing.xs,
-                              ),
-                              child: Text(
-                                switch (remaining) {
-                                  <= 0 => lastDayLabel,
-                                  1 => '1 day left',
-                                  _ => '$remaining days left',
-                                },
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.labelSmall,
-                              ),
+                    trailing: daysLeft == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xs,
+                            ),
+                            child: Text(
+                              switch (daysLeft!) {
+                                <= 0 => lastDayLabel,
+                                1 => '1 day left',
+                                final remaining => '$remaining days left',
+                              },
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: AppTypography.labelSmall,
                             ),
                           ),
-                        SizedBox(
-                          height: AppSpacing.twoXL,
-                          child: Center(
-                            child: SvgPicture.asset(
-                              'assets/dashboard/statement_chevron.svg',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
+              ),
+              Text(
+                formatHomeMoney(totalCents),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.heading1,
+              ),
+              if (description case final value?)
                 Text(
-                  formatHomeMoney(totalCents),
+                  value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.heading1,
-                ),
-                if (description case final value?)
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.caption.copyWith(
-                      color: descriptionColor,
-                    ),
+                  style: AppTypography.caption.copyWith(
+                    color: descriptionColor,
                   ),
-              ],
-            ),
-            if (footer case final value?) ...[const Spacer(), value],
-          ],
-        ),
+                ),
+            ],
+          ),
+          if (footer case final value?) ...[const Spacer(), value],
+        ],
       ),
     ),
   );
@@ -160,13 +143,13 @@ class DashboardCardLabelRow extends StatelessWidget {
   const DashboardCardLabelRow({
     super.key,
     required this.leading,
-    required this.trailing,
+    this.trailing,
     required this.gap,
     this.leadingIcon,
   });
 
   final Text leading;
-  final Widget trailing;
+  final Widget? trailing;
   final double gap;
   final Icon? leadingIcon;
 
@@ -190,15 +173,16 @@ class DashboardCardLabelRow extends StatelessWidget {
         children: [
           ?icon,
           Expanded(child: leading),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.max(
-                0.0,
-                constraints.maxWidth - leadingMinimum - gap,
+          if (trailing case final content?)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: math.max(
+                  0.0,
+                  constraints.maxWidth - leadingMinimum - gap,
+                ),
               ),
+              child: content,
             ),
-            child: trailing,
-          ),
         ],
       ),
     );

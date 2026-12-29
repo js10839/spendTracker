@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../design_system/components.dart';
+import '../../design_system/page_indicator.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../../home/home_format.dart';
@@ -131,10 +131,8 @@ class DashboardHeader extends StatelessWidget {
                           color: AppTokens.brandPurple,
                           totalCents: summary.monthlySpendingCents,
                           comparison: summary.monthComparison,
-                          onTap: () => showComingSoonToast(context),
                         )
                       : _paymentCard(
-                          context,
                           methods[index - 1],
                           statements,
                           summary,
@@ -157,18 +155,15 @@ class DashboardHeader extends StatelessWidget {
 
   /// 신용카드 명세서와 현금성 결제수단의 월간 합계를 같은 캐러셀에 표시한다.
   Widget _paymentCard(
-    BuildContext context,
     PaymentMethod method,
     Map<String, DashboardStatement> statements,
     DashboardSummary summary,
   ) {
     final statement = statements[method.id];
-    void showDetails() => showComingSoonToast(context);
     if (statement != null) {
       return DashboardStatementCard(
         key: ValueKey(method.id),
         statement: statement,
-        onTap: showDetails,
       );
     }
 
@@ -181,7 +176,6 @@ class DashboardHeader extends StatelessWidget {
         color: color,
         totalCents: totalCents,
         today: today,
-        onTap: showDetails,
       );
     }
     return DashboardMonthCard(
@@ -190,7 +184,6 @@ class DashboardHeader extends StatelessWidget {
       color: color,
       totalCents: totalCents,
       periodLabel: '${homeMonths[today.month - 1]} ${today.year}',
-      onTap: showDetails,
     );
   }
 }

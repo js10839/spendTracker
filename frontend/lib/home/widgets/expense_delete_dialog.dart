@@ -67,7 +67,7 @@ class _ExpenseDeleteDialogState extends State<ExpenseDeleteDialog> {
           mainAxisSize: MainAxisSize.min,
           spacing: AppSpacing.md,
           children: [
-            const AppDestructiveWarningBadge(),
+            const AppDestructiveWarningBadge(showBackground: false),
             Text(
               'Delete this expense?',
               textAlign: TextAlign.center,
@@ -98,11 +98,14 @@ class _ExpenseDeleteDialogState extends State<ExpenseDeleteDialog> {
               ),
             ),
             if (_failed)
-              Text(
-                'Unable to delete this expense. Please try again.',
-                textAlign: TextAlign.center,
-                style: AppTypography.caption.copyWith(
-                  color: AppTokens.statusDanger,
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Unable to delete this expense. Please try again.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.caption.copyWith(
+                    color: AppTokens.statusDanger,
+                  ),
                 ),
               ),
             Padding(

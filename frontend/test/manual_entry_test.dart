@@ -11,8 +11,11 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/models/manual_transaction.dart';
 import 'package:spending_tracker/data/transactions/transaction_repository.dart';
+import 'package:spending_tracker/home/home_format.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/home/manual_entry_page.dart';
+import 'package:spending_tracker/design_system/date_picker_sheet.dart';
+import 'package:spending_tracker/design_system/scroll_bottom_fade.dart';
 import 'package:spending_tracker/home/widgets/receipt_editor.dart';
 
 import 'support/home_fixtures.dart';
@@ -355,30 +358,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('가격 입력 시 달러 기호가 숫자 바로 앞에 붙는다', (tester) async {
+  testWidgets('품목과 Tax·Tip은 초점이나 입력값이 바뀌어도 통화 기호 간격이 같다', (tester) async {
     setSize(tester, const Size(402, 874));
     await openEntry(tester, (_) async {});
-    final amount = find.byKey(const Key('receipt-item-amount-0'));
+    final fields = [
+      for (final key in ['receipt-item-amount-0', 'receipt-tax', 'receipt-tip'])
+        find.byKey(ValueKey(key)),
+    ];
+
+    double currencyGap(Finder field, {required bool empty}) {
+      final prefix = find.descendant(of: field, matching: find.text('\$'));
+      if (empty) {
+        final hint = find.descendant(of: field, matching: find.text('0.00'));
+        return tester.getTopLeft(hint).dx - tester.getRect(prefix).right;
+      }
+      final editable = tester.state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      ).renderEditable;
+      final numberStart = editable.localToGlobal(
+        editable.getLocalRectForCaret(const TextPosition(offset: 0)).topLeft,
+      ).dx;
+      return numberStart - tester.getRect(prefix).right;
+    }
+
+    final emptyGap = currencyGap(fields.first, empty: true);
+    for (final field in fields) {
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      expect(currencyGap(field, empty: true), closeTo(emptyGap, .01));
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      expect(currencyGap(field, empty: true), closeTo(emptyGap, .01));
+    }
+
     for (final value in ['1', '1234', '123456']) {
-      await tester.enterText(amount, value);
-      await tester.pump();
-      final prefix = find.descendant(of: amount, matching: find.text('\$'));
-      final editable = tester
-          .state<EditableTextState>(
-            find.descendant(of: amount, matching: find.byType(EditableText)),
-          )
-          .renderEditable;
-      final numberStart = editable
-          .localToGlobal(
-            editable
-                .getLocalRectForCaret(const TextPosition(offset: 0))
-                .topLeft,
-          )
-          .dx;
-      expect(
-        numberStart - tester.getRect(prefix).right,
-        inInclusiveRange(-1, 3),
-      );
+      for (final field in fields) {
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+        await tester.pump();
+        expect(currencyGap(field, empty: false), closeTo(emptyGap, 1));
+        expect(tester.getSize(field).width, closeTo(tester.getSize(fields.first).width, .01));
+      }
     }
     expect(tester.takeException(), isNull);
   });
@@ -469,16 +489,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('좁은 화면과 키보드에서도 고정 저장 버튼을 표시한다', (tester) async {
+  testWidgets('좁은 화면에서 저장 버튼은 키보드 위로 올라가고 본문은 스크롤된다', (tester) async {
     setSize(tester, const Size(320, 568));
+    const bottomSafeArea = FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = bottomSafeArea;
+    tester.view.padding = bottomSafeArea;
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewInsets);
     await tester.pumpWidget(
       MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(320, 568),
-            textScaler: TextScaler.linear(1.3),
-            viewInsets: EdgeInsets.only(bottom: 180),
-          ),
+        home: MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.3,
+          maxScaleFactor: 1.3,
           child: ManualEntryPage(
             date: DateTime(2026, 8, 24),
             onSave: (_) async {},
@@ -486,6 +509,15 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('receipt-save'));
+    final saveElement = tester.element(save);
+    final saveRect = tester.getRect(save);
+    expect(save.hitTestable(), findsOneWidget);
+
+    const keyboardInset = FakeViewPadding(bottom: 180);
+    tester.view.padding = const FakeViewPadding();
+    tester.view.viewInsets = keyboardInset;
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('receipt-total')),
@@ -498,7 +530,99 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('receipt-save')).hitTestable(), findsOneWidget);
+    expect(tester.element(save), same(saveElement));
+    expect(
+      tester.getRect(save),
+      saveRect.translate(0, bottomSafeArea.bottom - keyboardInset.bottom),
+    );
+    expect(save.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    tester.view.padding = bottomSafeArea;
+    await tester.pumpAndSettle();
+    expect(tester.element(save), same(saveElement));
+    expect(tester.getRect(save), saveRect);
+    expect(save.hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('거래 입력은 아래에 스크롤할 내용이 있을 때만 하단 그라데이션을 표시한다', (tester) async {
+    setSize(tester, const Size(402, 568));
+    await tester.pumpWidget(MaterialApp(
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        physics: const BouncingScrollPhysics(),
+      ),
+      home: ManualEntryPage(date: DateTime(2026, 8, 24), onSave: (_) async {}),
+    ));
+    await tester.pumpAndSettle();
+
+    final fade = find.byType(AppScrollBottomFade);
+    final scrollable = find.descendant(
+      of: find.byKey(const Key('receipt-entry-scroll')),
+      matching: find.byType(Scrollable),
+    ).first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+    expect(position.extentAfter, greaterThan(0));
+    expect(fade, findsOneWidget);
+
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(fade, findsNothing);
+
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(fade, findsOneWidget);
+
+    // 화면이 커지면 종료 위치가 줄어 스크롤이 레이아웃 안에서 반동을 시작한다.
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pumpAndSettle();
+    expect(fade, findsOneWidget);
+
+    tester.view.physicalSize = const Size(402, 1600);
+    await tester.pumpAndSettle();
+    expect(position.extentAfter, 0);
+    expect(fade, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('미래 결제일은 날짜 시트에서 임시 보정하고 Done에서만 폼에 반영한다', (tester) async {
+    setSize(tester, const Size(402, 874));
+    final today = DateUtils.dateOnly(DateTime.now());
+    final futureDate = DateTime(today.year, today.month + 1, 1);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ManualEntryPage(date: futureDate, onSave: (_) async {}),
+      ),
+    );
+    final dateField = find.byKey(const Key('receipt-date'));
+    final dateLabel = find.descendant(of: dateField, matching: find.byType(Text));
+    final original = tester.widget<Text>(dateLabel).data;
+
+    await tester.tap(dateField);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDatePickerSheet), findsOneWidget);
+    expect(find.text('When did you pay?'), findsOneWidget);
+    final done = find.byKey(const Key('date-picker-done'));
+    expect(tester.widget<InkWell>(done).onTap, isNotNull);
+    final yearWheel = tester.widget<ListWheelScrollView>(
+      find.byKey(const Key('date-picker-year')),
+    ).controller! as FixedExtentScrollController;
+    yearWheel.jumpToItem(today.year + 1 - 1900);
+    await tester.pumpAndSettle();
+    expect(tester.widget<InkWell>(done).onTap, isNull);
+    await tester.tap(find.text('Yesterday'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(200, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDatePickerSheet), findsNothing);
+    expect(tester.widget<Text>(dateLabel).data, original);
+
+    await tester.tap(dateField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Today'));
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(dateLabel).data, '${homeMonths[today.month - 1]} ${today.day}');
     expect(tester.takeException(), isNull);
   });
 

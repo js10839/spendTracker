@@ -658,7 +658,6 @@ class _HomePageState extends State<HomePage> {
         methods: state.paymentMethods,
         categories: _categories,
         onSave: (draft) => access.updateTransaction(original.ledgerId, original.id, draft),
-        onDelete: () => _confirmDeleteTransaction(transaction, date: initial.date),
       )),
     );
     if (!mounted || saved == null) return;
@@ -666,24 +665,25 @@ class _HomePageState extends State<HomePage> {
     notifyExpenseChanged();
   }
 
-  /// 홈과 편집 화면에서 동일한 거래 삭제 모달과 Undo를 사용한다.
-  Future<bool> _confirmDeleteTransaction(HomeTransactionData transaction, {DateTime? date}) async {
-    if (_deleteDialogOpen) return false;
+  /// 홈에서 거래 삭제를 확인하고, 삭제 후 Undo를 안내한다.
+  Future<void> _confirmDeleteTransaction(HomeTransactionData transaction) async {
+    if (_deleteDialogOpen) return;
     final controller = _calendarController;
     final access = CalendarAccess.instance;
-    if (controller == null || access == null) return false;
-    final transactionDate = DateUtils.dateOnly(date ?? controller.state.selectedDate);
+    if (controller == null || access == null) return;
+    final transactionDate = controller.state.selectedDate;
+    final dateLabel = '${homeMonths[transactionDate.month - 1]} ${transactionDate.day}';
     _deleteDialogOpen = true;
     try {
       final confirmed = await showDialog<bool>(
         context: context,
         barrierColor: AppTokens.overlayDim,
         builder: (_) => ExpenseDeleteDialog(
-          description: '${transaction.merchant} · ${formatHomeMoney(transaction.cents)} on ${homeMonths[transactionDate.month - 1]} ${transactionDate.day} will be removed from your calendar and totals.',
+          description: '${transaction.merchant} · ${formatHomeMoney(transaction.cents)} on $dateLabel will be removed from your calendar and totals.',
           onDelete: () => access.deleteTransaction(controller.ledgerId, transaction.id),
         ),
       );
-      if (!mounted || confirmed != true) return false;
+      if (!mounted || confirmed != true) return;
       setState(() {
         _expandedTransactions.clear();
         if (_searchTransactionId == transaction.id) _searchTransactionId = null;
@@ -703,7 +703,6 @@ class _HomePageState extends State<HomePage> {
         }),
       ));
       notifyExpenseChanged();
-      return true;
     } finally {
       _deleteDialogOpen = false;
     }

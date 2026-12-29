@@ -7,20 +7,31 @@ import 'package:http/testing.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/calendar/calendar_dates.dart';
-import 'package:spending_tracker/calendar/calendar_models.dart';
 import 'package:spending_tracker/calendar/http_calendar_data_source.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
 import 'package:spending_tracker/design_system/color_picker.dart';
 import 'package:spending_tracker/design_system/components.dart';
+import 'package:spending_tracker/design_system/date_picker_sheet.dart';
+import 'package:spending_tracker/design_system/scroll_bottom_fade.dart';
 import 'package:spending_tracker/models/payment_method.dart';
-import 'package:spending_tracker/wallet/income_date_sheet.dart';
 import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';
 
 import 'support/calendar_fixtures.dart';
 
 void main() {
+  /// 월이나 연도를 움직이기 전에 일자를 1일로 맞춰 월말 보정의 영향을 피한다.
+  Future<void> selectWheelDate(WidgetTester tester, DateTime date) async {
+    for (final entry in {'day': date.day - 1, 'month': date.month - 1, 'year': date.year - 1900}.entries) {
+      final wheel = tester.widget<ListWheelScrollView>(
+        find.byKey(Key('date-picker-${entry.key}')),
+      );
+      (wheel.controller! as FixedExtentScrollController).jumpToItem(entry.value);
+      await tester.pumpAndSettle();
+    }
+  }
+
   testWidgets('지갑은 추가 순서를 유지하며 신용카드와 현금성 수단을 구분한다', (tester) async {
     final original = PaymentMethodRepository.instance;
     final repository = _OrderedWalletRepository();
@@ -79,6 +90,8 @@ void main() {
     await tester.tap(find.text('Chase'));
     await tester.pumpAndSettle();
     expect(find.text('Edit a card'), findsOneWidget);
+    final fade = find.byType(AppScrollBottomFade);
+    expect(fade, findsOneWidget);
     final typeToggle = find.byType(AppSegmentedControl);
     await tester.tap(find.text('Debit · Cash-like'));
     await tester.pumpAndSettle();
@@ -104,6 +117,10 @@ void main() {
     final saveButton = find.widgetWithText(AppButton, 'Save');
     await tester.scrollUntilVisible(saveButton, 120, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
+    final formPosition = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    formPosition.jumpTo(formPosition.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(fade, findsNothing);
     expect(find.ancestor(of: saveButton, matching: find.byType(ListView)), findsOneWidget);
     expect(tester.getRect(saveButton).top - tester.getRect(find.byType(AppColorPicker)).bottom, 16);
     await tester.tap(saveButton);
@@ -126,6 +143,42 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('카드 추가는 화면 높이와 카드 유형에 따라 하단 그라데이션을 표시한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final original = PaymentMethodRepository.instance;
+    PaymentMethodRepository.instance = _WalletRepository();
+    addTearDown(() => PaymentMethodRepository.instance = original);
+
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to wallet'));
+    await tester.pumpAndSettle();
+    final fade = find.byType(AppScrollBottomFade);
+    expect(fade, findsOneWidget);
+
+    await tester.binding.setSurfaceSize(const Size(402, 1050));
+    await tester.pumpAndSettle();
+    expect(fade, findsNothing);
+
+    await tester.binding.setSurfaceSize(const Size(375, 640));
+    await tester.pumpAndSettle();
+    expect(fade, findsOneWidget);
+
+    await tester.tap(find.text('Debit · Cash-like'));
+    await tester.pumpAndSettle();
+    expect(fade, findsNothing);
+    final add = find.widgetWithText(AppButton, 'Add');
+    expect(add, findsOneWidget);
+    expect(find.ancestor(of: add, matching: find.byType(ListView)), findsNothing);
+
+    await tester.tap(find.text('Credit card'));
+    await tester.pumpAndSettle();
+    expect(fade, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('게스트 지갑은 빈 결제수단을 표시하고 추가 전에 가입을 안내한다', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
@@ -175,35 +228,6 @@ void main() {
     expect(tester.getTopLeft(amount), initialOffset);
   });
 
-  testWidgets('수입 날짜 시트는 실제 달력 데이터와 이전 달 기록을 상세 칸에 표시한다', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(320, 640));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final requests = <DateTime>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: IncomeDateSheet(
-      initial: DateTime(2020, 8, 15),
-      repeating: true,
-      loadCalendar: (month) async {
-        requests.add(month);
-        final date = DateTime.utc(2020, month.month, month.month == 8 ? 15 : 31);
-        final data = calendarJson(start: calendarDateKey(month), end: calendarDateKey(DateTime.utc(2020, month.month + 1, 0)));
-        final day = (data['days'] as List<Map<String, dynamic>>).singleWhere((entry) => entry['date'] == calendarDateKey(date));
-        day['spending_cents'] = month.month == 8 ? 35600 : 4800;
-        if (month.month == 8) {
-          day['received_income_cents'] = 240000;
-          day['income'] = [{'status': 'received', 'income_type': 'paycheck', 'amount_cents': 240000, 'display_date': '2020-08-15'}];
-        }
-        return CalendarPeriod.fromJson(data);
-      },
-    ))));
-    await tester.pumpAndSettle();
-    expect(requests, [DateTime.utc(2020, 8), DateTime.utc(2020, 7)]);
-    expect(tester.widget<AppMonthCalendar>(find.byType(AppMonthCalendar)).dayHeight, 56);
-    expect(find.text('\$356'), findsOneWidget);
-    expect(find.text('+2.4k'), findsOneWidget);
-    expect(find.text('\$48'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('Weekly는 Payday만 표시하고 오늘 입금일과 정기 급여일을 따로 보낸다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -222,7 +246,8 @@ void main() {
       return http.Response('Not found', 404);
     }));
     PaymentMethodRepository.instance = _WalletRepository();
-    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: FakeCalendarDataSource());
+    final calendarSource = FakeCalendarDataSource();
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: calendarSource);
     addTearDown(() { PaymentMethodRepository.instance = oldWallet; CalendarAccess.instance = oldCalendar; api.close(); });
 
     await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
@@ -241,15 +266,20 @@ void main() {
 
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('1'));
+    expect(find.byType(AppDatePickerSheet), findsOneWidget);
+    expect(find.text('When does it come in?'), findsOneWidget);
+    final done = find.byKey(const Key('date-picker-done'));
+    await selectWheelDate(tester, DateTime(received.year + 1, 1, 1));
+    expect(tester.widget<InkWell>(done).onTap, isNull);
+    final priorDate = DateTime(received.year, received.month - 1);
+    await selectWheelDate(tester, priorDate);
+    expect(tester.widget<InkWell>(done).onTap, isNotNull);
     await tester.ensureVisible(find.text('Done'));
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    final priorDate = DateTime(received.year, received.month - 1);
     final priorLabel = MaterialLocalizations.of(tester.element(find.text('Date'))).formatMediumDate(priorDate);
     expect(find.text(priorLabel), findsOneWidget);
+    expect(calendarSource.requests, isEmpty);
 
     await tester.drag(find.byType(ListView), const Offset(0, -160));
     await tester.pumpAndSettle();
@@ -333,7 +363,8 @@ void main() {
       return http.Response(jsonEncode(plan), 200);
     }));
     PaymentMethodRepository.instance = _WalletRepository();
-    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: FakeCalendarDataSource());
+    final calendarSource = FakeCalendarDataSource();
+    CalendarAccess.instance = CalendarAccess(ledgers: LedgerRepository(api), dataSource: calendarSource);
     addTearDown(() {
       PaymentMethodRepository.instance = oldWallet;
       CalendarAccess.instance = oldCalendar;
@@ -395,12 +426,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Date'));
     await tester.pumpAndSettle();
-    final calendar = find.byType(AppMonthCalendar);
-    expect(tester.widget<AppMonthCalendar>(calendar).lastDate, isNull);
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<AppMonthCalendar>(calendar).month, DateTime.utc(2027, 1));
-    await tester.tap(find.descendant(of: calendar, matching: find.text('1')));
+    expect(find.byType(AppDatePickerSheet), findsOneWidget);
+    await selectWheelDate(tester, DateTime(2027, 1, 1));
+    final done = find.byKey(const Key('date-picker-done'));
+    expect(tester.widget<InkWell>(done).onTap, isNotNull);
     await tester.ensureVisible(find.text('Done'));
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
@@ -408,6 +437,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(updates.last['frequency'], 'once');
     expect(updates.last['expected_date'], '2027-01-01');
+    expect(calendarSource.requests, isEmpty);
     expect(tester.takeException(), isNull);
   });
 

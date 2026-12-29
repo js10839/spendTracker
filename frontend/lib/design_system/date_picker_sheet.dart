@@ -1,19 +1,50 @@
 import 'package:flutter/material.dart';
 
-import '../../design_system/tokens.dart';
-import '../../design_system/typography.dart';
+import 'tokens.dart';
+import 'typography.dart';
 
-/// Done을 누를 때만 거래 날짜에 반영하는 월·일·년 휠 시트.
-class ReceiptDateSheet extends StatefulWidget {
-  const ReceiptDateSheet({super.key, required this.initialDate});
+/// 거래와 수입 폼이 공유하는 월·일·년 날짜 휠이다.
+class AppDatePickerSheet extends StatefulWidget {
+  const AppDatePickerSheet({
+    super.key,
+    required this.initialDate,
+    required this.subtitle,
+    this.footer,
+    this.allowFuture = false,
+  });
 
   final DateTime initialDate;
+  final String subtitle;
+  final String? footer;
+  final bool allowFuture;
+
+  /// Done을 누를 때 확정한 날짜만 호출한 폼에 반환한다.
+  static Future<DateTime?> show(
+    BuildContext context, {
+    required DateTime initial,
+    required String subtitle,
+    String? footer,
+    bool allowFuture = false,
+  }) => showModalBottomSheet<DateTime>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: false,
+    backgroundColor: Colors.transparent,
+    barrierColor: AppTokens.overlayDim,
+    builder: (_) => AppDatePickerSheet(
+      initialDate: initial,
+      subtitle: subtitle,
+      footer: footer,
+      allowFuture: allowFuture,
+    ),
+  );
 
   @override
-  State<ReceiptDateSheet> createState() => _ReceiptDateSheetState();
+  State<AppDatePickerSheet> createState() => _AppDatePickerSheetState();
 }
 
-class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
+class _AppDatePickerSheetState extends State<AppDatePickerSheet> {
   static const _firstYear = 1900;
   static const _lastYear = 2100;
   static const _months = [
@@ -40,7 +71,9 @@ class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
   @override
   void initState() {
     super.initState();
-    _selected = DateUtils.dateOnly(widget.initialDate);
+    // OCR에서 미래 날짜가 오면 오늘부터 선택할 수 있게 한다.
+    final initial = DateUtils.dateOnly(widget.initialDate);
+    _selected = _isAllowed(initial) ? initial : _today;
     _month = FixedExtentScrollController(initialItem: _selected.month - 1);
     _day = FixedExtentScrollController(initialItem: _selected.day - 1);
     _year = FixedExtentScrollController(
@@ -76,9 +109,12 @@ class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
     _year.jumpToItem(date.year - _firstYear);
   }
 
+  /// 예정 급여일만 미래 날짜까지 확정할 수 있다.
+  bool _isAllowed(DateTime date) => widget.allowFuture || !date.isAfter(_today);
+
   @override
   Widget build(BuildContext context) => Material(
-    key: const Key('receipt-date-sheet'),
+    key: const Key('date-picker-sheet'),
     color: AppTokens.background,
     borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
     clipBehavior: Clip.antiAlias,
@@ -114,7 +150,7 @@ class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
                 children: [
                   Text('Date', style: AppTypography.heading3),
                   Text(
-                    'When did you pay?',
+                    widget.subtitle,
                     style: AppTypography.bodyMedium.copyWith(
                       color: AppPalette.neutral600,
                     ),
@@ -188,20 +224,28 @@ class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
                 ],
               ),
             ),
+            if (widget.footer case final footer?)
+              Text(
+                footer,
+                textAlign: TextAlign.center,
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppTokens.textSecondary,
+                ),
+              ),
             SizedBox(
               height: 56,
               child: Material(
-                color: AppTokens.brandPurple,
+                color: _isAllowed(_selected) ? AppTokens.brandPurple : AppTokens.surface,
                 borderRadius: BorderRadius.circular(AppRadius.md),
                 child: InkWell(
-                  key: const Key('receipt-date-done'),
+                  key: const Key('date-picker-done'),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  onTap: () => Navigator.of(context).pop(_selected),
+                  onTap: _isAllowed(_selected) ? () => Navigator.of(context).pop(_selected) : null,
                   child: Center(
                     child: Text(
                       'Done',
                       style: AppTypography.heading3.copyWith(
-                        color: AppTokens.textInverse,
+                        color: _isAllowed(_selected) ? AppTokens.textInverse : AppTokens.textDisabled,
                       ),
                     ),
                   ),
@@ -264,7 +308,7 @@ class _ReceiptDateSheetState extends State<ReceiptDateSheet> {
         Semantics(
           label: label,
           child: ListWheelScrollView.useDelegate(
-            key: Key('receipt-date-${label.toLowerCase()}'),
+            key: Key('date-picker-${label.toLowerCase()}'),
             controller: controller,
             itemExtent: 44,
             physics: const FixedExtentScrollPhysics(),

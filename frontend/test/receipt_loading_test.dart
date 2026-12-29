@@ -114,10 +114,10 @@ void main() {
           1,
         );
       }
-      await tester.scrollUntilVisible(
-        find.text("You can leave — we'll keep it as a draft for 7 days."),
-        200,
-      );
+      final skeleton = find.byKey(const Key('receipt-loading-skeleton'));
+      await tester.ensureVisible(skeleton);
+      expect(skeleton.hitTestable(), findsOneWidget);
+      expect(find.textContaining('You can leave'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

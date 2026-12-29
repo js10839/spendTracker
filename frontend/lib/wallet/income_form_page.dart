@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../calendar/calendar_models.dart';
 import '../design_system/closing_day_picker.dart';
 import '../design_system/components.dart';
+import '../design_system/date_picker_sheet.dart';
 import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../models/income_models.dart';
 import '../models/payment_method.dart';
-import 'income_date_sheet.dart';
 
 const _weekdayNames = [
   'Monday',
@@ -27,7 +26,6 @@ class IncomeFormPage extends StatefulWidget {
     required this.onSave,
     this.methods = const [],
     this.plan,
-    this.loadCalendar,
   }) : isEditingPaycheck = false, onUpdatePlan = null;
 
   /// 지갑에서 고른 급여 규칙을 실제 입금과 별도로 편집한다.
@@ -35,7 +33,6 @@ class IncomeFormPage extends StatefulWidget {
     super.key,
     required IncomePlan this.plan,
     required this.onUpdatePlan,
-    this.loadCalendar,
   }) : isEditingPaycheck = true, methods = const [], onSave = null;
 
   final List<PaymentMethod> methods;
@@ -43,7 +40,6 @@ class IncomeFormPage extends StatefulWidget {
   final bool isEditingPaycheck;
   final Future<void> Function(PaycheckPlanInput)? onUpdatePlan;
   final Future<void> Function(IncomeRecordInput)? onSave;
-  final Future<CalendarPeriod> Function(DateTime)? loadCalendar;
 
   @override
   /// 현재 입력과 저장 상태를 만든다.
@@ -184,27 +180,16 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
     }
   }
 
-  /// 실제 입금일과 예정일은 같은 달력을 쓰되 예정일은 미래 날짜도 허용한다.
+  /// 실제 입금일과 예정일은 같은 날짜 휠을 쓰되 예정일은 미래 날짜도 허용한다.
   Future<void> _pickDate() async {
-    final picked = await showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      backgroundColor: AppTokens.background,
-      barrierColor: Colors.black.withValues(alpha: .45),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSpacing.twoXL),
-        ),
-      ),
-      builder: (_) => IncomeDateSheet(
-        initial: _date,
-        allowFuture: widget.isEditingPaycheck,
-        repeating:
-            _type == 0 && !_isWeekly && _repeatValues[_repeat] != 'never',
-        loadCalendar: widget.loadCalendar,
-      ),
+    final picked = await AppDatePickerSheet.show(
+      context,
+      initial: _date,
+      subtitle: 'When does it come in?',
+      allowFuture: widget.isEditingPaycheck,
+      footer: _type == 0 && !_isWeekly && _repeatValues[_repeat] != 'never'
+          ? 'Later paydays repeat from this date'
+          : null,
     );
     if (mounted && picked != null) {
       setState(() {
