@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
+from app.payment_methods.repository import lock_user_payment_method
 from app.transactions import repository
 from app.transactions.schema import (
     ManualTransactionGroupCreate,
@@ -35,7 +36,8 @@ def _require_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, 
 
 def create_grouped_manual_transaction(db: Session, ledger_id: UUID, user_id: UUID, data: ManualTransactionGroupCreate) -> TransactionGroupRead:
     """결제수단과 품목을 검증하고 품목·Tax·Tip의 합계를 저장한다."""
-    if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
+    method = lock_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id)
+    if method is None or method.archived_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
     category_names = _require_category_names(db, {item.category_id for item in data.items})
@@ -76,7 +78,11 @@ def update_transaction_group(db: Session, ledger_id: UUID, transaction_id: UUID,
     if transaction is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transaction not found")
 
-    if repository.find_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id) is None:
+    method = lock_user_payment_method(db, payment_method_id=data.payment_method_id, user_id=user_id)
+    # 보관한 카드는 기존 거래의 연결을 유지할 때만 사용할 수 있다.
+    if method is None or (
+        method.archived_at is not None and method.id != transaction.payment_method_id
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment method not found")
 
     # TODO: 공유 가계부 도입 시 품목 조회 전에 거래 행을 잠가 동시 수정에서도 총액과 품목 합계를 일치시킨다.

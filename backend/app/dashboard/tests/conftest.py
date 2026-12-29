@@ -41,6 +41,12 @@ def dashboard_engine():
         Base.metadata.create_all(isolated)
         with isolated.begin() as conn:
             conn.execute(text("SET LOCAL search_path TO test2"))
+            # create_all은 이전 실행에서 남은 테스트 테이블을 변경하지 않는다.
+            conn.execute(
+                text(
+                    "ALTER TABLE payment_methods ADD COLUMN IF NOT EXISTS archived_at timestamptz"
+                )
+            )
             conn.execute(
                 text("""
                 CREATE TABLE IF NOT EXISTS dashboard_test_cases (

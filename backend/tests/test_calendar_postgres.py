@@ -1091,6 +1091,189 @@ def test_cash_like_details_accept_null_and_reserve_cash_name(wallet_client):
     assert wallet_client.patch(method_path, json={"name": " cAsH "}).status_code == 422
 
 
+def test_delete_payment_method_permissions_and_retries(db, data, wallet_client):
+    """기본 Cash와 타인 카드는 보호하고 Debit 삭제는 안전하게 재시도한다."""
+    path = "/users/me/payment-methods"
+    assert wallet_client.delete(f"{path}/{data['cash']}").status_code == 409
+    for method_id in (data["foreign"], uuid4()):
+        assert wallet_client.delete(f"{path}/{method_id}").status_code == 404
+
+    created = wallet_client.post(
+        path, json={"name": "Debit", "type": "cash-like", "color": "#123456"}
+    )
+    assert created.status_code == 201
+    debit_id = created.json()["id"]
+    debit_path = f"{path}/{debit_id}"
+    removed = wallet_client.delete(debit_path)
+    assert removed.status_code == 204
+    assert not removed.content
+
+    archive_query = text("SELECT archived_at FROM payment_methods WHERE id = :id")
+    archived_at = db.scalar(archive_query, {"id": debit_id})
+    assert archived_at is not None
+    assert wallet_client.delete(debit_path).status_code == 204
+    assert db.scalar(archive_query, {"id": debit_id}) == archived_at
+    assert wallet_client.patch(debit_path, json={"name": "Checking"}).status_code == 404
+
+    wallet = wallet_client.get(path)
+    assert wallet.status_code == 200
+    assert {method["id"] for method in wallet.json()} == {
+        str(data["cash"]),
+        str(data["card"]),
+        str(data["second"]),
+    }
+    assert db.scalar(archive_query, {"id": data["foreign"]}) is None
+
+
+def test_archived_card_preserves_history_and_blocks_new_assignments(
+    data, wallet_client
+):
+    """카드를 숨겨도 과거 지출·캐시백과 예정 캐시백의 연결을 유지한다."""
+    card_id = str(data["card"])
+    ledger = f"/ledgers/{data['ledger']}"
+    transaction_path = f"{ledger}/transactions"
+    records_path = f"{ledger}/income-records"
+    plans_path = f"{ledger}/income-plans"
+    day = "2026-11-12"
+    expense = {
+        "payment_method_id": card_id,
+        "transacted_at": day,
+        "tax_cents": 0,
+        "tip_cents": 0,
+        "items": [
+            {
+                "name": "Coffee",
+                "category_id": str(data["category"]),
+                "amount_cents": 800,
+            }
+        ],
+    }
+    cashback = {
+        "income_type": "cashback",
+        "applied_to": card_id,
+        "received_at": day,
+        "amount_cents": 50,
+    }
+    cashback_plan = {
+        "income_type": "cashback",
+        "applied_to": card_id,
+        "expected_date": "2026-12-05",
+        "expected_amount_cents": 100,
+        "frequency": "once",
+    }
+    saved = wallet_client.post(transaction_path, json=expense)
+    received = wallet_client.post(records_path, json=cashback)
+    planned = wallet_client.post(plans_path, json=cashback_plan)
+    assert (saved.status_code, received.status_code, planned.status_code) == (
+        201,
+        201,
+        201,
+    )
+
+    wallet_path = "/users/me/payment-methods"
+    original_card = next(
+        method
+        for method in wallet_client.get(wallet_path).json()
+        if method["id"] == card_id
+    )
+    assert wallet_client.delete(f"{wallet_path}/{card_id}").status_code == 204
+
+    calendar = wallet_client.get(f"{ledger}/calendar", params={"anchor_date": day})
+    assert calendar.status_code == 200
+    window = calendar.json()
+    assert window["archived_payment_methods"] == [original_card]
+    assert all(
+        method["id"] != card_id
+        for method in window["payment_methods"] + window["cards"]
+    )
+    assert all(
+        card["id"] != card_id
+        for entry in window["days"]
+        for card in entry["closing_cards"]
+    )
+    entry = next(entry for entry in window["days"] if entry["date"] == day)
+    assert entry["spending_cents"] == 800
+    assert entry["transactions"] == [saved.json()]
+    assert entry["received_income_cents"] == 50
+    assert entry["income"][0]["payment_method_id"] == card_id
+    assert entry["dots"][0]["color"] == original_card["color"]
+
+    dashboard = wallet_client.get(
+        f"{ledger}/dashboard", params={"as_of": day, "payment_method_id": card_id}
+    )
+    assert dashboard.status_code == 200
+    summary = dashboard.json()
+    assert summary["spending_30_days"]["total_cents"] == 800
+    assert summary["category_breakdown"]["total_cents"] == 800
+    assert summary["payment_method_breakdown"]["payment_methods"] == [
+        {
+            "payment_method_id": card_id,
+            "name": original_card["name"],
+            "color": original_card["color"],
+            "total_cents": 800,
+        }
+    ]
+    assert all(
+        card["payment_method_id"] != card_id
+        for card in summary["card_statements"] + summary["cycle_pace"]
+    )
+
+    for path, payload in (
+        (transaction_path, expense),
+        (records_path, cashback),
+        (plans_path, cashback_plan),
+    ):
+        assert wallet_client.post(path, json=payload).status_code == 404
+
+    saved_id = saved.json()["id"]
+    edited = {**expense, "items": saved.json()["items"], "memo": "Edited"}
+    response = wallet_client.put(f"{transaction_path}/{saved_id}", json=edited)
+    assert response.status_code == 200
+    assert response.json()["payment_method_id"] == card_id
+
+    moved = {**edited, "payment_method_id": str(data["second"])}
+    assert (
+        wallet_client.put(f"{transaction_path}/{saved_id}", json=moved).status_code
+        == 200
+    )
+    assert (
+        wallet_client.put(f"{transaction_path}/{saved_id}", json=edited).status_code
+        == 404
+    )
+
+    record_id = received.json()["id"]
+    received_update = {
+        key: value for key, value in cashback.items() if key != "income_type"
+    }
+    response = wallet_client.put(
+        f"{records_path}/{record_id}", json={**received_update, "memo": "Edited"}
+    )
+    assert response.status_code == 200
+    assert response.json()["payment_method_id"] == card_id
+
+    plan_date = cashback_plan["expected_date"]
+    planned_calendar = wallet_client.get(
+        f"{ledger}/calendar", params={"anchor_date": plan_date}
+    )
+    assert planned_calendar.status_code == 200
+    assert planned_calendar.json()["archived_payment_methods"] == [original_card]
+
+    plan_id = planned.json()["id"]
+    plan_update = {
+        key: value for key, value in cashback_plan.items() if key != "income_type"
+    }
+    assert (
+        wallet_client.put(f"{plans_path}/{plan_id}", json=plan_update).status_code
+        == 200
+    )
+    confirmation = wallet_client.post(
+        f"{plans_path}/{plan_id}/confirm",
+        json={"expected_date": plan_date, "received_at": plan_date},
+    )
+    assert confirmation.status_code == 201
+    assert confirmation.json()["payment_method_id"] == card_id
+
+
 def test_calendar_requires_authentication():
     with TestClient(app) as client:
         assert (

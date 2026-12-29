@@ -25,6 +25,7 @@ class PaymentMethod(Base):
     type: Mapped[str] = mapped_column(Text, nullable=False)
     closing_day: Mapped[int | None] = mapped_column(Integer)
     color: Mapped[str] = mapped_column(Text, nullable=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
