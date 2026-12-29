@@ -42,4 +42,5 @@ class CalendarRead(BaseModel):
     next_anchor_date: date
     payment_methods: list[CalendarPaymentMethodRead]
     cards: list[CalendarPaymentMethodRead]
+    archived_payment_methods: list[CalendarPaymentMethodRead]
     days: list[CalendarDayRead]

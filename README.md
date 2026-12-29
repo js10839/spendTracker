@@ -79,14 +79,16 @@ active-account checks apply as on other ledger routes. Anchor years 2–9997 are
 supported, leaving space for adjacent periods and holiday years.
 
 The response contains `mode`, `payment_method_id`, inclusive `start_date` and
-`end_date`, `previous_anchor_date`, `next_anchor_date`, `payment_methods`, `cards`, and
-ordered `days` including empty dates. Each day includes full `transactions` and
+`end_date`, `previous_anchor_date`, `next_anchor_date`, active `payment_methods` and
+`cards`, `archived_payment_methods`, and ordered `days` including empty dates.
+`archived_payment_methods` provides the names and colors needed to display expenses
+and income linked to removed wallet entries in that window. Each day includes full `transactions` and
 their `items`, `dots` with payment-method colors/counts, planned/received `income`,
 `closing_cards`, `spending_cents`, and `received_income_cents`. All mode
 includes Paycheck, Cashback and Other income. Card mode includes only planned or
 received Cashback linked to that card; received-income totals follow the same
-filter. All mode shows every wallet card's closing event; card mode shows only
-the selected card's closing event. Cash mode excludes income and closing events.
+filter. All mode shows active wallet cards' closing events. Card mode shows the
+selected card's closing event while the card is active. Cash mode excludes income and closing events.
 The default Cash method covers both cash and
 bank-transfer expenses; transfers between the user's own accounts are not expenses.
 Stored transaction totals already include tax/tip; planned income does not count
@@ -132,6 +134,20 @@ curl http://127.0.0.1:8000/categories -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 Expense and income APIs live under `/ledgers/{ledger_id}/...`; wallet APIs live under `/users/me/payment-methods`. For ledger routes, `get_user_ledger` verifies the token and membership and returns 404 for an inaccessible ledger. Feature repositories must also filter data by `ledger_id`.
+
+## Wallet card removal
+
+`DELETE /users/me/payment-methods/{payment_method_id}` takes a signed-in user's
+wallet entry ID and requires no request body. It returns 204 for an owned
+credit card or user-added cash-like method, including retries. Unknown or
+foreign IDs return 404. The built-in Cash method returns 409.
+
+Removal records `archived_at` and hides the method from Wallet and active card
+cycles. Existing expenses and cashback keep their original method ID. A removed
+method can stay on an existing record but cannot be assigned to a new record.
+Previously scheduled cashback can still be confirmed. Past spending remains
+visible in Calendar and Dashboard. Account deletion removes the user's archived
+payment methods along with their other wallet entries.
 
 ## Profile and account deletion
 

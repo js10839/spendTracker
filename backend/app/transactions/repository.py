@@ -5,15 +5,9 @@ from sqlalchemy import Row, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.category import Category
-from app.db.models.payment_method import PaymentMethod
 from app.db.models.transaction import Transaction
 from app.db.models.transaction_item import TransactionItem
 
-
-def find_user_payment_method(db: Session, payment_method_id: UUID, user_id: UUID) -> PaymentMethod | None:
-    """결제수단이 현재 사용자 소유인지 확인하기 위해 조회한다."""
-    statement = select(PaymentMethod).where(PaymentMethod.id == payment_method_id, PaymentMethod.user_id == user_id)
-    return db.execute(statement=statement).scalar_one_or_none()
 
 def find_global_category_names(db: Session, category_ids: set[UUID]) -> dict[UUID, str]:
     """요청된 공통 카테고리의 ID와 이름을 한 번에 조회한다."""

@@ -54,7 +54,7 @@ def test_create_cashback_uses_owned_payment_method(monkeypatch) -> None:
     find_method = Mock(return_value=method)
     add_source = Mock()
     add_record = Mock(return_value=record)
-    monkeypatch.setattr(repository, "find_user_payment_method", find_method)
+    monkeypatch.setattr(service, "lock_user_payment_method", find_method)
     monkeypatch.setattr(repository, "add_income_source", add_source)
     monkeypatch.setattr(repository, "add_income_record", add_record)
 
@@ -73,7 +73,7 @@ def test_create_other_income_does_not_link_payment_method(monkeypatch) -> None:
     data = IncomeRecordCreate(income_type="other", amount_cents=1000, received_at=date(2026, 10, 23))
     find_method = Mock()
     add_record = Mock(return_value=IncomeRecord(id=uuid4(), ledger_id=ledger_id))
-    monkeypatch.setattr(repository, "find_user_payment_method", find_method)
+    monkeypatch.setattr(service, "lock_user_payment_method", find_method)
     monkeypatch.setattr(repository, "add_income_record", add_record)
 
     service.create_income_record(db, ledger_id, user_id, data)
@@ -89,7 +89,7 @@ def test_create_income_record_rejects_unowned_payment_method(monkeypatch) -> Non
     db = Mock()
     data = IncomeRecordCreate(income_type="cashback", amount_cents=500, received_at=date(2026, 10, 23), applied_to=uuid4())
     add_record = Mock()
-    monkeypatch.setattr(repository, "find_user_payment_method", Mock(return_value=None))
+    monkeypatch.setattr(service, "lock_user_payment_method", Mock(return_value=None))
     monkeypatch.setattr(repository, "add_income_record", add_record)
 
     with pytest.raises(HTTPException) as raised:
@@ -163,7 +163,7 @@ def test_update_cashback_record_rejects_unowned_payment_method(monkeypatch) -> N
     monkeypatch.setattr(repository, "find_income_record", Mock(return_value=record))
     find_method = Mock(return_value=None)
     update_record = Mock()
-    monkeypatch.setattr(repository, "find_user_payment_method", find_method)
+    monkeypatch.setattr(service, "lock_user_payment_method", find_method)
     monkeypatch.setattr(repository, "update_income_record", update_record)
     data = IncomeRecordUpdate(amount_cents=600, received_at=date(2026, 10, 24), applied_to=payment_method_id)
 

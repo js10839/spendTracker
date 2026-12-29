@@ -12,6 +12,7 @@ from app.payment_methods.schema import (
 )
 from app.payment_methods.service import (
     create_payment_method,
+    delete_payment_method,
     get_payment_methods,
     update_payment_method_details,
 )
@@ -36,3 +37,9 @@ def patch_payment_method_details(payment_method_id: UUID, data: PaymentMethodUpd
     """인증된 사용자의 결제수단 이름·마감일·색상을 수정하고 갱신된 지갑 항목을 반환한다."""
     method = update_payment_method_details(db, user_id=user_id, payment_method_id=payment_method_id, data=data)
     return {"id": str(method.id), "name": method.name, "type": method.type, "closing_day": method.closing_day, "color": method.color}
+
+
+@router.delete("/{payment_method_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_payment_method(payment_method_id: UUID, user_id: Annotated[UUID, Depends(get_active_user_id)], db: Annotated[Session, Depends(get_db)]) -> None:
+    """본인 결제수단을 지갑에서 숨기고 과거 내역의 연결을 유지한다."""
+    delete_payment_method(db, user_id=user_id, payment_method_id=payment_method_id)

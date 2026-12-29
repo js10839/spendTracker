@@ -426,12 +426,18 @@ reference_date = 2026-10-16
 **게이팅 구현 원칙 (⚠️ 등급 구조와 함께 미확정)**: 별도 카운터 테이블/컬럼 없이 파생 계산.
 
 - 현재 회원 사용량 = 이번 UTC 월의 `receipt_scans` COUNT. 향후 영수증 draft 저장 도입 시 성공 건수의 이중 집계를 피한다.
-- 카드 개수 = `payment_methods` COUNT
+- 카드 개수 = 활성 결제수단(`payment_methods.archived_at IS NULL`) COUNT
 - 비회원 한도는 Flutter 기기 로컬 SQLite에서 카운트
 
 **사이클 계산 원칙**: 기준은 **statement closing date**. DB에 카드 사이클 row를 저장하지 않고 `payment_methods.closing_day`를 기준으로 조회 시점에 계산한다.
 
 `내 지갑`의 결제수단은 사용자에게 속하며 가계부를 바꿔도 같은 목록을 보여준다. 지출 기록은 선택한 가계부에 속하고, 그 사용자가 소유한 결제수단을 참조한다. 카드별 사이클의 여러 가계부 지출 집계 범위는 별도로 확정한다.
+
+`DELETE /users/me/payment-methods/{payment_method_id}`는 사용자가 소유한 신용카드와
+직접 등록한 현금성 결제수단의 `archived_at`을 기록한다. 기본 Cash는 삭제할 수 없다.
+삭제한 결제수단은 지갑과 새 입력 목록에서 숨기고, 기존 거래와 캐시백은 같은 ID로
+과거 조회에 포함한다. 거래 삭제와 달리 시간 경과에 따른 자동 영구 삭제가 없으며,
+계정을 삭제할 때 지갑 데이터와 함께 제거한다.
 
 - 사이클 = 전월 closing date 다음날(포함) ~ 이번 closing date(포함). 월별 길이가 달라 29~31일이 없는 경우 아래 fallback을 먼저 적용한다.
 - closing_day가 29~31인데 해당 월에 없으면 그 달 마지막 날로 fallback
