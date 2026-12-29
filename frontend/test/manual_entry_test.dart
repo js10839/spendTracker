@@ -489,9 +489,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('좁은 화면에서 키보드가 닫힐 때만 저장 버튼을 표시한다', (tester) async {
+  testWidgets('좁은 화면에서 저장 버튼은 키보드 뒤에 고정되고 본문은 스크롤된다', (tester) async {
     setSize(tester, const Size(320, 568));
-    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    const bottomSafeArea = FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = bottomSafeArea;
+    tester.view.padding = bottomSafeArea;
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpWidget(
       MaterialApp(
@@ -506,6 +510,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final save = find.byKey(const Key('receipt-save'));
+    final saveElement = tester.element(save);
+    final saveRect = tester.getRect(save);
+    expect(save.hitTestable(), findsOneWidget);
+
+    tester.view.padding = const FakeViewPadding();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 180);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('receipt-total')),
       160,
@@ -517,17 +529,24 @@ void main() {
           .first,
     );
     await tester.pumpAndSettle();
-    final save = find.byKey(const Key('receipt-save'));
-    expect(save, findsNothing);
+    expect(tester.element(save), same(saveElement));
+    expect(tester.getRect(save), saveRect);
+    expect(save.hitTestable(), findsNothing);
     expect(tester.takeException(), isNull);
     tester.view.resetViewInsets();
+    tester.view.padding = bottomSafeArea;
     await tester.pumpAndSettle();
+    expect(tester.element(save), same(saveElement));
+    expect(tester.getRect(save), saveRect);
     expect(save.hitTestable(), findsOneWidget);
   });
 
   testWidgets('거래 입력은 아래에 스크롤할 내용이 있을 때만 하단 그라데이션을 표시한다', (tester) async {
     setSize(tester, const Size(402, 568));
     await tester.pumpWidget(MaterialApp(
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        physics: const BouncingScrollPhysics(),
+      ),
       home: ManualEntryPage(date: DateTime(2026, 8, 24), onSave: (_) async {}),
     ));
     await tester.pumpAndSettle();
@@ -546,6 +565,11 @@ void main() {
     expect(fade, findsNothing);
 
     position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(fade, findsOneWidget);
+
+    // 화면이 커지면 종료 위치가 줄어 스크롤이 레이아웃 안에서 반동을 시작한다.
+    position.jumpTo(position.maxScrollExtent / 2);
     await tester.pumpAndSettle();
     expect(fade, findsOneWidget);
 

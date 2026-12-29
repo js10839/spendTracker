@@ -36,7 +36,6 @@ class ReceiptEditor extends StatefulWidget {
     required this.onSave,
     this.isReceiptReview = false,
     this.isExpenseEdit = false,
-    this.keyboardVisible = false,
     this.receiptTotalCents,
   });
 
@@ -50,9 +49,6 @@ class ReceiptEditor extends StatefulWidget {
   final Future<void> Function(ManualTransaction) onSave;
   final bool isReceiptReview;
   final bool isExpenseEdit;
-
-  /// Scaffold가 하단 인셋을 소비하기 전에 페이지에서 확인한 키보드 상태다.
-  final bool keyboardVisible;
 
   /// 읽어낸 원본 총액이 있을 때만 계산한 합계와 비교한다.
   final int? receiptTotalCents;
@@ -406,387 +402,11 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IgnorePointer(
-                        ignoring: _saving,
-                        child: Semantics(
-                          button: true,
-                          label: 'Back',
-                          child: Material(
-                            color: AppTokens.surface,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              key: const Key('receipt-back'),
-                              customBorder: const CircleBorder(),
-                              onTap: widget.onCancel,
-                              child: const SizedBox.square(
-                                dimension: 36,
-                                child: Center(
-                                  child: AppIcon(AppIconData.chevronLeft),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Text(widget.title, style: AppTypography.bodyLargeStrong),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: AppScrollWithBottomFade(child: IgnorePointer(
-                        ignoring: _saving,
-                        child: ListView(
-                          key: const Key('receipt-entry-scroll'),
-                          controller: _formScroll,
-                          padding: EdgeInsets.fromLTRB(
-                            20,
-                            !widget.isReceiptReview ? 8 : 4,
-                            20,
-                            28,
-                          ),
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 10,
-                              children: [
-                                Expanded(
-                                  child: _field(
-                                    'Where',
-                                    _textInput(
-                                      _merchant,
-                                      'Type',
-                                      key: const Key('receipt-merchant'),
-                                      filled: true,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 110,
-                                  child: _field(
-                                    'Date',
-                                    _selector(
-                                      '${homeMonths[_date.month - 1]} ${_date.day}',
-                                      _pickDate,
-                                      key: const Key('receipt-date'),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: !widget.isReceiptReview
-                                  ? 16
-                                  : 12,
-                            ),
-                            _field(
-                              'Paid with',
-                              CompositedTransformTarget(
-                                key: _paymentAnchor,
-                                link: _paymentLink,
-                                child: _paymentField(
-                                  key: const Key('receipt-payment'),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              height: !widget.isReceiptReview
-                                  ? 20
-                                  : 16,
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('Items', style: AppTypography.heading3),
-                                if (widget.isReceiptReview)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTokens.surface,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '✦ AI sorted',
-                                      style: AppTypography.labelSmall.copyWith(
-                                        color: AppTokens.textAccent,
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  Flexible(
-                                    child: Text(
-                                      'Each item gets its own category',
-                                      textAlign: TextAlign.right,
-                                      style: AppTypography.caption.copyWith(
-                                        color: AppTokens.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            SizedBox(
-                              height: !widget.isReceiptReview
-                                  ? 16
-                                  : 12,
-                            ),
-                            for (final item in _items) ...[
-                              _itemCard(item),
-                              if (widget.isReceiptReview)
-                                const SizedBox(height: 12),
-                            ],
-                            if (!widget.isReceiptReview)
-                              const SizedBox(height: 16),
-                            InkWell(
-                              key: const Key('receipt-add-item'),
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () =>
-                                  setState(() => _items.add(_ItemDraft())),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    '+ Add item',
-                                    style: AppTypography.bodyLargeStrong
-                                        .copyWith(color: AppTokens.brandPurple),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 16,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTokens.surface,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Column(
-                                children: [
-                                  _taxRow('Tax', _tax, 'receipt-tax'),
-                                  _taxRow('Tip', _tip, 'receipt-tip'),
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: Row(
-                                      spacing: 6,
-                                      children: [
-                                        const AppIcon(
-                                          AppIconData.discountPercentCircle,
-                                          size: 16,
-                                        ),
-                                        Flexible(
-                                          child: Text(
-                                            'Saved under Tax & Tip automatically',
-                                            style: AppTypography.caption
-                                                .copyWith(
-                                                  color:
-                                                      AppTokens.textSecondary,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            InkWell(
-                              key: const Key('receipt-note'),
-                              onTap: _editNote,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  0,
-                                  16,
-                                  16,
-                                  16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'Note',
-                                      style: AppTypography.bodyLarge.copyWith(
-                                        color: AppPalette.neutral600,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 20),
-                                    Expanded(
-                                      child: Text(
-                                        _memo.isEmpty ? 'Add a note' : _memo,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.right,
-                                        style: AppTypography.bodyLarge.copyWith(
-                                          color: AppTokens.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    const AppIcon(
-                                      AppIconData.chevronRight,
-                                      size: 16,
-                                      color: AppTokens.textSecondary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4, right: 32),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                spacing: AppSpacing.sm,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'Total · $_count ${_count == 1 ? 'item' : 'items'}',
-                                      style: AppTypography.bodyLargeStrong
-                                          .copyWith(color: AppPalette.neutral600),
-                                    ),
-                                  ),
-                                  Text(
-                                    _money(_total),
-                                    key: const Key('receipt-total'),
-                                    style: AppTypography.heading2.copyWith(
-                                      color: _receiptMismatch ? AppTokens.statusDanger : null,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      )),
-                    ),
-                    Positioned(
-                      left: AppSpacing.xl,
-                      right: AppSpacing.xl,
-                      bottom: AppSpacing.sm,
-                      child: IgnorePointer(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 180),
-                          child: _showReceiptVerification
-                              ? _ReceiptVerificationToast(
-                                  key: ValueKey(_receiptVerificationMessage),
-                                  message: _receiptVerificationMessage!,
-                                  isError: _receiptMismatch,
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_activeAmountItem != null)
-                TextFieldTapRegion(
-                  child: Material(
-                    color: AppTokens.surface,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        TextButton(
-                          key: const Key('receipt-amount-minus'),
-                          onPressed: _saving
-                              ? null
-                              : () => setState(() {
-                                  final item = _activeAmountItem!;
-                                  _setAmountSign(
-                                    item,
-                                    !item.amount.text.startsWith('-'),
-                                  );
-                                  _amountChanged(item);
-                                }),
-                          child: const Text(
-                            '−',
-                            semanticsLabel: 'Toggle negative amount',
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => FocusScope.of(context).unfocus(),
-                          child: const Text('Done'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              // 키보드 위에서 저장 버튼을 잘못 누르지 않도록 편집 중에는 숨긴다.
-              if (!widget.keyboardVisible) SafeArea(
-                top: false,
-                child: Padding(
-                  padding: !widget.isReceiptReview
-                      ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
-                      : const EdgeInsets.fromLTRB(20, 10, 20, 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_failed)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            'Unable to save. Please try again.',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: AppTokens.statusDanger,
-                            ),
-                          ),
-                        ),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 56,
-                        child: FilledButton(
-                          key: const Key('receipt-save'),
-                          onPressed: _valid && !_saving ? _save : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: widget.isReceiptReview || widget.isExpenseEdit
-                                ? AppTokens.brandPurple
-                                : AppTokens.brandLime,
-                            foregroundColor: widget.isReceiptReview || widget.isExpenseEdit
-                                ? AppTokens.textInverse
-                                : AppTokens.textPrimary,
-                            disabledBackgroundColor: AppTokens.borderSubtle,
-                            disabledForegroundColor: AppTokens.textSecondary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            textStyle: AppTypography.heading3,
-                          ),
-                          child: Text(
-                            _saving
-                                ? 'Saving...'
-                                : !widget.isReceiptReview
-                                ? widget.saveLabel
-                                : '${widget.saveLabel} ${_money(_total)}',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+        Scaffold(
+          backgroundColor: AppTokens.background,
+          body: _buildForm(),
+          bottomNavigationBar: _buildSaveFooter(
+            keyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
           ),
         ),
         if (_categoryItem case final item?) ...[
@@ -839,6 +459,399 @@ class _ReceiptEditorState extends State<ReceiptEditor> {
           ),
         ],
       ],
+    ),
+  );
+
+  /// 본문은 키보드 위에서 스크롤하고 금액 입력 도구도 함께 올라간다.
+  Widget _buildForm() => SafeArea(
+    bottom: false,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                IgnorePointer(
+                  ignoring: _saving,
+                  child: Semantics(
+                    button: true,
+                    label: 'Back',
+                    child: Material(
+                      color: AppTokens.surface,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        key: const Key('receipt-back'),
+                        customBorder: const CircleBorder(),
+                        onTap: widget.onCancel,
+                        child: const SizedBox.square(
+                          dimension: 36,
+                          child: Center(
+                            child: AppIcon(AppIconData.chevronLeft),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Text(widget.title, style: AppTypography.bodyLargeStrong),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: AppScrollWithBottomFade(child: IgnorePointer(
+                  ignoring: _saving,
+                  child: ListView(
+                    key: const Key('receipt-entry-scroll'),
+                    controller: _formScroll,
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      !widget.isReceiptReview ? 8 : 4,
+                      20,
+                      28,
+                    ),
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          Expanded(
+                            child: _field(
+                              'Where',
+                              _textInput(
+                                _merchant,
+                                'Type',
+                                key: const Key('receipt-merchant'),
+                                filled: true,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 110,
+                            child: _field(
+                              'Date',
+                              _selector(
+                                '${homeMonths[_date.month - 1]} ${_date.day}',
+                                _pickDate,
+                                key: const Key('receipt-date'),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: !widget.isReceiptReview
+                            ? 16
+                            : 12,
+                      ),
+                      _field(
+                        'Paid with',
+                        CompositedTransformTarget(
+                          key: _paymentAnchor,
+                          link: _paymentLink,
+                          child: _paymentField(
+                            key: const Key('receipt-payment'),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: !widget.isReceiptReview
+                            ? 20
+                            : 16,
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Items', style: AppTypography.heading3),
+                          if (widget.isReceiptReview)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTokens.surface,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '✦ AI sorted',
+                                style: AppTypography.labelSmall.copyWith(
+                                  color: AppTokens.textAccent,
+                                ),
+                              ),
+                            )
+                          else
+                            Flexible(
+                              child: Text(
+                                'Each item gets its own category',
+                                textAlign: TextAlign.right,
+                                style: AppTypography.caption.copyWith(
+                                  color: AppTokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      SizedBox(
+                        height: !widget.isReceiptReview
+                            ? 16
+                            : 12,
+                      ),
+                      for (final item in _items) ...[
+                        _itemCard(item),
+                        if (widget.isReceiptReview)
+                          const SizedBox(height: 12),
+                      ],
+                      if (!widget.isReceiptReview)
+                        const SizedBox(height: 16),
+                      InkWell(
+                        key: const Key('receipt-add-item'),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () =>
+                            setState(() => _items.add(_ItemDraft())),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
+                          child: Center(
+                            child: Text(
+                              '+ Add item',
+                              style: AppTypography.bodyLargeStrong
+                                  .copyWith(color: AppTokens.brandPurple),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTokens.surface,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Column(
+                          children: [
+                            _taxRow('Tax', _tax, 'receipt-tax'),
+                            _taxRow('Tip', _tip, 'receipt-tip'),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                spacing: 6,
+                                children: [
+                                  const AppIcon(
+                                    AppIconData.discountPercentCircle,
+                                    size: 16,
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      'Saved under Tax & Tip automatically',
+                                      style: AppTypography.caption
+                                          .copyWith(
+                                            color:
+                                                AppTokens.textSecondary,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      InkWell(
+                        key: const Key('receipt-note'),
+                        onTap: _editNote,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            0,
+                            16,
+                            16,
+                            16,
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                'Note',
+                                style: AppTypography.bodyLarge.copyWith(
+                                  color: AppPalette.neutral600,
+                                ),
+                              ),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                child: Text(
+                                  _memo.isEmpty ? 'Add a note' : _memo,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.right,
+                                  style: AppTypography.bodyLarge.copyWith(
+                                    color: AppTokens.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const AppIcon(
+                                AppIconData.chevronRight,
+                                size: 16,
+                                color: AppTokens.textSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, right: 32),
+                        child: Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Total · $_count ${_count == 1 ? 'item' : 'items'}',
+                                style: AppTypography.bodyLargeStrong
+                                    .copyWith(color: AppPalette.neutral600),
+                              ),
+                            ),
+                            Text(
+                              _money(_total),
+                              key: const Key('receipt-total'),
+                              style: AppTypography.heading2.copyWith(
+                                color: _receiptMismatch ? AppTokens.statusDanger : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+              ),
+              Positioned(
+                left: AppSpacing.xl,
+                right: AppSpacing.xl,
+                bottom: AppSpacing.sm,
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: _showReceiptVerification
+                        ? _ReceiptVerificationToast(
+                            key: ValueKey(_receiptVerificationMessage),
+                            message: _receiptVerificationMessage!,
+                            isError: _receiptMismatch,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_activeAmountItem != null)
+          TextFieldTapRegion(
+            child: Material(
+              color: AppTokens.surface,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    key: const Key('receipt-amount-minus'),
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() {
+                            final item = _activeAmountItem!;
+                            _setAmountSign(
+                              item,
+                              !item.amount.text.startsWith('-'),
+                            );
+                            _amountChanged(item);
+                          }),
+                    child: const Text(
+                      '−',
+                      semanticsLabel: 'Toggle negative amount',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => FocusScope.of(context).unfocus(),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// 저장 영역은 키보드에 가려져도 같은 위치와 위젯을 유지한다.
+  Widget _buildSaveFooter({required bool keyboardVisible}) => ExcludeFocus(
+    excluding: keyboardVisible,
+    child: IgnorePointer(
+      ignoring: keyboardVisible,
+      child: SafeArea(
+        top: false,
+        maintainBottomViewPadding: true,
+        child: Padding(
+          padding: !widget.isReceiptReview
+              ? const EdgeInsets.fromLTRB(20, 12, 20, 12)
+              : const EdgeInsets.fromLTRB(20, 10, 20, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_failed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Unable to save. Please try again.',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppTokens.statusDanger,
+                    ),
+                  ),
+                ),
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: FilledButton(
+                  key: const Key('receipt-save'),
+                  onPressed: _valid && !_saving ? _save : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: widget.isReceiptReview || widget.isExpenseEdit
+                        ? AppTokens.brandPurple
+                        : AppTokens.brandLime,
+                    foregroundColor: widget.isReceiptReview || widget.isExpenseEdit
+                        ? AppTokens.textInverse
+                        : AppTokens.textPrimary,
+                    disabledBackgroundColor: AppTokens.borderSubtle,
+                    disabledForegroundColor: AppTokens.textSecondary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    textStyle: AppTypography.heading3,
+                  ),
+                  child: Text(
+                    _saving
+                        ? 'Saving...'
+                        : !widget.isReceiptReview
+                        ? widget.saveLabel
+                        : '${widget.saveLabel} ${_money(_total)}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 

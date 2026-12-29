@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'tokens.dart';
 
@@ -41,6 +42,7 @@ class AppScrollWithBottomFade extends StatefulWidget {
 
 class _AppScrollWithBottomFadeState extends State<AppScrollWithBottomFade> {
   bool _hasMoreContent = false;
+  bool? _pendingHasMoreContent;
 
   /// 내부 시트의 스크롤은 무시하고 폼 자체의 위치와 크기만 확인한다.
   bool _handleScroll(Notification notification) {
@@ -51,8 +53,23 @@ class _AppScrollWithBottomFadeState extends State<AppScrollWithBottomFade> {
     };
     if (metrics == null || metrics.axis != Axis.vertical) return false;
     final hasMore = metrics.extentAfter > 0;
-    if (hasMore != _hasMoreContent) {
-      setState(() => _hasMoreContent = hasMore);
+    if (_pendingHasMoreContent != null) {
+      _pendingHasMoreContent = hasMore;
+    } else if (hasMore != _hasMoreContent) {
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+        // 뷰포트가 레이아웃 중 반동을 시작하면 프레임이 끝날 때 최신 값만 반영한다.
+        _pendingHasMoreContent = hasMore;
+        scheduler.addPostFrameCallback((_) {
+          final pending = _pendingHasMoreContent!;
+          _pendingHasMoreContent = null;
+          if (mounted && pending != _hasMoreContent) {
+            setState(() => _hasMoreContent = pending);
+          }
+        });
+      } else {
+        setState(() => _hasMoreContent = hasMore);
+      }
     }
     return false;
   }
