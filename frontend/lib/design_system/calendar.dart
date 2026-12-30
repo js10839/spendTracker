@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-typedef AppCalendarDayBuilder =
-    Widget Function(
-      BuildContext context,
-      DateTime date,
-      bool enabled,
-      bool selected,
-    );
+typedef AppCalendarDayBuilder = Widget Function(
+  BuildContext context,
+  DateTime date,
+  bool enabled,
+  bool selected,
+);
 
 /// 월별 날짜 배치와 선택 동작을 공유하고 날짜 칸의 표현은 화면에 맡긴다.
 class AppMonthCalendar extends StatelessWidget {
@@ -35,10 +34,13 @@ class AppMonthCalendar extends StatelessWidget {
       'SAT',
     ],
     this.weekdayStyle,
-    this.dayHeight = 60,
-    this.spacing = 4,
+    this.dayHeight = defaultDayHeight,
+    this.spacing = defaultSpacing,
     this.weekdayGap,
   });
+
+  static const defaultDayHeight = 56.0;
+  static const defaultSpacing = 4.0;
 
   final DateTime month;
   final DateTime? selectedDate;
@@ -61,8 +63,15 @@ class AppMonthCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     assert(weekdayLabels.length == 7);
     assert((rangeStart == null) == (rangeEnd == null));
-    final firstDay = rangeStart == null ? DateTime.utc(month.year, month.month) : DateTime.utc(rangeStart!.year, rangeStart!.month, rangeStart!.day);
-    final end = rangeEnd == null ? DateTime.utc(month.year, month.month + 1).subtract(const Duration(days: 1)) : DateTime.utc(rangeEnd!.year, rangeEnd!.month, rangeEnd!.day);
+    final firstDay = rangeStart == null
+        ? DateTime.utc(month.year, month.month)
+        : DateTime.utc(rangeStart!.year, rangeStart!.month, rangeStart!.day);
+    final end = rangeEnd == null
+        ? DateTime.utc(
+            month.year,
+            month.month + 1,
+          ).subtract(const Duration(days: 1))
+        : DateTime.utc(rangeEnd!.year, rangeEnd!.month, rangeEnd!.day);
     final dayCount = end.difference(firstDay).inDays + 1;
     final leadingDays = firstDay.weekday % 7;
     final weekCount = (leadingDays + dayCount + 6) ~/ 7;
@@ -113,14 +122,22 @@ class AppMonthCalendar extends StatelessWidget {
   }
 
   /// 선택 가능 범위와 선택 상태를 날짜별로 계산해 화면별 칸 표현에 전달한다.
-  Widget _daySlot(BuildContext context, int day, int dayCount, DateTime firstDay) {
+  Widget _daySlot(
+    BuildContext context,
+    int day,
+    int dayCount,
+    DateTime firstDay,
+  ) {
     if (day > dayCount) return SizedBox(height: dayHeight);
 
     final utcDate = firstDay.add(Duration(days: day - 1));
     final date = DateTime(utcDate.year, utcDate.month, utcDate.day);
     final leading = day < 1;
-    if (leading && !(showLeadingDate?.call(date) ?? false)) return SizedBox(height: dayHeight);
-    final enabled = !leading &&
+    if (leading && !(showLeadingDate?.call(date) ?? false)) {
+      return SizedBox(height: dayHeight);
+    }
+    final enabled =
+        !leading &&
         (firstDate == null || !date.isBefore(DateUtils.dateOnly(firstDate!))) &&
         (lastDate == null || !date.isAfter(DateUtils.dateOnly(lastDate!))) &&
         (isDateEnabled?.call(date) ?? true);

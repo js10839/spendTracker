@@ -36,6 +36,7 @@ class HomeHeader extends StatelessWidget {
     this.liveRangeLabel,
     this.liveSpendingLabel,
     this.hideTotals = false,
+    this.showTotalsSkeleton = false,
     this.searchEnabled = true,
     this.totalsEnabled = true,
     this.onLightBackground,
@@ -49,14 +50,14 @@ class HomeHeader extends StatelessWidget {
   final LayerLink filterLink, monthLink;
   final GlobalKey filterAnchorKey, monthAnchorKey;
   final double monthControlWidth;
-  final ValueChanged<int> onViewChanged, onMoveMonth;
-  final VoidCallback onOpenFilter,
-      onOpenMonthPicker,
-      onOpenSearch,
-      onCancelSearch;
+  final ValueChanged<int> onViewChanged;
+  final ValueChanged<int>? onMoveMonth;
+  final VoidCallback? onOpenFilter, onOpenMonthPicker;
+  final VoidCallback onOpenSearch, onCancelSearch;
   final ValueChanged<String> onSearchChanged;
   final String? liveFilterName, liveRangeLabel, liveSpendingLabel;
   final bool hideTotals;
+  final bool showTotalsSkeleton;
   final bool searchEnabled;
   final bool totalsEnabled;
   final bool? onLightBackground;
@@ -115,25 +116,28 @@ class HomeHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              Semantics(
-                button: totalsEnabled,
-                child: GestureDetector(
-                  key: const Key('home-total-amount'),
-                  onTap: totalsEnabled ? onTotalTap : null,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      hideTotals ? '—' : formatHomeMoney(switch (totalMode) {
-                        HomeTotalMode.spending => amount,
-                        HomeTotalMode.net => income - amount,
-                        HomeTotalMode.income => income,
-                      }),
-                      style: AppTypography.displayAmount.copyWith(color: _controlColor),
+              if (showTotalsSkeleton)
+                _totalPlaceholder()
+              else
+                Semantics(
+                  button: totalsEnabled,
+                  child: GestureDetector(
+                    key: const Key('home-total-amount'),
+                    onTap: totalsEnabled ? onTotalTap : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        hideTotals ? '—' : formatHomeMoney(switch (totalMode) {
+                          HomeTotalMode.spending => amount,
+                          HomeTotalMode.net => income - amount,
+                          HomeTotalMode.income => income,
+                        }),
+                        style: AppTypography.displayAmount.copyWith(color: _controlColor),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -177,6 +181,32 @@ class HomeHeader extends StatelessWidget {
           ],
         )),
       ],
+    ),
+  );
+
+  /// 정상 금액의 행 높이를 유지하면서 레퍼런스의 총액 자리 표시자를 그린다.
+  Widget _totalPlaceholder() => ExcludeSemantics(
+    child: SizedBox(
+      key: const Key('home-total-skeleton'),
+      width: 184,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Text(' ', style: AppTypography.displayAmount),
+          Positioned.fill(
+            child: Center(
+              child: Container(
+                width: double.infinity,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _controlColor.withValues(alpha: .3),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -264,7 +294,7 @@ class HomeHeader extends StatelessWidget {
             size: 16,
             color: active ? AppTokens.textPrimary : _controlColor,
           ),
-          onPressed: () => onMoveMonth(-1),
+          onPressed: onMoveMonth == null ? null : () => onMoveMonth!(-1),
         ),
         Expanded(
           child: InkWell(
@@ -290,7 +320,7 @@ class HomeHeader extends StatelessWidget {
             size: 16,
             color: active ? AppTokens.textPrimary : _controlColor,
           ),
-          onPressed: () => onMoveMonth(1),
+          onPressed: onMoveMonth == null ? null : () => onMoveMonth!(1),
         ),
       ],
     ),

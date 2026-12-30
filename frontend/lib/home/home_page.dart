@@ -25,6 +25,7 @@ import 'expense_edit_page.dart';
 import '../design_system/tokens.dart';
 import 'widgets/home_calendar.dart';
 import 'widgets/home_header.dart';
+import 'widgets/home_loading_details.dart';
 import 'home_transaction_data.dart';
 import 'home_transaction_models.dart';
 import 'widgets/home_search_results.dart';
@@ -341,9 +342,14 @@ class _HomePageState extends State<HomePage> {
   /// 선택 카드의 색을 상태 표시줄과 홈 헤더에 함께 적용한다.
   Widget build(BuildContext context) {
     final state = _calendarState;
-    if (widget.isMember && (_calendarOpening || (state?.period == null && state?.isLoading == true))) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (widget.isMember && (_calendarOpenFailed || state == null)) return Scaffold(body: _calendarError(_openCalendar));
-    if (widget.isMember && state!.period == null) return Scaffold(body: _calendarError(_calendarController!.refresh));
+    final hasMatchingPeriod = state?.hasMatchingPeriod == true;
+    final loading = widget.isMember && !hasMatchingPeriod &&
+        (_calendarOpening || state?.isLoading == true);
+    if (widget.isMember && !loading) {
+      if (_calendarOpenFailed || state == null) return Scaffold(body: _calendarError(_openCalendar));
+      if (state.period == null) return Scaffold(body: _calendarError(_calendarController!.refresh));
+    }
+    final month = state?.selectedDate ?? _month;
     final methods = state?.paymentMethods.where((method) => method.id == state.selectedCardId);
     final color = switch (_totalMode) {
       HomeTotalMode.spending => state == null ? AppTokens.brandPurple : _memberBackground(state),
@@ -359,7 +365,7 @@ class _HomePageState extends State<HomePage> {
       totalMode: _totalMode,
       onTotalTap: () => setState(() => _totalMode = HomeTotalMode.values[(_totalMode.index + 1) % HomeTotalMode.values.length]),
       view: _view,
-      month: widget.isMember ? state!.selectedDate : _month,
+      month: month,
       showSearch: _showSearch,
       search: _search,
       filterLink: _filterLink,
@@ -372,22 +378,22 @@ class _HomePageState extends State<HomePage> {
         _expanded = false;
         _expandedTransactions.clear();
       }),
-      onOpenFilter: _openFilter,
-      onOpenMonthPicker: _openMonthPicker,
-      onMoveMonth: (delta) {
+      onOpenFilter: loading ? null : _openFilter,
+      onOpenMonthPicker: loading ? null : _openMonthPicker,
+      onMoveMonth: loading ? null : (delta) {
         final pager = _calendarPagerKey.currentState;
         if (pager == null) { _moveMonth(delta); } else { pager.move(delta); }
       },
       onOpenSearch: () => setState(() => _showSearch = true),
       onCancelSearch: _cancelSearch,
       onSearchChanged: (_) { setState(() { _searchTransactionId = null; }); if (widget.isMember) _scheduleSearch(); },
-      liveFilterName: widget.isMember ? (methods!.isEmpty ? 'All' : methods.first.name) : null,
-      liveRangeLabel: widget.isMember ? _memberRangeLabel(state!) : null,
-      liveSpendingLabel: widget.isMember && state!.period!.mode == 'card' ? '${state.window!.start.month}/${state.window!.start.day} – ${state.window!.endInclusive.month}/${state.window!.endInclusive.day}' : null,
-      // 새 조회가 끝나기 전에는 이전 기간의 합계를 표시하지 않는다.
-      hideTotals: widget.isMember && (state!.isLoading || state.error != null),
-      totalsEnabled: !widget.isMember || (!state!.isLoading && state.error == null),
-      searchEnabled: true,
+      liveFilterName: methods?.firstOrNull?.name,
+      liveRangeLabel: hasMatchingPeriod ? _memberRangeLabel(state!) : null,
+      liveSpendingLabel: hasMatchingPeriod && state!.period!.mode == 'card' ? '${state.window!.start.month}/${state.window!.start.day} – ${state.window!.endInclusive.month}/${state.window!.endInclusive.day}' : null,
+      hideTotals: state?.error != null,
+      showTotalsSkeleton: loading,
+      totalsEnabled: !loading && state?.error == null,
+      searchEnabled: !loading,
       onLightBackground: widget.isMember ? ThemeData.estimateBrightnessForColor(color) == Brightness.light : null,
     );
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -421,7 +427,7 @@ class _HomePageState extends State<HomePage> {
                           top: Radius.circular(AppRadius.xl),
                         ),
                       ),
-                      child: _calendarBody(),
+                      child: _calendarBody(month: month, loading: loading),
                     ),
                   ),
                   Stack(
@@ -439,7 +445,7 @@ class _HomePageState extends State<HomePage> {
                           categories: _categories,
                         ),
                       ),
-                      if (_showAddTooltip && !_showSearch && keyboardInset == 0)
+                      if (_showAddTooltip && !loading && !_showSearch && keyboardInset == 0)
                         Positioned(
                           bottom: 56 + MediaQuery.paddingOf(context).bottom,
                           child: const IgnorePointer(
@@ -508,18 +514,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 홈 달력과 검색 또는 거래 영역을 하나의 스크롤 화면에 배치한다.
-  Widget _calendarBody() {
+  Widget _calendarBody({required DateTime month, required bool loading}) {
     final state = _calendarState;
-    if (widget.isMember && state!.isLoading) return const Center(child: CircularProgressIndicator());
-    if (widget.isMember && state!.error != null) return _calendarError(_calendarController!.refresh);
+    if (!loading && state?.error != null) return _calendarError(_calendarController!.refresh);
     final calendar = HomeCalendar(
-      month: widget.isMember ? state!.selectedDate : _month,
-      selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
+      month: month,
+      selectedDate: state?.selectedDate ?? _selectedDate,
       view: _view,
       showSearch: _showSearch,
       search: _search.text,
       onDateSelected: _selectDate,
-      liveState: widget.isMember ? state : null,
+      liveState: loading ? null : state,
+      loading: loading,
       matchedDates: _searchResult?.dates ?? const {},
     );
     // 현재 달력과 같은 위젯으로 인접 기간을 표시한다.
@@ -548,18 +554,32 @@ class _HomePageState extends State<HomePage> {
         _calendarBottomGap,
       ),
       children: [
-        AppCalendarPager(
-          key: _calendarPagerKey,
-          current: calendar,
-          currentHeight: calendar.gridHeight,
-          previous: previous == null ? null : IgnorePointer(child: previous),
-          previousHeight: previous?.gridHeight,
-          next: next == null ? null : IgnorePointer(child: next),
-          nextHeight: next?.gridHeight,
-          onMove: _moveMonth,
-        ),
+        if (loading)
+          Semantics(
+            key: const Key('home-calendar-skeleton'),
+            label: 'Loading calendar',
+            liveRegion: true,
+            excludeSemantics: true,
+            child: calendar,
+          )
+        else
+          AppCalendarPager(
+            key: _calendarPagerKey,
+            current: calendar,
+            currentHeight: calendar.gridHeight,
+            previous: previous == null ? null : IgnorePointer(child: previous),
+            previousHeight: previous?.gridHeight,
+            next: next == null ? null : IgnorePointer(child: next),
+            nextHeight: next?.gridHeight,
+            onMove: _moveMonth,
+          ),
         const SizedBox(height: AppSpacing.md),
-        if (widget.isMember && _showSearch && _search.text.trim().isNotEmpty && _searchLoading)
+        if (loading)
+          HomeLoadingDetails(
+            key: const Key('home-details-skeleton'),
+            simple: _view == 0,
+          )
+        else if (widget.isMember && _showSearch && _search.text.trim().isNotEmpty && _searchLoading)
           const Center(child: CircularProgressIndicator())
         else if (widget.isMember && _showSearch && _search.text.trim().isNotEmpty && _searchFailed)
           Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text('Unable to search. Please try again.', style: AppTypography.bodyMedium), const SizedBox(height: AppSpacing.md), AppButton(label: 'Try again', onPressed: _scheduleSearch)]))
