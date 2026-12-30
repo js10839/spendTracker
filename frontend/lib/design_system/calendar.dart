@@ -133,8 +133,9 @@ class AppMonthCalendar extends StatelessWidget {
     final utcDate = firstDay.add(Duration(days: day - 1));
     final date = DateTime(utcDate.year, utcDate.month, utcDate.day);
     final leading = day < 1;
-    if (leading && !(showLeadingDate?.call(date) ?? false))
+    if (leading && !(showLeadingDate?.call(date) ?? false)) {
       return SizedBox(height: dayHeight);
+    }
     final enabled =
         !leading &&
         (firstDate == null || !date.isBefore(DateUtils.dateOnly(firstDate!))) &&

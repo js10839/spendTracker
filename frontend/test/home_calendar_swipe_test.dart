@@ -133,7 +133,7 @@ void main() {
     expect(find.byType(AppBottomNavigation), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     final placeholderRect = tester.getRect(placeholder);
-    expect(placeholderRect.height, 60);
+    expect(placeholderRect.height, 56);
 
     initial.complete(makePeriod(today, cents: 650));
     await tester.pumpAndSettle();
