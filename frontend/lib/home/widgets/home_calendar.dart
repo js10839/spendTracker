@@ -19,6 +19,7 @@ class HomeCalendar extends StatelessWidget {
     required this.search,
     required this.onDateSelected,
     this.liveState,
+    this.loading = false,
     this.matchedDates = const {},
   });
   final DateTime month, selectedDate;
@@ -27,6 +28,7 @@ class HomeCalendar extends StatelessWidget {
   final String search;
   final ValueChanged<DateTime> onDateSelected;
   final CalendarState? liveState;
+  final bool loading;
   final Set<DateTime> matchedDates;
 
   /// 현재 기간의 주 수에 맞춰 스와이프 영역 높이를 계산한다.
@@ -34,7 +36,7 @@ class HomeCalendar extends StatelessWidget {
     final start = liveState?.window?.start ?? DateTime.utc(month.year, month.month);
     final end = liveState?.window?.endInclusive ?? DateTime.utc(month.year, month.month + 1).subtract(const Duration(days: 1));
     final weeks = ((start.weekday % 7) + end.difference(start).inDays + 1 + 6) ~/ 7;
-    return 17 + 4 + weeks * 60 + (weeks - 1) * 4;
+    return 17 + weeks * (AppMonthCalendar.defaultDayHeight + AppMonthCalendar.defaultSpacing);
   }
 
   @override
@@ -44,18 +46,26 @@ class HomeCalendar extends StatelessWidget {
     rangeStart: liveState?.window?.start,
     rangeEnd: liveState?.window?.endInclusive,
     selectedDate: selectedDate,
-    onDateSelected: onDateSelected,
+    onDateSelected: loading ? null : onDateSelected,
     isDateEnabled: _isSearchMatch,
-    dayBuilder: (context, date, enabled, selected) => AnimatedSwitcher(
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
-      switchInCurve: Curves.easeInOut,
-      switchOutCurve: Curves.easeInOut,
-      child: Opacity(
-        key: ValueKey(view),
-        opacity: enabled ? 1 : .35,
-        child: SizedBox.expand(child: _selectionBorder(date, selected, _dayCell(date))),
-      ),
-    ),
+    dayBuilder: (context, date, enabled, selected) => loading
+        ? DecoratedBox(
+            key: ValueKey('home-loading-day-${calendarDateKey(date)}'),
+            decoration: BoxDecoration(
+              color: AppTokens.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+          )
+        : AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            child: Opacity(
+              key: ValueKey(view),
+              opacity: enabled ? 1 : .35,
+              child: SizedBox.expand(child: _selectionBorder(date, selected, _dayCell(date))),
+            ),
+          ),
   );
 
   /// 오늘을 제외한 선택일을 강조하며 마감일 색상도 안쪽에 보존한다.

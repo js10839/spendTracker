@@ -31,8 +31,16 @@ class CalendarState {
   List<CalendarPaymentMethod> get paymentMethods =>
       period?.paymentMethods ?? const [];
   List<CalendarPaymentMethod> get cards => period?.cards ?? const [];
+  /// 갱신 중에도 선택 날짜와 결제수단에 해당하는 기존 응답은 표시할 수 있다.
+  bool get hasMatchingPeriod {
+    final current = period;
+    return current != null &&
+        current.paymentMethodId == selectedCardId &&
+        current.window.contains(selectedDate);
+  }
+
   Map<DateTime, CalendarDay> get days =>
-      isLoading || error != null ? const {} : period?.days ?? const {};
+      error == null && hasMatchingPeriod ? period!.days : const {};
   CalendarDay? get selectedDay => days[selectedDate];
 
   CalendarState _copy({
