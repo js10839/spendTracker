@@ -1471,18 +1471,124 @@ def test_profile_recovery_request_workflow(db, data, wallet_client):
         resolve_request(session, request_id, tx_id)
         assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": request_id}) == "restored"
         with pytest.raises(HTTPException):
-            resolve_request(session, request_id, None)
+            resolve_request(session, request_id, close=True)
         date_only = wallet_client.post(path, json={"approx_deleted_on": day})
         assert date_only.status_code == 201
         second_id = UUID(date_only.json()["id"])
-        resolve_request(session, second_id, None)
+        resolve_request(session, second_id, close=True)
         assert db.scalar(text("SELECT status FROM recovery_requests WHERE id=:id"), {"id": second_id}) == "closed"
     assert wallet_client.get(collection, params=period).json() == original
     calendar = wallet_client.get(f"{ledger}/calendar", params={"anchor_date": day}).json()
     assert next(entry["spending_cents"] for entry in calendar["days"] if entry["date"] == day) == 110
 
 
+@pytest.mark.parametrize(
+    "target_type", ["payment_method", "income_record", "income_plan", "transaction"]
+)
+def test_typed_recovery_uses_selected_item_and_preserves_old_wallet_and_income(
+    db, data, wallet_client, target_type
+):
+    """항목·날짜는 필수이고 오래된 카드·수입도 선택한 ID로 복구된다."""
+    from app.recovery_requests.service import resolve_request
+
+    ledger = f"/ledgers/{data['ledger']}"
+    request_path = f"{ledger}/recovery-requests"
+    deleted_at = datetime.now(UTC) - timedelta(days=180)
+    if target_type == "payment_method":
+        target_id = data["card"]
+        other_id = data["foreign"]
+        db.execute(
+            text(
+                "UPDATE payment_methods SET archived_at = :archived WHERE id IN (:owned, :foreign)"
+            ),
+            {"archived": deleted_at, "owned": target_id, "foreign": other_id},
+        )
+        content_path = "/users/me/payment-methods"
+        params = {}
+    elif target_type == "income_record":
+        values = {
+            "ledger_id": data["ledger"],
+            "income_type": "other",
+            "received_at": date(2025, 4, 25),
+            "amount_cents": 550,
+            "deleted_at": deleted_at,
+        }
+        target_id = seed_insert(db, IncomeRecord.__table__, values)
+        other_id = seed_insert(
+            db, IncomeRecord.__table__, {**values, "ledger_id": data["other_ledger"]}
+        )
+        content_path = f"{ledger}/income-records"
+        params = {}
+    elif target_type == "income_plan":
+        target_id = plan(
+            db, data, "2025-04-25", frequency="monthly", deleted_at=deleted_at
+        )
+        other_id = plan(
+            db,
+            {**data, "ledger": data["other_ledger"]},
+            "2025-04-25",
+            deleted_at=deleted_at,
+        )
+        content_path = f"{ledger}/income-plans"
+        params = {}
+    else:
+        target_id = transaction(db, data, "2026-11-06", deleted=True)
+        other_id = transaction(db, data, "2026-11-06", deleted=True)
+        db.execute(
+            text("UPDATE transactions SET deleted_at = :deleted_at WHERE id = :id"),
+            {"deleted_at": deleted_at, "id": other_id},
+        )
+        content_path = f"{ledger}/transactions"
+        params = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
+
+    list_path = f"{request_path}/deleted-items"
+    active = wallet_client.get(content_path, params=params)
+    assert active.status_code == 200
+    assert all(item["id"] != str(target_id) for item in active.json())
+    listed = wallet_client.get(list_path, params={"target_type": target_type})
+    assert listed.status_code == 200
+    [item] = listed.json()
+    assert item["id"] == str(target_id)
+    payload = {
+        "target_type": target_type,
+        "target_id": item["id"],
+        "approx_deleted_on": item["deleted_at"][:10],
+    }
+    for required in ("target_id", "approx_deleted_on"):
+        incomplete = {key: value for key, value in payload.items() if key != required}
+        assert wallet_client.post(request_path, json=incomplete).status_code == 422
+    assert (
+        wallet_client.post(
+            request_path, json={**payload, "target_id": str(other_id)}
+        ).status_code
+        == 404
+    )
+
+    created = wallet_client.post(request_path, json=payload)
+    assert created.status_code == 201
+    request_id = UUID(created.json()["id"])
+    assert created.json()["status"] == "pending"
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException) as mismatch:
+            resolve_request(session, request_id, other_id)
+        assert mismatch.value.status_code == 409
+        resolve_request(session, request_id)
+    stored = db.execute(
+        text("SELECT status, target_id, details FROM recovery_requests WHERE id = :id"),
+        {"id": request_id},
+    ).one()
+    assert tuple(stored) == ("restored", target_id, None)
+    assert (
+        wallet_client.get(list_path, params={"target_type": target_type}).json() == []
+    )
+    restored = wallet_client.get(content_path, params=params)
+    assert restored.status_code == 200
+    assert any(item["id"] == str(target_id) for item in restored.json())
+
+
 def test_profile_recovery_requires_auth():
     """로그인 전에는 복구 문의 제출을 거절한다."""
     with TestClient(app) as client:
-        assert client.post(f"/ledgers/{uuid4()}/recovery-requests", json={"details": "Shop"}).status_code == 401
+        path = f"/ledgers/{uuid4()}/recovery-requests"
+        assert client.post(path, json={"details": "Shop"}).status_code == 401
+        assert client.get(f"{path}/deleted-items", params={"target_type": "payment_method"}).status_code == 401
