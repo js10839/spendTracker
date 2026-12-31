@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models.income_record import IncomeRecord
@@ -42,14 +42,22 @@ def find_active_income_source(db: Session, ledger_id: UUID, source_id: UUID) -> 
     ).with_for_update()
     return db.scalars(statement).one_or_none()
 
-def find_restorable_income_source(db: Session, ledger_id: UUID, source_id: UUID, cutoff: datetime) -> IncomeSource | None:
-    """해당 가계부에서 삭제 후 30일이 지나지 않은 예정 수입을 찾는다."""
-    statement = select(IncomeSource).where(IncomeSource.id == source_id, IncomeSource.ledger_id == ledger_id, IncomeSource.deleted_at.is_not(None), IncomeSource.deleted_at > cutoff)
+def find_restorable_income_source(db: Session, ledger_id: UUID, source_id: UUID) -> IncomeSource | None:
+    """같은 가계부의 삭제된 예정 수입을 잠그고 조회한다."""
+    statement = select(IncomeSource).where(
+        IncomeSource.id == source_id,
+        IncomeSource.ledger_id == ledger_id,
+        IncomeSource.deleted_at.is_not(None),
+    ).with_for_update()
     return db.scalars(statement).one_or_none()
 
-def find_income_source_for_undo(db: Session, ledger_id: UUID, source_id: UUID) -> IncomeSource | None:
-    """확정 취소를 위해 비활성 상태의 일회성 예정 수입도 잠가서 조회한다."""
-    statement = select(IncomeSource).where(IncomeSource.id == source_id, IncomeSource.ledger_id == ledger_id, IncomeSource.deleted_at.is_(None)).with_for_update()
+def lock_income_source(db: Session, ledger_id: UUID, source_id: UUID, *, include_deleted: bool = False) -> IncomeSource | None:
+    """확정 취소와 실제 수입 복구가 같은 예정 회차를 동시에 바꾸지 않게 한다."""
+    statement = select(IncomeSource).where(
+        IncomeSource.id == source_id, IncomeSource.ledger_id == ledger_id
+    ).with_for_update()
+    if not include_deleted:
+        statement = statement.where(IncomeSource.deleted_at.is_(None))
     return db.scalars(statement).one_or_none()
 
 def update_income_source_state(db: Session, source: IncomeSource, next_expected_date: date, is_active: bool) -> None:
@@ -73,9 +81,13 @@ def update_income_record(db: Session, record: IncomeRecord, amount_cents: int, r
     db.flush()
     return record
 
-def find_restorable_income_record(db: Session, ledger_id: UUID, record_id: UUID, cutoff: datetime) -> IncomeRecord | None:
-    """해당 가계부에서 삭제 후 30일이 지나지 않은 실제 수입을 찾는다."""
-    statement = select(IncomeRecord).where(IncomeRecord.id == record_id, IncomeRecord.ledger_id == ledger_id, IncomeRecord.deleted_at.is_not(None), IncomeRecord.deleted_at > cutoff)
+def find_restorable_income_record(db: Session, ledger_id: UUID, record_id: UUID) -> IncomeRecord | None:
+    """같은 가계부의 삭제된 실제 수입을 잠그고 조회한다."""
+    statement = select(IncomeRecord).where(
+        IncomeRecord.id == record_id,
+        IncomeRecord.ledger_id == ledger_id,
+        IncomeRecord.deleted_at.is_not(None),
+    ).with_for_update()
     return db.scalars(statement).one_or_none()
 
 def update_income_source_details(db: Session, source: IncomeSource, expected_amount_cents: int, frequency: str, reference_date: date, next_expected_date: date, memo: str | None, from_name: str | None, payment_method_id: UUID | None) -> IncomeSource:
@@ -114,27 +126,6 @@ def has_active_income_record_for_occurrence(db: Session, ledger_id: UUID, source
     """같은 예정 회차에 이미 표시 중인 실제 수입이 있는지 확인한다."""
     statement = select(IncomeRecord.id).where(IncomeRecord.ledger_id == ledger_id, IncomeRecord.income_source_id == source_id, IncomeRecord.expected_date == expected_date, IncomeRecord.deleted_at.is_(None)).limit(1)
     return db.scalar(statement) is not None
-
-def delete_expired_income_record_batch(db: Session, cutoff: datetime, batch_size: int) -> int:
-    """보관 기간이 끝난 실제 수입을 한 묶음 잠가 영구 삭제한다."""
-    statement = select(IncomeRecord.id).where(IncomeRecord.deleted_at.is_not(None), IncomeRecord.deleted_at <= cutoff).order_by(IncomeRecord.deleted_at, IncomeRecord.id).limit(batch_size).with_for_update()
-    record_ids = list(db.scalars(statement))
-    if not record_ids:
-        return 0
-
-    db.execute(delete(IncomeRecord).where(IncomeRecord.id.in_(record_ids)))
-    return len(record_ids)
-
-def delete_expired_income_source_batch(db: Session, cutoff: datetime, batch_size: int) -> int:
-    """만료된 예정 수입의 기록 참조를 해제한 뒤 규칙을 영구 삭제한다."""
-    statement = select(IncomeSource.id).where(IncomeSource.deleted_at.is_not(None), IncomeSource.deleted_at <= cutoff).order_by(IncomeSource.deleted_at, IncomeSource.id).limit(batch_size).with_for_update()
-    source_ids = list(db.scalars(statement))
-    if not source_ids:
-        return 0
-
-    db.execute(update(IncomeRecord).where(IncomeRecord.income_source_id.in_(source_ids)).values(income_source_id=None))
-    db.execute(delete(IncomeSource).where(IncomeSource.id.in_(source_ids)))
-    return len(source_ids)
 
 def list_income_records_in_range(db: Session, ledger_id: UUID, start_date: date, end_date: date) -> list[IncomeRecord]:
     """가계부의 지정 기간에 실제 입금된 삭제되지 않은 수입을 조회한다."""
