@@ -78,18 +78,19 @@ class _Auth implements AuthService, SignOutService {
 
 void main() {
   for (final isMember in [false, true]) {
-    testWidgets('프로필 + 버튼을 열고 취소하면 프로필을 유지한다: $isMember', (tester) async {
+    testWidgets('프로필 + 버튼으로 추가 시트를 열고 회원에게만 사용량을 표시한다: $isMember', (tester) async {
+      final oldUsers = UserRepository.instance;
+      UserRepository.instance = _QuotaUsers();
+      addTearDown(() => UserRepository.instance = oldUsers);
       await tester.pumpWidget(MaterialApp(home: ProfilePage(isMember: isMember)));
       await tester.tap(find.byKey(const Key('bottom-navigation-add')));
       await tester.pumpAndSettle();
-      expect(find.byType(HomeAddSheet), findsOneWidget);
-      expect(find.text('Scan a receipt'), findsOneWidget);
-      expect(find.text('Enter manually'), findsOneWidget);
-      expect(find.text('Add income'), findsOneWidget);
-
+      final sheet = find.byType(HomeAddSheet);
+      expect(sheet, findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('· 7 left')), isMember ? findsOneWidget : findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(HomeAddSheet), findsNothing);
+      expect(sheet, findsNothing);
       expect(find.byType(ProfilePage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
