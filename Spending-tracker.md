@@ -217,7 +217,7 @@
 
 **현행 구현과 확정 목표를 구분한다**: SQLAlchemy/Alembic에는 `users`, `ledgers`, `ledger_members`, `payment_methods`, `categories`, `transactions`, `transaction_items`, `income_sources`, `income_records`가 있다. 지출은 결제 헤더 `transactions` 1건과 필수 품목 `transaction_items` 1건 이상으로 저장하며, 수동 생성·기간 조회·품목 ID를 유지하는 추가·수정·제거·거래 soft delete·삭제 취소 API가 작성됐다. `total_cents`·Refund 카테고리·활성 거래 부분 인덱스 migration은 DB에 적용됐다; 인증 의존성을 대체한 실제 DB API 검증에서 거래 생성·조회·수정·삭제가 통과했고 임시 데이터는 롤백했다. 품목의 수량은 저장하지 않고 `amount_cents`에 해당 줄의 전체 금액을 저장한다. 관리자 복구와 30일 경과 정리는 내부 함수·실행 명령까지만 작성됐고 운영 스케줄러는 미연결이다. 영수증 파싱을 통한 생성도 미구현이다. `receipts`, `categorization_rules`, `transactions.receipt_id`는 Phase 2 계획이며, `categories`는 가계부마다 복제하지 않는 공통 목록이다.
 
-수입은 실제 기록과 예정 규칙의 생성·조회·수정, 예정 입금 확정, 두 종류의 soft delete 및 확정 Undo API가 작성됐다. 삭제 시각과 확정 당시 예정일을 추가한 migration까지 DB에 적용됐고 확인된 Alembic head는 `c2b9befbaace`이다. HTTP 경로는 임시 SQLite에서, Service·Repository의 예정 생성·확정·Undo·삭제·관리자 복구 흐름은 기존 Auth 계정을 참조한 임시 프로필·가계부로 실제 PostgreSQL에서 확인했다. 외부 트랜잭션을 롤백한 후 프로필·가계부·수입 테이블이 모두 0건임을 확인했다. 실제 JWT를 이용한 수입 API 검증은 아직 하지 않았다. 수입의 30일 이내 관리자 복구 함수와 1,000건 단위 만료 정리 명령은 작성됐고, FK 제약을 켠 임시 DB에서 과거 실제 기록 보존을 확인했다. 배포 스케줄러와 관리자 운영 절차, 달력의 예정·확정 수입 통합 표시, 알림 실행은 아직 연결되지 않았다.
+수입은 실제 기록과 예정 규칙의 생성·조회·수정, 예정 입금 확정, 두 종류의 soft delete 및 확정 Undo API가 작성됐다. 삭제 시각과 확정 당시 예정일을 추가한 migration까지 DB에 적용됐고 확인된 Alembic head는 `c2b9befbaace`이다. HTTP 경로는 임시 SQLite에서, Service·Repository의 예정 생성·확정·Undo·삭제·관리자 복구 흐름은 기존 Auth 계정을 참조한 임시 프로필·가계부로 실제 PostgreSQL에서 확인했다. 외부 트랜잭션을 롤백한 후 프로필·가계부·수입 테이블이 모두 0건임을 확인했다. 실제 JWT를 이용한 수입 API 검증은 아직 하지 않았다. 수입 기록과 예정 규칙은 계정을 유지하는 동안 보관하며 운영자가 복구 요청을 처리할 수 있다. 배포 스케줄러와 관리자 운영 절차, 달력의 예정·확정 수입 통합 표시, 알림 실행은 아직 연결되지 않았다.
 
 **핵심 원칙**
 
@@ -396,7 +396,7 @@ bank_calendar_years                 # Bankday us-fed 휴일 공유 캐시; 사�
 - **예정 수입 수정**: `PUT /ledgers/{ledger_id}/income-plans/{source_id}`는 활성 규칙의 예상 금액·다음 예정일·반복 주기·메모 및 유형별 필드를 수정한다. 이미 확정된 실제 기록은 자동 변경하지 않는다. 예상 금액만 수정하면 기존 `reference_date`를 유지하고, 예정일이나 반복 주기를 바꾸면 새 `expected_date`를 기준일로 삼는다. Paycheck만 반복을 허용한다.
 - **일반 삭제**: `DELETE /ledgers/{ledger_id}/income-records/{record_id}`는 실제 수입의 `deleted_at`만 기록하며 예정 규칙을 되돌리지 않는다. `DELETE /ledgers/{ledger_id}/income-plans/{source_id}`는 활성 예정 수입을 숨기되 이미 확정된 기록을 유지한다. 일반 조회는 각각 `deleted_at IS NULL`인 항목만 반환한다.
 - **확정 직후 Undo**: `POST /ledgers/{ledger_id}/income-records/{record_id}/undo-confirmation`은 예정 수입에서 만든 실제 기록을 숨기고 원래 `expected_date` 회차를 다시 활성화한다. 두 변경은 한 DB 트랜잭션이다. 이후 회차가 진행되거나 예정 규칙이 바뀌었다면 409로 거부한다. 직접 입력한 기록에는 적용하지 않는다. 프론트의 즉시 Undo와 일반 기록 삭제는 서로 다른 동작이다.
-- **삭제 보관 운영**: 수입 기록·예정 규칙은 삭제 시각을 남겨 30일 보관한다. 사용자용 복구 API는 두지 않는다. 관리자 내부 함수는 보관 기간 내 기록·규칙을 복구하며, 확정 Undo로 열린 회차 또는 재확정된 회차의 기록 중복 복구는 거부한다. `python -m app.income.cleanup` 명령은 만료된 실제 기록을 먼저, 예정 규칙을 다음에 1,000건 단위로 영구 삭제한다. 예정 규칙을 삭제할 때 남아 있는 과거 기록의 `income_source_id`를 `NULL`로 바꿔 실제 수입을 보존한다. 배포 스케줄러와 관리자 운영 절차는 미연결이다.
+- **삭제 보관 운영**: 삭제한 수입 기록과 예정 규칙은 계정을 유지하는 동안 삭제 시각과 함께 보관한다. 일반 조회와 집계에서는 숨긴다. 운영자는 기존 ID와 날짜로 복구하고, 확정 Undo로 다시 열린 회차와 재확정된 회차에 실제 수입이 중복 복구되는 것을 막는다. 예정 규칙의 복구는 일정과 반복 설정을 되살린다.
 - 예상 금액은 `income_sources.expected_amount_cents`, 실제 금액은 `income_records.amount_cents`에 별도로 저장한다. 확정 기록은 당시의 `from_name`·`memo`·결제수단을 복사하고 `income_source_id`로 규칙에 연결한다. 예정일만으로 실제 수입을 자동 생성하지 않는다.
 - **Paycheck 예정일 조정**: `next_expected_date`는 반복 계산의 기준일로 유지한다. API의 `adjusted_expected_date`는 미국 Federal Reserve 은행 달력(`us-fed`)을 기준으로, 주말·은행 휴일이면 직전 영업일로 앞당긴 표시 날짜다. Bankday에서 연도별 휴일을 받아 `bank_calendar_years`에 저장하고 당해·미래 연도 목록은 마지막 갱신 후 30일이 지나면 다음 조회 때 다시 확인한다. 기존 캐시가 있는 상태에서 외부 API가 실패하면 마지막 목록을 쓰며, 캐시도 없으면 조정일은 `null`이다. 수입 달력은 같은 요청에서 이후 급여 회차의 휴일 조회가 성공하면 앞서 조정하지 못한 회차에도 그 목록을 적용하고, 최종 표시일로 조회 기간을 판정한다. 끝까지 목록이 없으면 원래 예정일을 표시한다. Cashback·Other는 조정하지 않는다. 별도 정기 스케줄러와 다른 국가 달력은 아직 연결하지 않았다.
 - **Cashback**: 등록 결제수단의 ID를 `income_records.payment_method_id`에 저장하고 현재 사용자 소유인지 확인한다. 신용카드에 적용하면 `received_at`이 속한 카드 사이클의 순 청구 예상액에서 차감하며, 현금성 수단은 신용카드 사이클 금액을 바꾸지 않는다.
@@ -634,7 +634,7 @@ Food (식료품) / Living (생활용품·소모품·가전: detergent, 휴지, �
 **삭제 정책 (거래 개별 삭제 확정, 운영 연결 진행 중)**:
 
 - 저장된 거래 전체는 soft delete로 `transactions.deleted_at`에 UTC 시각을 기록하고 일반 조회에서 숨긴다. 홈에서 삭제 성공 후 Undo 토스트를 4초간 표시하는 것이 UI 계약이다. 서버는 로그인한 가계부 멤버의 `POST /ledgers/{ledger_id}/transactions/{transaction_id}/undo-delete`를 요청 본문 없이 받는다. 사용자·관리자 모두 삭제 후 30일 미만이면 같은 거래와 품목 ID를 복구한다. 성공은 본문 없는 204, 미인증은 401, 접근 불가·없는 거래·이미 활성·기한 만료는 404다. 달력과 목록을 다시 조회하면 거래와 일별 합계가 복원된다. 30일 경과 후에는 품목을 먼저, 거래를 다음에 영구 삭제한다. DELETE API·내부 복구 함수·1,000건 단위 정리 명령을 작성했다. 실제 DB에서 만료 1건의 거래·품목 삭제, 최근 삭제 거래와 활성 거래 보존, 최근 삭제 거래 복구를 확인하고 임시 데이터를 롤백했다. 관리자 운영 경로와 매일 새벽 3시 정리 스케줄러는 배포 환경에서 연결해야 한다.
-- Profile의 삭제 거래 복구 문의는 가계부별로 접수한다. 회원은 대략적인 삭제일이나 설명 중 하나를 제공하고, 운영자는 같은 가계부에서 거래를 특정해 30일 미만인 경우 기존 품목과 함께 복구한다. 개별 제거 품목·카드·영수증 원본은 대상에서 제외한다. [접수 계약과 운영 절차](docs/transaction-recovery.md)
+- Profile 복구 요청 API는 거래·카드·실제 수입·예정 수입을 지원한다. 새 폼은 복구 대상과 대략적인 삭제일을 필수로 받고 메모는 선택이다. 카드는 신청자 소유권을, 가계부 데이터는 요청에 연결된 가계부를 기준으로 확인한다. 카드·수입은 계정을 유지하는 동안 복구할 수 있으며 거래는 삭제 후 30일 미만에 복구할 수 있다. [접수 계약과 운영 절차](docs/transaction-recovery.md)
 - 일반 기간 조회에는 `deleted_at IS NULL`을 조건으로 사용하고, 활성 거래의 `(ledger_id, transacted_at)`에 PostgreSQL 부분 인덱스를 둔다. DB에서 인덱스 정의와 migration head `b84e91d2c673`을 확인했다.
 
 - 품목의 제거는 Save 전 Undo만 허용하고, Save 후 요청에서 빠진 품목은 영구 삭제한다. 삭제 거래의 30일 보관은 복구 목적에 한정하며 내부 AI 학습용으로 별도 보관하지 않는다. 영수증 파싱 사용량·quota와의 관계는 Phase 2에서 정한다.
