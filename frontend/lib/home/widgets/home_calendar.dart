@@ -4,8 +4,8 @@ import '../../design_system/components.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 import '../../calendar/calendar_controller.dart';
-import '../../calendar/calendar_dates.dart';
-import '../../calendar/calendar_models.dart';
+import '../../core/date_only.dart';
+import '../../models/calendar_models.dart';
 import '../home_format.dart';
 
 /// 홈에 맞는 날짜 칸과 범례를 공통 월 달력에 제공한다.

@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/auth_service.dart';
 import '../calendar/calendar_access.dart';
-import '../calendar/calendar_models.dart';
+import '../models/calendar_models.dart';
 import '../data/receipts/receipt_repository.dart';
 import '../data/transactions/transaction_repository.dart';
 import '../data/users/user_repository.dart';

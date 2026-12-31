@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../calendar/calendar_models.dart';
+import '../../models/calendar_models.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/typography.dart';
 

@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'calendar_data_source.dart';
-import 'calendar_dates.dart';
-import 'calendar_models.dart';
+import '../data/calendar/calendar_data_source.dart';
+import '../core/date_only.dart';
+import '../models/calendar_models.dart';
 
 const _unchanged = Object();
 

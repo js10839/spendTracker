@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../calendar/calendar_models.dart';
+import '../models/calendar_models.dart';
 import '../models/manual_transaction.dart';
 import 'widgets/receipt_editor.dart';
 

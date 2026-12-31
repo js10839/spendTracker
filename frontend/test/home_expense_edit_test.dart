@@ -7,7 +7,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
-import 'package:spending_tracker/calendar/calendar_models.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/home/home_page.dart';
 import 'package:spending_tracker/navigation/expense_changes.dart';

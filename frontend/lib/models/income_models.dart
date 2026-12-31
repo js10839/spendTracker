@@ -1,4 +1,4 @@
-import '../calendar/calendar_dates.dart';
+import '../core/date_only.dart';
 
 /// 서버가 제공하는 다음 수입 예정 회차다.
 class IncomePlan {

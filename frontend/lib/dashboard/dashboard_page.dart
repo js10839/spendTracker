@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../calendar/calendar_dates.dart';
+import '../core/date_only.dart';
 import '../data/dashboard/dashboard_repository.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';

@@ -9,8 +9,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../auth/auth_service.dart';
 import '../calendar/calendar_access.dart';
-import '../calendar/calendar_dates.dart';
-import '../calendar/calendar_models.dart';
+import '../core/date_only.dart';
+import '../models/calendar_models.dart';
 import 'notification_history.dart';
 
 /// 카드 마감일의 기기별 알림 권한과 예약을 관리한다.

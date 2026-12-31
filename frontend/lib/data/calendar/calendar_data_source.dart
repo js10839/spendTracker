@@ -1,4 +1,4 @@
-import 'calendar_models.dart';
+import '../../models/calendar_models.dart';
 
 /// Backend selects, filters and aggregates the full window in one request.
 abstract interface class CalendarDataSource {

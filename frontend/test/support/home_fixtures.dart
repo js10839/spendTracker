@@ -7,8 +7,8 @@ import 'package:http/testing.dart';
 import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/calendar/calendar_controller.dart';
-import 'package:spending_tracker/calendar/calendar_dates.dart';
-import 'package:spending_tracker/calendar/calendar_models.dart';
+import 'package:spending_tracker/core/date_only.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/design_system/tokens.dart';
 

@@ -2,7 +2,8 @@
 
 import 'dart:ui' show Color;
 
-import '../calendar/calendar_dates.dart';
+import '../core/date_only.dart';
+import 'calendar_models.dart';
 import '../dashboard/dashboard_color.dart';
 
 class DashboardStatement {

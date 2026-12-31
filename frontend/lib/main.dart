@@ -8,7 +8,7 @@ import 'data/users/user_repository.dart';
 import 'data/payment_methods/payment_method_repository.dart';
 import 'data/ledgers/ledger_repository.dart';
 import 'calendar/calendar_access.dart';
-import 'calendar/http_calendar_data_source.dart';
+import 'data/calendar/http_calendar_data_source.dart';
 import 'api/api_client.dart' as transport;
 import 'data/receipts/receipt_repository.dart';
 import 'data/dashboard/dashboard_repository.dart';

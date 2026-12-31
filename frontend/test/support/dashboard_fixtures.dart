@@ -4,7 +4,7 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/models/dashboard_models.dart';
 import 'package:spending_tracker/data/dashboard/dashboard_repository.dart';
 
-import 'package:spending_tracker/calendar/calendar_dates.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 import 'package:spending_tracker/models/payment_method.dart';
 
 import 'home_fixtures.dart';

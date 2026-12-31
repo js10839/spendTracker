@@ -1,7 +1,7 @@
-import '../api/api_client.dart';
+import '../../api/api_client.dart';
 import 'calendar_data_source.dart';
-import 'calendar_dates.dart';
-import 'calendar_models.dart';
+import '../../core/date_only.dart';
+import '../../models/calendar_models.dart';
 
 /// The caller owns the shared ApiClient and supplies its existing access token.
 class HttpCalendarDataSource implements CalendarDataSource {
