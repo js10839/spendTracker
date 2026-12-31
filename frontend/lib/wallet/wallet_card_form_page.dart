@@ -17,13 +17,15 @@ import '../design_system/typography.dart';
 import '../models/payment_method.dart';
 import '../notifications/card_reminders.dart';
 import 'wallet_colors.dart';
+import 'widgets/wallet_credit_limit_sheet.dart';
 import 'widgets/wallet_delete_button.dart';
 import 'widgets/wallet_delete_dialog.dart';
 
 /// 카드 추가와 기존 카드 수정을 같은 입력 화면에서 처리한다.
 class WalletCardFormPage extends StatefulWidget {
-  const WalletCardFormPage({super.key, this.method});
+  const WalletCardFormPage({super.key, this.method, this.cashLikeOnly = false});
   final PaymentMethod? method;
+  final bool cashLikeOnly;
   @override
   State<WalletCardFormPage> createState() => _WalletCardFormPageState();
 }
@@ -45,7 +47,7 @@ class _WalletCardFormPageState extends State<WalletCardFormPage> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.method?.name ?? '');
-    _credit = widget.method?.type != 'cash-like';
+    _credit = !widget.cashLikeOnly && widget.method?.type != 'cash-like';
     _day = widget.method?.closingDay;
     _selectedColor = widget.method == null
         ? AppPalette.accentRed
@@ -113,6 +115,13 @@ class _WalletCardFormPageState extends State<WalletCardFormPage> {
         }
       }
       _finishChange();
+    } on CreditCardLimitReached {
+      if (!mounted) return;
+      FocusManager.instance.primaryFocus?.unfocus();
+      final seePro = await showWalletCreditLimitSheet(context);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (seePro == true) showComingSoonToast(context);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -148,6 +157,8 @@ class _WalletCardFormPageState extends State<WalletCardFormPage> {
   AppButton get _saveButton => AppButton(
     label: widget.method == null ? 'Add' : 'Save',
     variant: AppButtonVariant.wallet,
+    disabledBackgroundColor: widget.method == null ? AppTokens.borderSubtle : null,
+    disabledForegroundColor: widget.method == null ? AppTokens.textDisabled : null,
     onPressed: _saving || _name.text.trim().isEmpty || (_credit && _day == null)
         ? null
         : _save,
@@ -195,19 +206,21 @@ class _WalletCardFormPageState extends State<WalletCardFormPage> {
                 child: AppScrollWithBottomFade(
                   child: ListView(children: [
                     const SizedBox(height: 14),
-                    AppSegmentedControl(
-                      tone: AppSegmentedControlTone.wallet,
-                      selectedIndex: _credit ? 0 : 1,
-                      labels: const ['Credit card', 'Debit · Cash-like'],
-                      onChanged: (index) {
-                        if (widget.method != null) {
-                          showAppToast(context, message: "Can't edit card type");
-                          return;
-                        }
-                        setState(() => _credit = index == 0);
-                      },
-                    ),
-                    const SizedBox(height: 14),
+                    if (!widget.cashLikeOnly) ...[
+                      AppSegmentedControl(
+                        tone: AppSegmentedControlTone.wallet,
+                        selectedIndex: _credit ? 0 : 1,
+                        labels: const ['Credit card', 'Debit · Cash-like'],
+                        onChanged: (index) {
+                          if (widget.method != null) {
+                            showAppToast(context, message: "Can't edit card type");
+                            return;
+                          }
+                          setState(() => _credit = index == 0);
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     Text(
                       'Card name',
                       style: AppTypography.bodyMediumStrong.copyWith(
