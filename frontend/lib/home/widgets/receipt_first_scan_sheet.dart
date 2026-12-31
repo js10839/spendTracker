@@ -1,3 +1,5 @@
+// KO: 첫 영수증 스캔 전에 AI 처리와 스캔 사용량을 설명하고 스캔 또는 수동 입력을 선택하게 한다. | EN: Explains AI processing and scan usage before the first receipt scan and offers scan or manual entry.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

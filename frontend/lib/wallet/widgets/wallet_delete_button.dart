@@ -1,3 +1,5 @@
+// KO: 지갑 카드·수입 편집 화면의 헤더에 접근성 라벨과 터치 영역을 갖춘 공용 삭제 버튼을 표시한다. | EN: Renders a shared Wallet edit-header delete button with an accessible label and consistent tap target.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

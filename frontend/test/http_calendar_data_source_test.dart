@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:spending_tracker/api/api_client.dart';
-import 'package:spending_tracker/calendar/calendar.dart';
+import 'package:spending_tracker/calendar/calendar_controller.dart';
+import 'package:spending_tracker/data/calendar/http_calendar_data_source.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 
 import 'support/calendar_fixtures.dart';
 

@@ -1,3 +1,5 @@
+// KO: 이메일 입력을 검증하고 OTP를 요청한 뒤 코드 화면을 열며, 뒤로 돌아올 때 입력한 주소를 유지한다. | EN: Validates the email address, requests an OTP, and opens code entry while keeping the address on return.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

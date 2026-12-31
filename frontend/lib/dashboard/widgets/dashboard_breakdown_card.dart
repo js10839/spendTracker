@@ -1,4 +1,4 @@
-// 대시보드 하단의 By card와 Category breakdown에 공통으로 쓰는 도넛 차트와 범례를 그린다.
+// KO: 대시보드 하단의 By card와 Category breakdown에 공통으로 쓰는 도넛 차트와 범례를 그린다. | EN: Draws the shared donut chart and legend used by the Dashboard's By card and Category breakdown sections.
 
 import 'dart:math' as math;
 

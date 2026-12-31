@@ -1,3 +1,5 @@
+// KO: 메인 탭 상태를 유지하며 탭 선택, Android 뒤로가기, 인증이 바뀔 때의 진입 상태를 조율한다. | EN: Keeps main tabs mounted and coordinates tab selection, Android back handling, and access after auth changes.
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';

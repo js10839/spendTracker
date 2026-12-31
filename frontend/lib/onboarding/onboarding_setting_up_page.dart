@@ -1,3 +1,5 @@
+// KO: 회원 카드 설정을 저장하고 실패한 카드만 재시도하며 저장과 로딩 애니메이션이 끝나면 완료 화면을 연다. | EN: Saves member card settings, retries cards not yet saved, and advances after saving and the setup animation are complete.
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

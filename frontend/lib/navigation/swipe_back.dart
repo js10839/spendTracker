@@ -1,3 +1,5 @@
+// KO: 오른쪽 스와이프 뒤로가기를 감지하며 최상단 라우트, 시스템 모달과 내부 제스처 우선순위를 확인한다. | EN: Recognizes right-swipe back gestures while respecting the top route, overlays, and child gestures.
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 

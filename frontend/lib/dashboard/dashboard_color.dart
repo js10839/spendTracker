@@ -1,4 +1,4 @@
-// 대시보드의 캐러셀과 차트에 쓰는 결제수단 색상을 API의 HEX 문자열에서 변환한다.
+// KO: 대시보드의 캐러셀과 차트에 쓰는 결제수단 색상을 API의 HEX 문자열에서 변환한다. | EN: Converts API hex payment-method colors for Dashboard carousel cards and charts.
 
 import 'dart:ui' show Color;
 

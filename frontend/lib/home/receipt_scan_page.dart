@@ -1,3 +1,5 @@
+// KO: 카메라나 갤러리에서 받은 영수증을 파싱하고 로딩·실패 상태와 검토 화면 전환을 관리한다. | EN: Parses receipts captured by camera or selected from the gallery and coordinates loading, retry, and review.
+
 import 'dart:async';
 
 import 'package:camera/camera.dart' show CameraController;
@@ -6,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../api/api_client.dart';
-import '../calendar/calendar_models.dart';
+import '../models/calendar_models.dart';
 import '../data/receipts/receipt_repository.dart';
 import '../design_system/tokens.dart';
 import '../models/manual_transaction.dart';

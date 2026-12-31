@@ -1,4 +1,6 @@
-import '../calendar/calendar_dates.dart';
+// KO: 서버가 보내는 예정 수입 회차와 급여 일정 수정·실제 수입 입력에 사용하는 요청 데이터를 정의한다. | EN: Defines planned income responses and payloads for updating paycheck schedules or recording received income.
+
+import '../core/date_only.dart';
 
 /// 서버가 제공하는 다음 수입 예정 회차다.
 class IncomePlan {

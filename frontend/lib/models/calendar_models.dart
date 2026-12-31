@@ -1,4 +1,47 @@
-import 'calendar_dates.dart';
+// KO: 달력 API 응답의 기간·날짜·거래·수입·결제수단 타입과 달력 그리드에 쓸 날짜 범위를 정의한다. | EN: Defines API calendar periods, days, transactions, income, payment methods, and the date window used for grid layout.
+
+import '../core/date_only.dart';
+
+/// Server-supplied bounds; this class only supports local display/grid layout.
+class CalendarWindow {
+  CalendarWindow(DateTime start, DateTime endExclusive)
+    : start = calendarDate(start),
+      endExclusive = calendarDate(endExclusive) {
+    if (!this.start.isBefore(this.endExclusive)) {
+      throw ArgumentError('Calendar window must contain at least one date');
+    }
+  }
+
+  final DateTime start;
+  final DateTime endExclusive;
+  DateTime get endInclusive => endExclusive.subtract(const Duration(days: 1));
+
+  bool contains(DateTime date) {
+    final day = calendarDate(date);
+    return !day.isBefore(start) && day.isBefore(endExclusive);
+  }
+
+  List<DateTime> get dates => List.unmodifiable([
+    for (
+      var day = start;
+      day.isBefore(endExclusive);
+      day = day.add(const Duration(days: 1))
+    )
+      day,
+  ]);
+
+  /// Sunday-first padding is presentation only, not a billing calculation.
+  List<DateTime?> get gridDates {
+    final slots = <DateTime?>[
+      ...List<DateTime?>.filled(start.weekday % 7, null),
+      ...dates,
+    ];
+    while (slots.length % 7 != 0) {
+      slots.add(null);
+    }
+    return List.unmodifiable(slots);
+  }
+}
 
 /// Uses the existing payment-method API's user-chosen color verbatim.
 class CalendarPaymentMethod {

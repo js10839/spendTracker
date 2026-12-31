@@ -1,4 +1,4 @@
-// Income vs. spending 카드 안의 Net by month 차트를 그린다. 반기 스와이프와 막대의 월 선택을 처리한다.
+// KO: Income vs. spending 카드 안의 Net by month 차트를 그린다. 반기 스와이프와 막대의 월 선택을 처리한다. | EN: Draws the Net by month chart, handles swipes between half-year pages, and passes bar selections to the Dashboard.
 
 part of 'dashboard_cash_flow_card.dart';
 

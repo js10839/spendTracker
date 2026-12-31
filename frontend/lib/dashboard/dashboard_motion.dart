@@ -1,4 +1,4 @@
-// 대시보드의 Income vs. spending 전환에 쓰는 애니메이션 시간과 곡선, 동작 줄이기 처리를 정의한다.
+// KO: 대시보드의 Income vs. spending 전환에 쓰는 애니메이션 시간과 곡선, 동작 줄이기 처리를 정의한다. | EN: Defines Income vs. spending transition durations and curves and applies the device's reduced-motion preference.
 
 import 'package:flutter/material.dart';
 

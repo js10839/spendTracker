@@ -1,3 +1,5 @@
+// KO: 온보딩 환영 화면과 소개 단계에서 각각 지정된 GIF를 일러스트 영역에 표시한다. | EN: Displays the designated GIF artwork for the onboarding welcome and introductory steps.
+
 import 'package:flutter/material.dart';
 
 import 'onboarding_animation.dart';

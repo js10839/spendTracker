@@ -1,3 +1,5 @@
+// KO: 기존 회원·결제수단 호출을 공용 API 클라이언트에 연결하고 레거시 예외 타입을 유지한다. | EN: Adapts existing member and payment-method calls to the shared API client while preserving legacy exception types.
+
 import 'package:http/http.dart' as http;
 
 import '../api/api_client.dart' as transport;

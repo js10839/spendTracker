@@ -1,3 +1,5 @@
+// KO: 안내·확인·삭제 모달에서 쓰는 제목, 본문, 상태 메시지와 액션 배치를 제공한다. | EN: Provides the shared title, content, status, and action layout for informational, confirmation, and destructive dialogs.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

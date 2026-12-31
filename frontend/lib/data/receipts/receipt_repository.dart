@@ -1,3 +1,5 @@
+// KO: 촬영하거나 선택한 영수증 이미지의 크기를 검사하고 파싱 API에 보내 구조화된 영수증을 받는다. | EN: Checks the size of a captured or selected receipt image, uploads it for parsing, and decodes the structured receipt.
+
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 

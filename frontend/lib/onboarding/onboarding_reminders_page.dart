@@ -1,3 +1,5 @@
+// KO: 카드 마감 알림의 예시를 보여주고, 사용자가 허용하거나 건너뛴 뒤 설정 저장으로 진행한다. | EN: Previews card closing reminders, handles opt-in or skip, and advances to the setup save step.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

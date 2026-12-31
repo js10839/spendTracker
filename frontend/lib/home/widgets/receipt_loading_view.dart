@@ -1,3 +1,5 @@
+// KO: 영수증 파싱을 기다리는 동안 진행 표시와 품목 목록을 닮은 스켈레톤을 그린다. | EN: Renders a progress indicator and an item-list skeleton while receipt parsing is in progress.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spending_tracker/calendar/calendar_models.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 import 'package:spending_tracker/home/manual_entry_page.dart';
 import 'package:spending_tracker/home/widgets/payment_method_sheet.dart';
 

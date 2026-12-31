@@ -1,3 +1,5 @@
+// KO: 거래 품목의 카테고리 선택 시트를 표시하고 확정한 카테고리를 편집기에 돌려준다. | EN: Shows the item category picker and returns the confirmed category to the transaction editor.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/app_icon.dart';

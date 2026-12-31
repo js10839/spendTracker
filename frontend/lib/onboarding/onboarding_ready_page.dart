@@ -1,3 +1,5 @@
+// KO: 설정 완료 화면을 표시하고 회원 초기화 결과에 따라 홈·가입·로그인으로 이동한다. | EN: Shows the setup completion screen and routes to Home, signup, or login based on membership and bootstrap.
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';

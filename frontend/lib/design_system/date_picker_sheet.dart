@@ -1,3 +1,5 @@
+// KO: 거래와 수입 폼에서 쓰는 날짜 휠 시트를 열고 날짜 범위와 확정·취소 동작을 처리한다. | EN: Presents the date-wheel sheet for expense and income forms and handles permitted dates, confirmation, and dismissal.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

@@ -1,3 +1,5 @@
+// KO: 카드 캘린더 설정 소개의 배경 달력과 겹쳐진 카드 그림을 장식용으로 조립한다. | EN: Composes the decorative calendar and overlapping cards shown on the card setup introduction.
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';

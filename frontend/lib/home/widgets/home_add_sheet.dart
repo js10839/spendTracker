@@ -1,3 +1,5 @@
+// KO: 하단 추가 버튼으로 여는 시트에서 영수증 스캔, 수동 지출, 수입 등록 중 하나를 선택하게 한다. | EN: Presents receipt scan, manual expense, and income actions when the shared bottom-bar add button is tapped.
+
 import 'package:flutter/material.dart';
 
 import '../../models/user_models.dart';

@@ -1,3 +1,5 @@
+// KO: 달력의 가로 스와이프를 처리하고 이동할 수 있는 인접 기간으로 그리드를 전환한다. | EN: Handles horizontal calendar gestures and pages the grid only toward available adjacent periods.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 

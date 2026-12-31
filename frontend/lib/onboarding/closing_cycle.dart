@@ -1,3 +1,5 @@
+// KO: 카드 설정에서 오늘 기준 명세서 사이클을 계산하고, 짧은 달의 마감일 보정과 영문 서수를 제공한다. | EN: Calculates the current statement cycle for card setup, clamping closing days in shorter months and formatting ordinal dates.
+
 /// 특정 월에 없는 마감일은 해당 월의 마지막 날로 보정한다.
 DateTime closingDateForMonth(int year, int month, int day) {
   final lastDay = DateTime(year, month + 1, 0).day;

@@ -1,3 +1,5 @@
+// KO: 온보딩 영상의 플레이어 초기화와 재생을 관리하고 영상이 끝나면 완료 콜백을 호출한다. | EN: Manages onboarding video initialization and playback and calls back when the video ends.
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 

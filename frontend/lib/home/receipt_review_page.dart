@@ -1,7 +1,9 @@
+// KO: 파싱된 영수증을 공용 편집기에 채워 보여주고 사용자가 확인한 값으로 거래를 저장한다. | EN: Prefills the shared editor from a parsed receipt so the user can review and save the resulting expense.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../calendar/calendar_models.dart';
+import '../models/calendar_models.dart';
 import '../models/manual_transaction.dart';
 import 'widgets/receipt_editor.dart';
 

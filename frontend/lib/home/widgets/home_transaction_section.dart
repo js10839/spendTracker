@@ -1,3 +1,5 @@
+// KO: 선택 날짜의 지출 요약과 펼쳐지는 거래·품목·메모를 표시하고 행 스와이프 액션을 연결한다. | EN: Renders the selected day's summary, expandable transactions, items, and notes, and exposes swipe actions on transaction rows.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

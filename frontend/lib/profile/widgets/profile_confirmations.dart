@@ -1,3 +1,5 @@
+// KO: 프로필에서 카드 알림을 활성화하거나 로그아웃하기 전에 사용자 확인을 받는 UI를 연다. | EN: Shows the Profile confirmations for enabling card notifications and signing out.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

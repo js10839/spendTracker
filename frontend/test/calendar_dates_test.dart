@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:spending_tracker/calendar/calendar.dart';
+import 'package:spending_tracker/core/date_only.dart';
+import 'package:spending_tracker/models/calendar_models.dart';
 
 void main() {
   test('date-only parsing preserves fields and rejects invalid dates', () {

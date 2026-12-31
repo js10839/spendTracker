@@ -1,3 +1,5 @@
+// KO: 홈 달력·검색·선택 날짜의 거래를 조립하고 결제수단 필터, 기간 이동, 거래 변경 후 갱신을 연결한다. | EN: Coordinates the Home calendar, search, and selected day's transactions, including filters, period navigation, and refresh after edits.
+
 import 'dart:async';
 import 'dart:math' show min;
 
@@ -8,8 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../calendar/calendar_access.dart';
 import '../calendar/calendar_controller.dart';
-import '../calendar/calendar_models.dart';
-import '../calendar/calendar_dates.dart';
+import '../models/calendar_models.dart';
+import '../core/date_only.dart';
 import '../design_system/components.dart';
 import '../design_system/typography.dart';
 import '../models/manual_transaction.dart';

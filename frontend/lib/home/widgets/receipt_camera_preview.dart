@@ -1,3 +1,5 @@
+// KO: 라이브 카메라 화면에 영수증 프레임을 겹치고, 사용 불가 시 설정으로 이동하는 안내를 표시한다. | EN: Displays the live camera feed with a receipt frame and a settings prompt when the camera is unavailable.
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';

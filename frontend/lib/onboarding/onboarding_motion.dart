@@ -1,3 +1,5 @@
+// KO: 온보딩 단계의 전진·복귀와 로그인 또는 설정 완료 후 홈으로 이동할 때 쓰는 페이지 전환을 정의한다. | EN: Defines page transitions for forward and back steps in onboarding and for entry to Home after login or setup.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

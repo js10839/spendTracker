@@ -1,3 +1,5 @@
+// KO: Flutter 시작 시 API·인증·알림 의존성을 구성하고 앱 테마, 라우터와 앱 복귀 처리를 연결한다. | EN: Initializes API, auth, and notification dependencies and wires the app theme, router, and resume handling.
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -8,7 +10,7 @@ import 'data/users/user_repository.dart';
 import 'data/payment_methods/payment_method_repository.dart';
 import 'data/ledgers/ledger_repository.dart';
 import 'calendar/calendar_access.dart';
-import 'calendar/http_calendar_data_source.dart';
+import 'data/calendar/http_calendar_data_source.dart';
 import 'api/api_client.dart' as transport;
 import 'data/receipts/receipt_repository.dart';
 import 'data/dashboard/dashboard_repository.dart';

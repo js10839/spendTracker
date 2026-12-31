@@ -1,3 +1,5 @@
+// KO: 홈 상단의 합계·Simple/Detail 전환과 결제수단 필터, 기간 선택, 검색 컨트롤을 표시한다. | EN: Renders Home totals, the Simple/Detail switch, and the payment filter, period picker, and search controls.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

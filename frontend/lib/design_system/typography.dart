@@ -1,3 +1,5 @@
+// KO: Outfit 글꼴을 바탕으로 제목·본문·라벨과 금액에 쓰는 공용 텍스트 스타일을 정의한다. | EN: Defines Outfit-based text styles for headings, body copy, labels, and amounts.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

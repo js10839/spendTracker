@@ -1,3 +1,5 @@
+// KO: GoRouter의 인증·온보딩·탭 진입 경로를 연결하고 카드 마감 알림을 홈 필터로 전달한다. | EN: Wires auth, onboarding, and tab routes in GoRouter and routes card reminder taps to a Home filter.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

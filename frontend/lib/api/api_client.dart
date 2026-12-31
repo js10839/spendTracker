@@ -1,3 +1,5 @@
+// KO: FastAPI 요청의 경로·쿼리·인증 토큰을 구성하고 JSON 응답과 HTTP 오류를 처리한다. | EN: Builds authenticated FastAPI requests and handles JSON responses and HTTP errors.
+
 import 'dart:async';
 import 'dart:convert';
 

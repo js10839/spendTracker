@@ -1,3 +1,5 @@
+// KO: 사용자 지갑의 신용카드·현금성 결제수단을 조회·생성·수정하고 삭제 시 보관 처리한다. | EN: Lists, creates, and updates credit and cash-like wallet methods and archives methods on deletion.
+
 import '../../core/api_client.dart';
 import '../../api/api_client.dart' as transport;
 import '../../models/payment_method.dart';

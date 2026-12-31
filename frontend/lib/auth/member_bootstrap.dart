@@ -1,3 +1,5 @@
+// KO: 인증된 세션으로 서버의 회원 초기화를 실행하고 홈 진입 권한과 온보딩 필요 여부를 기록한다. | EN: Bootstraps an authenticated member and records Home access and whether onboarding is required.
+
 import '../core/api_client.dart';
 import '../data/users/user_repository.dart';
 import '../models/user_models.dart';

@@ -1,3 +1,5 @@
+// KO: 카드 마감일 선택을 위한 1–31일 그리드, 선택 셀, 오늘 범례를 제공한다. | EN: Provides the 1–31 day grid, selection tiles, and Today legend used for card closing dates.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

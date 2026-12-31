@@ -1,4 +1,4 @@
-// Spending 카드 안의 일별 막대, 금액·날짜 축과 선택한 막대의 툴팁을 그린다.
+// KO: Spending 카드 안의 일별 막대, 금액·날짜 축과 선택한 막대의 툴팁을 그린다. | EN: Renders daily bars, amount and date axes, and the tooltip for the selected spending bar.
 
 import 'dart:math' as math;
 

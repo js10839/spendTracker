@@ -1,3 +1,5 @@
+// KO: 온보딩의 직접 입력 카드 시트에서 카드 이름을 받고 확정한 값을 카드 선택 화면에 돌려준다. | EN: Collects a custom card name in a sheet and returns the confirmed name to onboarding card selection.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

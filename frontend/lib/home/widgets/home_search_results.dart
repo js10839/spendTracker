@@ -1,3 +1,5 @@
+// KO: 서버 검색 결과의 날짜·품목·가게·카테고리와 합계를 표시하고 품목 선택을 해당 거래에 연결한다. | EN: Shows server search matches and totals by date, item, merchant, and category and links item taps to their transactions.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

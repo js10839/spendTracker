@@ -1,3 +1,5 @@
+// KO: 프로필에서 반복되는 카드 표면, 바로가기 타일, 아이콘과 설명이 있는 안내 행을 제공한다. | EN: Provides Profile-specific card surfaces, shortcut tiles, and informational rows with icons.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

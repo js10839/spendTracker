@@ -1,3 +1,5 @@
+// KO: 프로필 Account 영역의 이메일과 복구 메뉴, 로그아웃, 계정 삭제 행을 배치한다. | EN: Lays out the email, recovery menu, sign-out, and account deletion rows in the Profile Account section.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

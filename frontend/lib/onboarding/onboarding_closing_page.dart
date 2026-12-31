@@ -1,3 +1,5 @@
+// KO: 선택한 카드의 마감일을 차례로 받으며, 저장할 카드와 설정을 건너뛴 카드를 구분해 전달한다. | EN: Collects closing days for selected cards in order and passes completed card settings onward while omitting skipped cards.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

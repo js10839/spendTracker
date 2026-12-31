@@ -1,5 +1,7 @@
+// KO: 가계부 거래의 수동 등록, 메모·품목 수정, 검색, 삭제와 복구를 API로 처리한다. | EN: Calls ledger endpoints for manual transaction entry, edits, memo updates, search, deletion, and restoration.
+
 import '../../api/api_client.dart';
-import '../../calendar/calendar_dates.dart';
+import '../../core/date_only.dart';
 import '../../models/manual_transaction.dart';
 import '../../models/transaction_search.dart';
 

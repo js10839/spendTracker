@@ -1,3 +1,5 @@
+// KO: 계정 삭제의 위험을 안내하는 바텀시트를 열고 확인 후 서버 삭제와 기기 세션 정리를 진행한다. | EN: Shows a destructive account confirmation sheet and coordinates server deletion and local session cleanup after confirmation.
+
 import 'package:flutter/material.dart';
 
 import '../../auth/auth_service.dart';

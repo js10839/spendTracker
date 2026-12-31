@@ -1,10 +1,12 @@
+// KO: 수동 입력·파싱 검토·기존 거래 편집이 공유하는 결제 정보, 품목·카테고리, 세금·팁·메모 폼을 관리한다. | EN: Manages the shared expense form for manual entry, parsed receipt review, and edits, including payment, items, categories, tax, tip, and notes.
+
 import 'dart:async';
 import 'dart:math' show pi;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../calendar/calendar_models.dart';
+import '../../models/calendar_models.dart';
 import '../../data/categories/category_lookup.dart';
 import '../../models/manual_transaction.dart';
 import '../../design_system/app_icon.dart';

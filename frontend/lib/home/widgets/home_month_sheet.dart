@@ -1,3 +1,5 @@
+// KO: 홈 달력의 연도와 월을 임시 선택하게 하고 Done으로 확정한 달만 돌려준다. | EN: Lets users browse years and choose a Home calendar month, committing the selection only on Done.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/app_icon.dart';

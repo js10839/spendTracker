@@ -1,3 +1,5 @@
+// KO: 여러 화면과 입력 행이 공통으로 쓰는 아래쪽 꺾쇠 아이콘을 렌더링한다. | EN: Renders the shared downward chevron used by controls and field rows.
+
 import 'package:flutter/material.dart';
 
 import 'app_icon.dart';

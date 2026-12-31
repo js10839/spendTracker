@@ -1,3 +1,5 @@
+// KO: 스플래시 애니메이션과 세션·회원 초기화를 기다려 온보딩·가입·홈 중 다음 화면을 결정한다. | EN: Waits for the splash animation and session or member bootstrap checks before routing to onboarding, signup, or Home.
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

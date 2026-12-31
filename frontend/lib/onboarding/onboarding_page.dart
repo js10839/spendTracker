@@ -1,3 +1,5 @@
+// KO: 가입 전 소개 화면의 단계, 건너뛰기와 뒤로가기를 처리하고 로그인이나 카드 설정 소개로 연결한다. | EN: Manages pre-signup introduction steps, skip, and back navigation and links to sign-in or the card setup intro.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
