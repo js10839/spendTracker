@@ -8,6 +8,8 @@ import '../design_system/tokens.dart';
 import '../design_system/typography.dart';
 import '../models/income_models.dart';
 import '../models/payment_method.dart';
+import 'widgets/wallet_delete_button.dart';
+import 'widgets/wallet_delete_dialog.dart';
 
 const _weekdayNames = [
   'Monday',
@@ -26,19 +28,21 @@ class IncomeFormPage extends StatefulWidget {
     required this.onSave,
     this.methods = const [],
     this.plan,
-  }) : isEditingPaycheck = false, onUpdatePlan = null;
+  }) : isEditingPaycheck = false, onUpdatePlan = null, onDeletePlan = null;
 
   /// 지갑에서 고른 급여 규칙을 실제 입금과 별도로 편집한다.
   const IncomeFormPage.editPaycheck({
     super.key,
     required IncomePlan this.plan,
     required this.onUpdatePlan,
+    required this.onDeletePlan,
   }) : isEditingPaycheck = true, methods = const [], onSave = null;
 
   final List<PaymentMethod> methods;
   final IncomePlan? plan;
   final bool isEditingPaycheck;
   final Future<void> Function(PaycheckPlanInput)? onUpdatePlan;
+  final Future<void> Function()? onDeletePlan;
   final Future<void> Function(IncomeRecordInput)? onSave;
 
   @override
@@ -180,6 +184,24 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
     }
   }
 
+  /// 저장된 예정 수입의 이름과 금액을 보여주고 삭제 여부를 확인한다.
+  Future<void> _confirmDelete(IncomePlan plan, Future<void> Function() onDelete) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final dollars = MaterialLocalizations.of(context).formatDecimal(plan.amountCents ~/ 100);
+    final cents = (plan.amountCents % 100).toString().padLeft(2, '0');
+    final name = plan.fromName?.trim();
+    final summary = '${name == null || name.isEmpty ? 'Paycheck' : name} +\$$dollars.$cents';
+    final deleted = await showWalletDeleteDialog(
+      context,
+      title: 'Delete this income?',
+      summary: summary,
+      description: 'Future paydays will stop. Past paychecks stay in your history.',
+      failureMessage: 'Unable to delete this income. Please try again.',
+      onDelete: onDelete,
+    );
+    if (mounted && deleted == true) Navigator.of(context).pop(true);
+  }
+
   /// 실제 입금일과 예정일은 같은 날짜 휠을 쓰되 예정일은 미래 날짜도 허용한다.
   Future<void> _pickDate() async {
     final picked = await AppDatePickerSheet.show(
@@ -278,6 +300,14 @@ class _IncomeFormPageState extends State<IncomeFormPage> {
                           widget.isEditingPaycheck ? 'Edit an income' : 'Add income',
                           style: AppTypography.bodyLargeStrong,
                         ),
+                        if (widget.onDeletePlan case final onDelete?)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: WalletDeleteButton(
+                              label: 'Delete income',
+                              onPressed: _saving ? null : () => _confirmDelete(widget.plan!, onDelete),
+                            ),
+                          ),
                       ],
                     ),
                   ),

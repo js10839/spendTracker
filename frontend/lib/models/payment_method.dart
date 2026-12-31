@@ -4,6 +4,9 @@ class PaymentMethod {
   final String id, name, type, color;
   final int? closingDay;
 
+  /// 기본 Cash는 지갑에서 수정하거나 삭제할 수 없다.
+  bool get isBuiltInCash => type == 'cash-like' && name.trim().toLowerCase() == 'cash';
+
   /// 서버 응답을 Wallet에서 사용할 모델로 변환한다.
   factory PaymentMethod.fromJson(Map<String, dynamic> json) => PaymentMethod(id: json['id'] as String, name: json['name'] as String, type: json['type'] as String, color: json['color'] as String, closingDay: json['closing_day'] as int?);
 }

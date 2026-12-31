@@ -17,6 +17,9 @@ abstract class PaymentMethodRepository {
 
   /// 변경된 필드만 저장한다. 마감일을 명시적으로 비우려면 clearClosingDay를 사용한다.
   Future<PaymentMethod> updatePaymentMethod({required String paymentMethodId, String? name, int? closingDay, bool clearClosingDay = false, String? color});
+
+  /// 지갑에서 결제수단을 숨기고 과거 거래와의 연결은 서버에 보존한다.
+  Future<void> archivePaymentMethod(String paymentMethodId);
 }
 
 /// API가 설정되지 않은 경우 저장 오류를 전달한다.
@@ -34,6 +37,9 @@ class UnconfiguredPaymentMethodRepository implements PaymentMethodRepository {
 
   @override
   Future<PaymentMethod> updatePaymentMethod({required String paymentMethodId, String? name, int? closingDay, bool clearClosingDay = false, String? color}) async => throw StateError('API is not configured');
+
+  @override
+  Future<void> archivePaymentMethod(String paymentMethodId) async => throw StateError('API is not configured');
 }
 
 /// 인증된 FastAPI 요청으로 신용카드를 저장한다.
@@ -86,5 +92,10 @@ class ApiPaymentMethodRepository implements PaymentMethodRepository {
     } on transport.MissingAccessTokenException {
       throw StateError('Authentication required');
     }
+  }
+
+  @override
+  Future<void> archivePaymentMethod(String paymentMethodId) async {
+    await api.shared.deleteJson(['users', 'me', 'payment-methods', paymentMethodId]);
   }
 }

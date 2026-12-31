@@ -264,7 +264,7 @@ class _HomePageState extends State<HomePage> {
 
   /// 검색 거래 ID와 달력 거래의 결제수단을 연결한다.
   Map<String, Color> _searchMethodColors(CalendarState state) {
-    final colors = {for (final method in state.paymentMethods) method.id: method.color};
+    final colors = {for (final method in state.historicalPaymentMethods) method.id: method.color};
     final result = <String, Color>{};
     for (final day in state.days.values) {
       for (final transaction in day.transactions) {
@@ -617,7 +617,7 @@ class _HomePageState extends State<HomePage> {
             type: MaterialType.transparency,
             child: HomeTransactionSection(
               selectedDate: widget.isMember ? state!.selectedDate : _selectedDate,
-              transactions: state == null ? const [] : memberHomeTransactions(state.selectedDay, state.paymentMethods, _categories),
+              transactions: state == null ? const [] : memberHomeTransactions(state.selectedDay, state.historicalPaymentMethods, _categories),
               isToday: DateUtils.isSameDay(state?.selectedDate ?? _selectedDate, DateTime.now()),
               noteEditable: true,
               view: _view,
@@ -744,7 +744,7 @@ class _HomePageState extends State<HomePage> {
     if (controller == null) return;
     controller.selectDate(date);
     final state = controller.state;
-    final transactions = memberHomeTransactions(state.selectedDay, state.paymentMethods, _categories);
+    final transactions = memberHomeTransactions(state.selectedDay, state.historicalPaymentMethods, _categories);
     final index = transactions.indexWhere((transaction) => transaction.id == transactionId);
     if (index < 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(behavior: SnackBarBehavior.floating, margin: EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md), content: Text('Unable to find this transaction.')));

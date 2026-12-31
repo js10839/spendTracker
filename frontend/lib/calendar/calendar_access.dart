@@ -41,6 +41,9 @@ class CalendarAccess {
   /// 급여 일정 수정을 수입 저장소에 위임한다.
   Future<void> updatePaycheckPlan(String ledgerId, String planId, PaycheckPlanInput input) => IncomeRepository(ledgers.api).updatePaycheckPlan(ledgerId, planId, input);
 
+  /// 예정 수입 삭제를 수입 저장소에 위임한다.
+  Future<void> deleteIncomePlan(String ledgerId, String planId) => IncomeRepository(ledgers.api).deletePlan(ledgerId, planId);
+
   /// 실제 수입 입력을 수입 저장소에 위임한다.
   Future<void> createIncomeRecord(String ledgerId, IncomeRecordInput input) => IncomeRepository(ledgers.api).createRecord(ledgerId, input);
 

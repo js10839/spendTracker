@@ -67,7 +67,7 @@ class _ExpenseDeleteDialogState extends State<ExpenseDeleteDialog> {
           mainAxisSize: MainAxisSize.min,
           spacing: AppSpacing.md,
           children: [
-            const AppDestructiveWarningBadge(showBackground: false),
+            const AppDestructiveWarningBadge(),
             Text(
               'Delete this expense?',
               textAlign: TextAlign.center,

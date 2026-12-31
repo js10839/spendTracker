@@ -6,7 +6,7 @@ import '../models/manual_transaction.dart';
 import 'home_transaction_models.dart';
 
 /// 서버 거래의 결제수단과 카테고리를 실제 조회 결과로 연결한다.
-List<HomeTransactionData> memberHomeTransactions(CalendarDay? day, List<CalendarPaymentMethod> methods, Map<String, String> categories) {
+List<HomeTransactionData> memberHomeTransactions(CalendarDay? day, Iterable<CalendarPaymentMethod> methods, Map<String, String> categories) {
   final byId = {for (final method in methods) method.id: method};
   return [for (final transaction in day?.transactions ?? <CalendarTransaction>[]) HomeTransactionData(
     id: transaction.id, merchant: transaction.merchant?.trim().isNotEmpty == true ? transaction.merchant! : 'Expense', cents: transaction.totalCents,
