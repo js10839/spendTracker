@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.auth.dependencies import get_active_user_id, get_current_user_id
 from app.db.models.payment_method import PaymentMethod
+from app.db.models.user import User
 from app.db.session import get_db
 from app.main import app
 from app.payment_methods import repository, router, service
@@ -54,6 +55,8 @@ def test_service_commits_after_adding_payment_method(monkeypatch) -> None:
         name="Visa", type="credit", closing_day=15, color="#123456"
     )
     payment_method = PaymentMethod(user_id=user_id, name="Visa", type="credit", closing_day=15, color="#123456")
+    db.get.return_value = User(id=user_id, plan="free")
+    db.execute.return_value.scalar_one.return_value = 1
     add_payment_method = Mock(return_value=payment_method)
     monkeypatch.setattr(repository, "add_payment_method", add_payment_method)
 
@@ -74,9 +77,7 @@ def test_service_commits_after_adding_payment_method(monkeypatch) -> None:
 def test_service_rolls_back_when_repository_fails(monkeypatch) -> None:
     """저장 중 오류가 나면 Service가 롤백하고 원래 오류를 전달한다."""
     db = Mock()
-    data = PaymentMethodCreate(
-        name="Visa", type="credit", closing_day=15, color="#123456"
-    )
+    data = PaymentMethodCreate(name="Debit", type="cash-like", color="#123456")
     monkeypatch.setattr(
         repository, "add_payment_method", Mock(side_effect=RuntimeError("DB error"))
     )
