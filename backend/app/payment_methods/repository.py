@@ -55,7 +55,7 @@ def update_payment_method_details(db: Session, payment_method: PaymentMethod, *,
     return payment_method
 
 
-def archive_payment_method(db: Session, payment_method: PaymentMethod, archived_at: datetime) -> None:
-    """과거 거래가 참조하는 결제수단 행을 보존하고 보관 시각만 기록한다."""
+def set_payment_method_archived_at(db: Session, payment_method: PaymentMethod, archived_at: datetime | None) -> None:
+    """카드 행과 과거 거래의 연결을 보존하고 보관 상태를 갱신한다."""
     payment_method.archived_at = archived_at
     db.flush()
