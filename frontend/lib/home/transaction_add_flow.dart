@@ -1,3 +1,5 @@
+// KO: 공통 추가 시트에서 스캔·수동 지출·수입 화면을 열고 회원 확인과 저장 후 갱신을 연결한다. | EN: Routes scan, manual expense, and income actions from the shared add sheet and coordinates member access and refresh after saving.
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

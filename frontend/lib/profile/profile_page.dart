@@ -1,3 +1,5 @@
+// KO: 회원·게스트 프로필을 조립하고 닉네임, 영수증 사용량, 알림 진입, 로그아웃 및 계정 삭제를 연결한다. | EN: Coordinates member and guest profiles, nickname edits, scan quota, notifications, sign-out, and account deletion.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';

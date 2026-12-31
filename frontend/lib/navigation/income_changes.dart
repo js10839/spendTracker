@@ -1,3 +1,5 @@
+// KO: 수입 저장이나 급여 확정 결과를 유지 중인 탭에 알려 수입 데이터를 새로고침하게 한다. | EN: Broadcasts saved income and paycheck confirmations so mounted tabs refresh their income data.
+
 import 'package:flutter/foundation.dart';
 
 /// 저장이 끝난 수입 변경을 유지 중인 탭에 알린다.

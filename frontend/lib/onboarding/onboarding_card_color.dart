@@ -1,3 +1,5 @@
+// KO: 온보딩에서 새 카드의 카드사별 기본 색상을 디자인 토큰으로 정해 저장용 HEX 값으로 변환한다. | EN: Selects new card colors from design tokens by issuer and returns the hex value for saving.
+
 import '../design_system/tokens.dart';
 
 /// 온보딩 카드사의 기본 색상을 공통 색상 토큰에서 선택한다.

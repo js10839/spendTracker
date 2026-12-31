@@ -1,3 +1,5 @@
+// KO: 카드 캘린더 설정을 소개하고 사용자가 카드 선택을 시작하거나 나중으로 미루는 경로를 연결한다. | EN: Introduces card calendar setup and handles starting card selection or deferring setup.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

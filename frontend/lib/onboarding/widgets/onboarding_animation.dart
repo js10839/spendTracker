@@ -1,3 +1,5 @@
+// KO: 온보딩 GIF를 표시하고 지정된 마지막 프레임에 도달하면 완료 콜백을 실행한다. | EN: Displays an onboarding GIF and calls back at the configured final frame.
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

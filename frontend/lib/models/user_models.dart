@@ -1,3 +1,5 @@
+// KO: 회원 초기화 결과, 프로필 정보, 영수증 스캔 한도와 초기화 시각을 담는 API 모델을 정의한다. | EN: Defines API models for member bootstrap, profile information, receipt quota, and the quota reset time.
+
 /// 서버가 계산한 현재 영수증 사용 가능 횟수와 초기화 시각이다.
 class ReceiptQuota {
   const ReceiptQuota({required this.remaining, required this.limit, required this.resetsAt});

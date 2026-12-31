@@ -1,4 +1,4 @@
-// 상단 캐러셀의 신용카드·Cash·Debit 카드 하단에 날짜 눈금과 Today 진행 표시를 그린다.
+// KO: 상단 캐러셀의 신용카드·Cash·Debit 카드 하단에 날짜 눈금과 Today 진행 표시를 그린다. | EN: Draws date ticks and the Today progress marker on credit, Cash, and Debit carousel cards.
 
 import 'package:flutter/material.dart';
 

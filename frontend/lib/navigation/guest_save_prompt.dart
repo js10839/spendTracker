@@ -1,3 +1,5 @@
+// KO: 회원 저장이 필요한 동작에서 게스트에게 가입을 안내하고 선택하면 로그인 화면을 연다. | EN: Prompts guests to sign in before a member-only save action and opens login when they accept.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

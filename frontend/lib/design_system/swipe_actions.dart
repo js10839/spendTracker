@@ -1,3 +1,5 @@
+// KO: 행의 좌우 드래그·정착·닫기와 여러 행 중 열린 액션을 조율하는 공용 스와이프 UI다. | EN: Provides swipeable rows, settles or closes revealed actions, and coordinates which row is open within a group.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

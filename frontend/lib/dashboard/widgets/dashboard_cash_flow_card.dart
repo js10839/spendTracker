@@ -1,4 +1,4 @@
-// All cards 하단의 Income vs. spending에서 수입·지출·순금액과 로딩·재시도 상태를 표시한다.
+// KO: All cards 하단의 Income vs. spending에서 수입·지출·순금액과 로딩·재시도 상태를 표시한다. | EN: Shows income, spending, and net totals, along with loading and retry states, in the All cards cash-flow section.
 
 import 'dart:math' as math;
 

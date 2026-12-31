@@ -1,3 +1,5 @@
+// KO: 온보딩용 수입 설정에서 반복 주기와 입금일을 선택하거나 건너뛸 수 있게 한다. | EN: Implements the onboarding income step for choosing or skipping a repeat frequency and payday.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

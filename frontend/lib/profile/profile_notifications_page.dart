@@ -1,3 +1,5 @@
+// KO: 현재 회원의 로컬 알림을 Today와 Earlier로 나눠 보여주고 전체 읽음 처리를 연결한다. | EN: Groups the signed-in user's local notifications into Today and Earlier and supports marking them all read.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

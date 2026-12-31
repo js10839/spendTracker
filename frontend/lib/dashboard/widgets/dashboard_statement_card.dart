@@ -1,4 +1,4 @@
-// 캐러셀의 개별 결제수단 카드를 조립한다. 신용카드는 명세서 사이클, Cash·Debit은 달력 월 기준으로 표시한다.
+// KO: 캐러셀의 개별 결제수단 카드를 조립한다. 신용카드는 명세서 사이클, Cash·Debit은 달력 월 기준으로 표시한다. | EN: Builds individual carousel cards using the statement cycle for credit cards and the calendar month for Cash and Debit.
 
 import 'package:flutter/material.dart';
 

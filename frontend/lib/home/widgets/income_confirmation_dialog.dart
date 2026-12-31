@@ -1,3 +1,5 @@
+// KO: 예정 급여 확인 모달에서 금액과 입금 정보를 보여주고 확정·다른 금액·보류 동작을 연결한다. | EN: Shows the planned paycheck amount and date and connects confirm, different-amount, and defer actions.
+
 import 'package:flutter/material.dart';
 
 import '../../models/income_models.dart';

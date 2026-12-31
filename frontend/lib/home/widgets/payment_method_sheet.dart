@@ -1,3 +1,5 @@
+// KO: 거래 폼에서 사용할 결제수단 목록과 색상 점을 표시하고 Done으로 선택을 확정한다. | EN: Shows payment methods and their color dots in the expense picker and commits the selection on Done.
+
 import 'package:flutter/material.dart';
 
 import '../../models/calendar_models.dart';

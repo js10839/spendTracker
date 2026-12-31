@@ -1,3 +1,5 @@
+// KO: 결제수단 추가·수정 폼에서 이름·색상·마감일을 편집하고 현재 사이클 조회와 카드 저장·삭제를 처리한다. | EN: Handles name, color, and closing-day fields, current cycle lookup, and saving or deleting cards.
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

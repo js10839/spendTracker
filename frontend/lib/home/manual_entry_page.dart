@@ -1,3 +1,5 @@
+// KO: 공용 영수증 편집기를 수동 지출 등록 화면으로 열고 입력한 거래의 저장을 연결한다. | EN: Uses the shared receipt editor for manual expense entry and delegates saving the entered transaction.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

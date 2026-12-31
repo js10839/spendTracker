@@ -1,3 +1,5 @@
+// KO: 버튼 근처에 짧은 안내를 띄울 때 사용하는 말풍선의 표면과 꼬리를 그린다. | EN: Draws the callout bubble and pointer for short hints anchored near controls.
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 

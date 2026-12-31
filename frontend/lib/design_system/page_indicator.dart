@@ -1,3 +1,5 @@
+// KO: 캐러셀 등에서 현재 위치와 전체 페이지 수를 읽기 전용 점으로 표시한다. | EN: Shows the current page and page count as non-interactive dots for carousels and other paged views.
+
 import 'package:flutter/material.dart';
 
 /// 현재 페이지의 위치를 터치 동작 없이 점으로 표시한다.

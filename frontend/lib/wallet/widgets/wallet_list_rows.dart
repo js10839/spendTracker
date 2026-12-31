@@ -1,3 +1,5 @@
+// KO: 지갑의 결제수단·수입 목록에서 사용하는 추가 행과 공용 아이콘 슬롯을 그린다. | EN: Provides the shared add row and icon swatch used by Wallet payment method and income lists.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/tokens.dart';

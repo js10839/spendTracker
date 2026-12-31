@@ -1,3 +1,5 @@
+// KO: 온보딩 단계의 기본 버튼과 선택적 보조 링크를 공통 간격과 배치로 표시한다. | EN: Provides consistent placement and spacing for onboarding primary actions and optional secondary links.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

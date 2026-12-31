@@ -1,3 +1,5 @@
+// KO: 시각과 타임존 대신 연·월·일을 보존하고 날짜 전용 값을 YYYY-MM-DD로 포맷하거나 검증해 파싱한다. | EN: Preserves year, month, and day across time zones and formats or validates date-only values in YYYY-MM-DD form.
+
 /// Calendar values are date-only UTC containers, never converted with toUtc().
 /// Copying year/month/day preserves the user's date across DST and time zones.
 DateTime calendarDate(DateTime value) =>

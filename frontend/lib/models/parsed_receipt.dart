@@ -1,3 +1,5 @@
+// KO: 영수증 파싱 API가 반환하는 가게, 거래 정보, 품목과 카테고리를 검토 화면에서 쓸 형태로 담는다. | EN: Represents the parsed merchant, transaction details, items, and categories returned for receipt review.
+
 import '../data/categories/category_lookup.dart';
 import 'manual_transaction.dart';
 

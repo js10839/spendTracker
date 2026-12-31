@@ -1,3 +1,5 @@
+// KO: 홈의 첫 달력 조회에서 범례와 선택 날짜 거래 요약 영역을 스켈레톤으로 표시한다. | EN: Shows placeholders for the Home calendar legend and selected-day summary during the initial load.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/tokens.dart';

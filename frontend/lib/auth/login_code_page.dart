@@ -1,3 +1,5 @@
+// KO: 이메일 OTP 입력·재발송·검증을 처리하고, 회원 초기화 결과에 따라 홈이나 가입 화면으로 이동한다. | EN: Handles email OTP entry, resend, and verification, then routes to Home or signup based on member bootstrap.
+
 import 'dart:async';
 import 'dart:math' as math;
 

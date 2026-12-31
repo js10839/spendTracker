@@ -1,3 +1,5 @@
+// KO: 회원·게스트 상단 정보와 회원 닉네임의 인라인 편집란, 알림 진입 아이콘을 표시한다. | EN: Renders the member or guest header, inline nickname editor, and notification entry point.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

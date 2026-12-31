@@ -1,4 +1,4 @@
-// Dashboard 탭 전체를 조립하고 선택한 결제수단과 기간, 데이터 로딩, 스크롤 상태를 관리한다.
+// KO: Dashboard 탭 전체를 조립하고 선택한 결제수단과 기간, 데이터 로딩, 스크롤 상태를 관리한다. | EN: Assembles the Dashboard tab and manages the selected payment method, date range, data loading, and scroll state.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

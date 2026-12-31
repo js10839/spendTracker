@@ -1,4 +1,4 @@
-// Spending 차트가 그릴 결제수단별 막대 순서·높이와 지출·환불 금액 축을 계산한다.
+// KO: Spending 차트가 그릴 결제수단별 막대 순서·높이와 지출·환불 금액 축을 계산한다. | EN: Prepares payment-method ordering, stacked bar heights, and an axis that accounts for both spending and refunds.
 
 import 'dart:math' as math;
 import 'dart:ui' show Color;

@@ -1,4 +1,4 @@
-// 대시보드 하단에서 분석 카드를 배치한다. Spending과 Category breakdown은 항상, By card와 Income vs. spending은 All cards에서 표시한다.
+// KO: 대시보드 하단에서 분석 카드를 배치한다. Spending과 Category breakdown은 항상, By card와 Income vs. spending은 All cards에서 표시한다. | EN: Assembles the Dashboard analytics cards. Spending and Category breakdown appear for every selection, while By card and Income vs. spending appear under All cards.
 
 import 'package:flutter/material.dart';
 

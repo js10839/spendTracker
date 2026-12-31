@@ -1,3 +1,5 @@
+// KO: 예정 수입 조회·변경·삭제와 회차 확정, 실제 수입 등록을 가계부 API에 연결한다. | EN: Calls ledger APIs to list, update, delete, and confirm planned income and create received income records.
+
 import '../../api/api_client.dart';
 import '../../core/date_only.dart';
 import '../../models/income_models.dart';

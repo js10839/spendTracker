@@ -1,3 +1,5 @@
+// KO: 공용 버튼·입력란·칩·토글·토스트 등 기본 UI를 정의하고 분리된 디자인 컴포넌트를 내보낸다. | EN: Defines shared controls such as buttons, inputs, chips, toggles, and toasts and re-exports other design components.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';

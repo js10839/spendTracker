@@ -1,4 +1,4 @@
-// 대시보드 상단 보라색 영역의 이번 달 총지출, 카드 캐러셀, 페이지 표시 점과 로딩 상태를 조립한다.
+// KO: 대시보드 상단 보라색 영역의 이번 달 총지출, 카드 캐러셀, 페이지 표시 점과 로딩 상태를 조립한다. | EN: Assembles the Dashboard header with the current month's spending total, card carousel, page dots, and loading placeholders.
 
 import 'package:flutter/material.dart';
 

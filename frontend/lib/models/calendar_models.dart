@@ -1,3 +1,5 @@
+// KO: 달력 API 응답의 기간·날짜·거래·수입·결제수단 타입과 달력 그리드에 쓸 날짜 범위를 정의한다. | EN: Defines API calendar periods, days, transactions, income, payment methods, and the date window used for grid layout.
+
 import '../core/date_only.dart';
 
 /// Server-supplied bounds; this class only supports local display/grid layout.

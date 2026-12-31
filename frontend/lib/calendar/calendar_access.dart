@@ -1,3 +1,5 @@
+// KO: 가계부를 확인해 달력 컨트롤러를 초기화하고, 카드 사이클 조회와 거래·수입 요청을 각 저장소에 연결한다. | EN: Resolves the ledger, initializes the calendar controller, and connects card cycle, transaction, and income operations to their data sources.
+
 import '../data/ledgers/ledger_repository.dart';
 import '../data/categories/category_repository.dart';
 import '../data/transactions/transaction_repository.dart';

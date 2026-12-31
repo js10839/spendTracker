@@ -1,3 +1,5 @@
+// KO: 거래 품목의 카테고리 이름을 서버 ID로 바꾸며, 이전 이름과 표시용 별칭도 찾아본다. | EN: Resolves item category labels to server IDs, including legacy names and display aliases.
+
 /// 실제 서버 이름을 먼저 쓰고, 이름이 없을 때만 이전 이름과 표시 별칭을 찾는다.
 String? categoryIdForName(Map<String, String> categories, String name) {
   final exactName = name.trim().toLowerCase();

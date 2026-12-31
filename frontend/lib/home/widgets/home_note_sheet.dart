@@ -1,3 +1,5 @@
+// KO: 개별 거래 메모를 작성하거나 수정하는 시트를 열고 확정한 텍스트를 돌려준다. | EN: Presents the transaction note editor and returns the confirmed note text.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/tokens.dart';

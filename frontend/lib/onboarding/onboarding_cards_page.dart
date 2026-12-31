@@ -1,3 +1,5 @@
+// KO: 온보딩에서 정해진 카드사나 직접 입력한 카드를 선택하게 하고 마감일 설정 또는 건너뛰기로 연결한다. | EN: Collects issuer or custom cards during onboarding and routes to closing-day setup or the skip path.
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 

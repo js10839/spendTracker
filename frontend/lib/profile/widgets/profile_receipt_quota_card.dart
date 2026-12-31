@@ -1,3 +1,5 @@
+// KO: 영수증 스캔 잔여량·한도·초기화 날짜와 진행 바를 표시하고 첫 로딩과 재시도 상태를 그린다. | EN: Displays remaining scans, the quota limit, reset date, and progress bar, along with initial loading and retry states.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/tokens.dart';

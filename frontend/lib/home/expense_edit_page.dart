@@ -1,3 +1,5 @@
+// KO: 기존 거래 값을 공용 영수증 편집기에 채우고, 수정 저장 결과를 호출한 홈 화면에 전달한다. | EN: Prefills the shared receipt editor with an existing expense and reports the save result to Home.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

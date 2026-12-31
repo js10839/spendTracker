@@ -1,3 +1,5 @@
+// KO: 하단 탭 아이콘·라벨, 선택 상태, 가운데 추가 버튼을 렌더링하는 공용 내비게이션 바다. | EN: Renders shared bottom navigation, including tab icons, labels, selection, and the center add button.
+
 import 'package:flutter/material.dart';
 
 import 'app_icon.dart';

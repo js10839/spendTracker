@@ -1,3 +1,5 @@
+// KO: 수입 유형·금액·출처·입금일·반복 일정을 입력받고 수입 등록 또는 예정 급여 수정·삭제를 처리한다. | EN: Handles income type, amount, source, date, and recurrence fields for new income and editing or deleting a planned paycheck.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 

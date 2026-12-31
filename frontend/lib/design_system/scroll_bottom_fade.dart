@@ -1,3 +1,5 @@
+// KO: 고정 하단 버튼 근처에 스크롤 내용이 더 남아 있을 때만 그라데이션을 표시한다. | EN: Shows a bottom-edge gradient near fixed actions when more scroll content remains.
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 

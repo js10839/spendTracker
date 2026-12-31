@@ -1,3 +1,5 @@
+// KO: OTP 검증 중 코드 칸 위로 움직이는 스캔 라인과 그라데이션을 그린다. | EN: Renders the moving scan line and gradient across OTP cells during verification.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

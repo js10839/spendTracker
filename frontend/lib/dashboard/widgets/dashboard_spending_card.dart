@@ -1,4 +1,4 @@
-// 대시보드 하단의 Spending 카드 제목, 날짜 선택 상태, 지출이 없는 경우의 표시를 관리한다.
+// KO: 대시보드 하단의 Spending 카드 제목, 날짜 선택 상태, 지출이 없는 경우의 표시를 관리한다. | EN: Manages the Spending card header, selected day, and empty state, and passes data to the chart.
 
 import 'package:flutter/material.dart';
 

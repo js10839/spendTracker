@@ -1,3 +1,5 @@
+// KO: Supabase 이메일 OTP 발송·검증, 세션 확인·갱신, 로그아웃을 인증 인터페이스 뒤에서 처리한다. | EN: Wraps Supabase email OTP, session checks and refresh, and sign-out behind the app's auth interface.
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 인증번호가 유효하지 않거나 만료된 상태다.

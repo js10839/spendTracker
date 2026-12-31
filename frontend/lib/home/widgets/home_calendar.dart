@@ -1,3 +1,5 @@
+// KO: 홈 달력 셀을 Simple·Detail 모드로 그리며 금액, 결제수단 점, 마감일과 선택 상태를 표시한다. | EN: Renders Home day cells in Simple and Detail modes, including amounts, payment dots, closing dates, and selection.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

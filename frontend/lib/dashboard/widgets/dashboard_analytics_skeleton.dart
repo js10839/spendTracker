@@ -1,4 +1,4 @@
-// 대시보드 하단의 최초 로딩에서 Spending과 All cards의 By card 자리를 스켈레톤으로 표시한다.
+// KO: 대시보드 하단의 최초 로딩에서 Spending과 All cards의 By card 자리를 스켈레톤으로 표시한다. | EN: Shows initial-loading skeletons for the Spending card and, under All cards, the By card section.
 
 import 'package:flutter/material.dart';
 

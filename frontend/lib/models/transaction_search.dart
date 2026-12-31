@@ -1,3 +1,5 @@
+// KO: 거래 검색 API의 일치 날짜와 품목·일치 필드, 개수·금액 집계를 모델로 담는다. | EN: Models matched dates, items, matched fields, counts, and amounts returned by transaction search.
+
 import '../core/date_only.dart';
 
 /// 서버 검색 결과의 품목과 일치한 필드다.

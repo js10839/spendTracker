@@ -1,3 +1,5 @@
+// KO: 달력 거래를 홈 표시 모델 또는 편집 폼 초안으로 바꾸고 결제수단·카테고리·품목 ID를 연결한다. | EN: Maps calendar transactions to Home display rows or edit drafts, resolving payment methods and categories and preserving item IDs.
+
 import 'package:flutter/material.dart';
 
 import '../models/calendar_models.dart';

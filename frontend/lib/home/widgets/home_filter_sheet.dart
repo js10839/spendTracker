@@ -1,3 +1,5 @@
+// KO: 홈 달력의 전체·결제수단별 필터를 표시하고 선택한 옵션을 확정한다. | EN: Shows the Home calendar's All and individual payment-method filters and returns the confirmed selection.
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 

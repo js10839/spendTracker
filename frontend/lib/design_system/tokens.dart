@@ -1,3 +1,5 @@
+// KO: 디자인에서 공유하는 색상·간격·모서리·그림자와 카드 브랜드 색상 토큰을 정의한다. | EN: Defines shared colors, spacing, radii, shadows, and card brand colors from the design system.
+
 import 'package:flutter/material.dart';
 
 /// Figma Spacing의 xs부터 5xl까지 9단계를 정의한다.

@@ -1,4 +1,4 @@
-// 상단 캐러셀 카드의 공통 틀을 정의한다. 카드 높이, 이름과 남은 일수, 금액, 하단 영역의 배치를 맡는다.
+// KO: 상단 캐러셀 카드의 공통 틀을 정의한다. 카드 높이, 이름과 남은 일수, 금액, 하단 영역의 배치를 맡는다. | EN: Defines the shared carousel card height and layout for its title, days remaining, amount, and bottom content.
 
 import 'dart:math' as math;
 

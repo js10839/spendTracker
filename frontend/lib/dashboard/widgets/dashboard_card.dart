@@ -1,4 +1,4 @@
-// 대시보드 하단 분석 카드의 공통 여백·테두리와 Spending·Breakdown의 상세 버튼을 정의한다.
+// KO: 대시보드 하단 분석 카드의 공통 여백·테두리와 Spending·Breakdown의 상세 버튼을 정의한다. | EN: Defines the analytics card padding and border and the details button shared by Spending and Breakdown.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';

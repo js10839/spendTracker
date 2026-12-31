@@ -1,3 +1,5 @@
+// KO: 공용 SVG 아이콘의 이름·크기·색상과 삭제 아이콘 변형을 정의하고 에셋을 렌더링한다. | EN: Defines and renders shared SVG icons with named assets, sizes, colors, and trash icon variants.
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 

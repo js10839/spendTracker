@@ -1,4 +1,4 @@
-// 캐러셀 첫 장인 All cards의 이번 달·지난달 비교와 명세서 요약이 없는 카드의 기본 정보를 표시한다.
+// KO: 캐러셀 첫 장인 All cards의 이번 달·지난달 비교와 명세서 요약이 없는 카드의 기본 정보를 표시한다. | EN: Shows month-over-month spending on the All cards carousel page and fallback information when a card has no statement summary.
 
 import 'package:flutter/material.dart';
 

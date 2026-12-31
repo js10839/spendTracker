@@ -1,3 +1,5 @@
+// KO: 영수증 촬영용 카메라 생명주기와 플래시·셔터·갤러리 동작, 스캔 잔여량에 따른 입력 제한을 관리한다. | EN: Manages the receipt camera lifecycle, flash, shutter, and gallery and applies controls based on the remaining scan quota.
+
 import 'dart:async';
 import 'dart:io';
 

@@ -1,3 +1,5 @@
+// KO: 인증된 이메일을 표시하고 닉네임 추천·수정과 약관 동의를 처리한 뒤 가입 정보를 저장한다. | EN: Shows the verified email, handles nickname suggestions and edits, and saves signup details after consent.
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';

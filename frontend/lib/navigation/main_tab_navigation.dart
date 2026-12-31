@@ -1,3 +1,5 @@
+// KO: 하단 탭 선택을 화면 전환으로 전달하고 가운데 추가 버튼에서 공통 거래 등록 흐름을 연다. | EN: Connects bottom navigation taps to tab routing and opens the shared transaction add flow from the center button.
+
 import 'package:flutter/material.dart';
 
 import '../design_system/bottom_navigation.dart';

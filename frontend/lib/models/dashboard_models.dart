@@ -1,4 +1,4 @@
-// 대시보드 상단의 카드 명세서·월간 비교와 하단 차트에 전달하는 집계 데이터 타입을 정의한다.
+// KO: 대시보드 상단의 카드 명세서·월간 비교와 하단 차트에 전달하는 집계 데이터 타입을 정의한다. | EN: Defines statement, monthly comparison, and aggregate data models shared by Dashboard headers and charts.
 
 import 'dart:ui' show Color;
 

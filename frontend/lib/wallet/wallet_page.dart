@@ -1,3 +1,5 @@
+// KO: 결제수단과 예정 수입을 조회해 목록을 조립하고, 추가·수정 화면을 열며 저장이나 삭제 후 탭 갱신을 연결한다. | EN: Loads payment methods and planned income, assembles the Wallet lists, opens add and edit screens, and refreshes tabs after saves or deletions.
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';

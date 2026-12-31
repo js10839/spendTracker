@@ -1,3 +1,5 @@
+// KO: 지갑 결제수단의 이름·색상·마감일을 표시하고 추가와 편집을 연결하며 기본 Cash는 편집에서 제외한다. | EN: Shows wallet method names, colors, and closing days, connects add and edit callbacks, and keeps built-in Cash read-only.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/tokens.dart';

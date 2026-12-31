@@ -1,3 +1,5 @@
+// KO: 계정별 로컬 알림 내역을 저장하고 예약 시각이 지난 항목의 표시와 읽음 상태를 관리한다. | EN: Persists per-account local notification history and manages visibility and read status for due entries.
+
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';

@@ -1,3 +1,5 @@
+// KO: 카드·수입 삭제 확인 모달을 열고 전달받은 삭제 요청의 진행·실패·성공 상태를 처리한다. | EN: Presents the shared card and income deletion dialog and handles progress, failure, and success for the supplied action.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

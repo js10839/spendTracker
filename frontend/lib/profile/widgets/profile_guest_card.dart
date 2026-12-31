@@ -1,3 +1,5 @@
+// KO: 게스트 프로필에서 회원가입 혜택을 안내하고 가입과 로그인 버튼을 표시한다. | EN: Shows signup benefits and account creation and sign-in actions in the guest profile.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

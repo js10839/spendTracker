@@ -1,3 +1,5 @@
+// KO: 예정 수입의 유형·입금일·금액과 빈 상태·재시도를 표시하고 수입 추가 또는 급여 편집을 연결한다. | EN: Shows upcoming income types, dates, amounts, empty and retry states, and opens income addition or paycheck editing via callbacks.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

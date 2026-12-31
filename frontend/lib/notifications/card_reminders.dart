@@ -1,3 +1,5 @@
+// KO: 카드 마감일과 권한을 기준으로 로컬 알림을 예약·취소하고 알림 탭에서 선택할 카드를 전달한다. | EN: Schedules or cancels local reminders based on closing dates and permissions and exposes the tapped card for navigation.
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';

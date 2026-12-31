@@ -1,3 +1,5 @@
+// KO: 현재 회원이 접근할 수 있는 가계부를 서버에서 조회하고 Ledger 모델로 변환한다. | EN: Fetches the ledgers accessible to the signed-in user and decodes them as Ledger models.
+
 import '../../api/api_client.dart';
 import '../../models/ledger.dart';
 

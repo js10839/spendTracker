@@ -1,3 +1,5 @@
+// KO: 지갑 결제수단의 ID·이름·유형·색상·마감일과 기본 Cash 식별 규칙을 정의한다. | EN: Defines wallet payment-method IDs, names, types, colors, closing days, and how built-in Cash is identified.
+
 /// 수정 후 서버가 반환하는 지갑 결제수단이다.
 class PaymentMethod {
   const PaymentMethod({required this.id, required this.name, required this.type, required this.color, this.closingDay});

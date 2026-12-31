@@ -1,3 +1,5 @@
+// KO: 수동·영수증 거래 저장에 쓰는 거래와 품목 데이터를 정의하고 금액은 정수 센트로 보관한다. | EN: Defines expense and item data for manual and receipt-based saves, storing money in integer cents.
+
 import '../core/date_only.dart';
 
 /// 수동 입력과 영수증 수정 폼의 확정된 값. 금액은 센트로 보관한다.

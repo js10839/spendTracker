@@ -1,3 +1,5 @@
+// KO: 카드 색상 팔레트와 선택 표시를 그리고 선택한 색을 상위 폼에 전달한다. | EN: Renders the card color palette and selection indicator and returns the chosen color to the form.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

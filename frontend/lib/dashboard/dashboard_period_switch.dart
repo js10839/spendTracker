@@ -1,4 +1,4 @@
-// 캐러셀 아래 보라색 기간 선택 바를 그린다. 달력 월 또는 카드 명세서 사이클을 표시하고 이전·다음 기간으로 이동한다.
+// KO: 캐러셀 아래 보라색 기간 선택 바를 그린다. 달력 월 또는 카드 명세서 사이클을 표시하고 이전·다음 기간으로 이동한다. | EN: Renders the purple period control beneath the carousel, showing the calendar month or statement cycle and paging to adjacent periods.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';

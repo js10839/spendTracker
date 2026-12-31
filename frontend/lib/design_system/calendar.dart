@@ -1,3 +1,5 @@
+// KO: 월간 달력의 요일 머리글과 날짜 그리드를 배치하고 화면마다 날짜 셀을 구성할 수 있게 한다. | EN: Lays out weekday headers and a monthly date grid with a caller-supplied day cell builder.
+
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';

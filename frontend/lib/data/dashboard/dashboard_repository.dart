@@ -1,4 +1,4 @@
-// Dashboard 탭에 필요한 가계부 집계, 결제수단 목록, 카드 사이클, 확정 수입을 조회해 화면 모델로 변환한다.
+// KO: Dashboard 탭에 필요한 가계부 집계, 결제수단 목록, 카드 사이클, 확정 수입을 조회해 화면 모델로 변환한다. | EN: Loads ledger totals, payment methods, card cycles, and confirmed income and maps them to Dashboard models.
 
 import '../../api/api_client.dart';
 import '../../core/date_only.dart';

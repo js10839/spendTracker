@@ -1,3 +1,5 @@
+// KO: 카테고리 이름을 공용 카테고리 타입과 아이콘으로 연결해 거래 품목에 표시한다. | EN: Maps category labels to shared category types and icons for transaction items.
+
 import 'package:flutter/material.dart';
 
 import 'app_icon.dart';

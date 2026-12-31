@@ -1,3 +1,5 @@
+// KO: 삭제할 지출의 정보를 확인시키고 삭제 요청 중·실패·완료 상태를 모달에 표시한다. | EN: Shows the expense being deleted and handles submission, failure, and completion in the confirmation dialog.
+
 import 'package:flutter/material.dart';
 
 import '../../design_system/components.dart';

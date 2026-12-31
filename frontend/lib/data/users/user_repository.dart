@@ -1,3 +1,5 @@
+// KO: 회원 초기화·가입 완료, 프로필과 영수증 사용량 조회, 닉네임 수정, 계정 삭제 API를 제공한다. | EN: Connects member bootstrap, onboarding completion, profile and scan quota reads, nickname updates, and account deletion.
+
 import '../../core/api_client.dart';
 import '../../models/user_models.dart';
 
