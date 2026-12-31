@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:spending_tracker/api/api_client.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/calendar/calendar_dates.dart';
 import 'package:spending_tracker/calendar/http_calendar_data_source.dart';
+import 'package:spending_tracker/core/api_client.dart' as legacy;
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/data/payment_methods/payment_method_repository.dart';
 import 'package:spending_tracker/design_system/color_picker.dart';
@@ -15,6 +17,8 @@ import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/design_system/date_picker_sheet.dart';
 import 'package:spending_tracker/design_system/scroll_bottom_fade.dart';
 import 'package:spending_tracker/models/payment_method.dart';
+import 'package:spending_tracker/navigation/income_changes.dart';
+import 'package:spending_tracker/navigation/wallet_changes.dart';
 import 'package:spending_tracker/wallet/income_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';
 
@@ -90,6 +94,7 @@ void main() {
     await tester.tap(find.text('Chase'));
     await tester.pumpAndSettle();
     expect(find.text('Edit a card'), findsOneWidget);
+    expect(find.byTooltip('Delete card'), findsOneWidget);
     final fade = find.byType(AppScrollBottomFade);
     expect(fade, findsOneWidget);
     final typeToggle = find.byType(AppSegmentedControl);
@@ -155,6 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add to wallet'));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete card'), findsNothing);
     final fade = find.byType(AppScrollBottomFade);
     expect(fade, findsOneWidget);
 
@@ -256,6 +262,7 @@ void main() {
     final expected = received.add(const Duration(days: 1));
     await tester.tap(find.text('Add income'));
     await tester.pumpAndSettle();
+    expect(find.byTooltip('Delete income'), findsNothing);
     expect(find.text('Refund'), findsNothing);
     await tester.enterText(find.byType(TextField), '2400.00');
     await tester.tap(find.text('From'));
@@ -338,6 +345,8 @@ void main() {
     final oldWallet = PaymentMethodRepository.instance;
     final oldCalendar = CalendarAccess.instance;
     final updates = <Map<String, dynamic>>[];
+    var deleted = false;
+    var deleteRequests = 0;
     final plan = <String, Object?>{
       'id': 'salary',
       'income_type': 'paycheck',
@@ -351,10 +360,18 @@ void main() {
     final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => 'token', client: MockClient((request) async {
       if (request.url.path == '/ledgers') return http.Response('[{"id":"ledger","name":"Personal"}]', 200);
       if (request.method == 'GET' && request.url.path == '/ledgers/ledger/income-plans') {
-        return http.Response(jsonEncode([plan]), 200);
+        return http.Response(jsonEncode(deleted ? [] : [plan]), 200);
+      }
+      expect(request.url.path, '/ledgers/ledger/income-plans/salary');
+      if (request.method == 'DELETE') {
+        expect(request.headers['Authorization'], 'Bearer token');
+        deleteRequests++;
+        // 첫 요청의 삭제는 처리됐지만 실패 응답을 받은 상황을 재현한다.
+        if (deleted) return http.Response('{}', 404);
+        deleted = true;
+        return http.Response('{}', 503);
       }
       expect(request.method, 'PUT');
-      expect(request.url.path, '/ledgers/ledger/income-plans/salary');
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       updates.add(body);
       if (updates.length == 1) return http.Response('{}', 503);
@@ -437,7 +454,113 @@ void main() {
     await tester.pumpAndSettle();
     expect(updates.last['frequency'], 'once');
     expect(updates.last['expected_date'], '2027-01-01');
+    final revision = incomeRevision.value;
+    await tester.tap(find.text('Paycheck'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete income'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this income?'), findsOneWidget);
+    expect(find.text(r'Acme Inc. +$2,450.50'), findsOneWidget);
+    expect(find.text('Future paydays will stop. Past paychecks stay in your history.'), findsOneWidget);
+    expect(deleted, isFalse);
+    await tester.tap(find.text('Yes, delete'));
+    await tester.pumpAndSettle();
+    expect(deleted, isTrue);
+    expect(incomeRevision.value, revision);
+    expect(find.text('Unable to delete this income. Please try again.'), findsOneWidget);
+    await tester.tap(find.text('Yes, delete'));
+    await tester.pumpAndSettle();
+    expect(deleteRequests, 2);
+    expect(incomeRevision.value, revision + 1);
+    expect(find.text('No upcoming income'), findsOneWidget);
+    expect(find.text('Edit an income'), findsNothing);
     expect(calendarSource.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+
+  testWidgets('카드 삭제는 취소와 실패 시 지갑을 유지하고 성공한 후 갱신한다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final old = PaymentMethodRepository.instance;
+    const walletPath = '/users/me/payment-methods';
+    final successfulDelete = Completer<http.Response>();
+    var deleteCalls = 0;
+    var archived = false;
+    final api = legacy.ApiClient(
+      baseUri: Uri.parse('https://example.com'),
+      accessToken: () => 'token',
+      client: MockClient((request) async {
+        if (request.method == 'GET' && request.url.path == walletPath) {
+          return http.Response(jsonEncode([
+            if (!archived)
+              {'id': 'debit', 'name': 'Everyday Debit', 'type': 'cash-like', 'color': '#5AD4FC'},
+            {'id': 'cash', 'name': 'Cash', 'type': 'cash-like', 'color': '#FCA05A'},
+          ]), 200);
+        }
+        expect(request.method, 'DELETE');
+        expect(request.url.path, '$walletPath/debit');
+        expect(request.headers['Authorization'], 'Bearer token');
+        deleteCalls++;
+        if (deleteCalls == 1) return http.Response('{}', 503);
+        final response = await successfulDelete.future;
+        archived = true;
+        return response;
+      }),
+    );
+    PaymentMethodRepository.instance = ApiPaymentMethodRepository(api);
+    addTearDown(() {
+      PaymentMethodRepository.instance = old;
+      api.shared.close();
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash'));
+    await tester.pumpAndSettle();
+    final delete = find.byTooltip('Delete card');
+    expect(delete, findsNothing);
+    final revision = walletRevision.value;
+    await tester.tap(find.text('Everyday Debit'));
+    await tester.pumpAndSettle();
+    expect(delete, findsOneWidget);
+    final trash = find.descendant(of: delete, matching: find.byType(AppTrashIcon));
+    expect(tester.getSize(trash), const Size(16, 17));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this card?'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AppMessageDialog), matching: find.text('Everyday Debit')),
+      findsOneWidget,
+    );
+    expect(find.byType(AppDestructiveWarningBadge), findsOneWidget);
+    await tester.tap(find.text('No, keep it'));
+    await tester.pumpAndSettle();
+    expect(deleteCalls, 0);
+    expect(walletRevision.value, revision);
+    expect(find.text('Edit a card'), findsOneWidget);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes, delete'));
+    await tester.pumpAndSettle();
+    expect(deleteCalls, 1);
+    expect(walletRevision.value, revision);
+    expect(find.text('Unable to delete this card. Please try again.'), findsOneWidget);
+    await tester.tap(find.text('Yes, delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deleting…'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Deleting…'), findsOneWidget);
+    expect(deleteCalls, 2);
+    successfulDelete.complete(http.Response('', 204));
+    await tester.pumpAndSettle();
+    expect(walletRevision.value, revision + 1);
+    expect(find.text('Wallet'), findsWidgets);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Everyday Debit'), findsNothing);
+    expect(find.text('Edit a card'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -472,6 +595,9 @@ class _OrderedWalletRepository extends _WalletRepository {
 }
 
 class _WalletRepository implements PaymentMethodRepository {
+  @override
+  Future<void> archivePaymentMethod(String paymentMethodId) => throw UnimplementedError();
+
   PaymentMethod method = const PaymentMethod(id: 'id', name: 'Chase', type: 'credit', closingDay: 5, color: '#5A8BFC');
   int listCount = 0;
   String? savedName;

@@ -226,11 +226,13 @@ class CalendarPeriod {
     required this.nextAnchorDate,
     required List<CalendarPaymentMethod> paymentMethods,
     required List<CalendarPaymentMethod> cards,
+    List<CalendarPaymentMethod> archivedPaymentMethods = const [],
     required List<CalendarDay> days,
     required this.mode,
     this.paymentMethodId,
   }) : paymentMethods = List.unmodifiable(paymentMethods),
        cards = List.unmodifiable(cards),
+       archivedPaymentMethods = List.unmodifiable(archivedPaymentMethods),
        days = Map.unmodifiable({for (final day in days) day.date: day});
 
   factory CalendarPeriod.fromJson(Map<String, dynamic> json) => CalendarPeriod(
@@ -248,6 +250,10 @@ class CalendarPeriod {
       CalendarPaymentMethod.fromJson,
     ),
     cards: _objects(json['cards'], CalendarPaymentMethod.fromJson),
+    archivedPaymentMethods: _objects(
+      json['archived_payment_methods'] ?? const [],
+      CalendarPaymentMethod.fromJson,
+    ),
     days: _objects(json['days'], CalendarDay.fromJson),
     mode: json['mode'] as String,
     paymentMethodId: json['payment_method_id'] as String?,
@@ -260,6 +266,7 @@ class CalendarPeriod {
   final String? paymentMethodId;
   final List<CalendarPaymentMethod> paymentMethods;
   final List<CalendarPaymentMethod> cards;
+  final List<CalendarPaymentMethod> archivedPaymentMethods;
   final Map<DateTime, CalendarDay> days;
 }
 

@@ -10,6 +10,7 @@ import 'package:spending_tracker/calendar/calendar.dart';
 import 'package:spending_tracker/calendar/calendar_access.dart';
 import 'package:spending_tracker/data/ledgers/ledger_repository.dart';
 import 'package:spending_tracker/design_system/components.dart' show AppButton, AppDestructiveWarningBadge;
+import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/home/home_page.dart';
 
 import 'support/calendar_fixtures.dart';
@@ -55,7 +56,8 @@ void main() {
     expect(find.text('You can undo this right after deleting.'), findsOneWidget);
     final badge = find.byType(AppDestructiveWarningBadge);
     final iconBackground = find.descendant(of: badge, matching: find.byType(CircleAvatar));
-    expect(tester.widget<CircleAvatar>(iconBackground).backgroundColor, Colors.transparent);
+    expect(tester.getSize(badge), const Size.square(56));
+    expect(tester.widget<CircleAvatar>(iconBackground).backgroundColor, AppTokens.surface);
     final cancel = find.widgetWithText(AppButton, 'No, keep it');
     final delete = find.widgetWithText(AppButton, 'Yes, delete');
     expect(tester.getSize(delete), const Size(298, 56));

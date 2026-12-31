@@ -22,6 +22,8 @@ import '../models/income_models.dart';
 import '../models/payment_method.dart';
 import '../notifications/card_reminders.dart';
 import 'income_form_page.dart';
+import 'widgets/wallet_delete_button.dart';
+import 'widgets/wallet_delete_dialog.dart';
 
 /// 사용자 지갑의 결제수단을 표시한다.
 class WalletPage extends StatefulWidget {
@@ -43,8 +45,8 @@ class _WalletPageState extends State<WalletPage> {
   /// 각 그룹의 추가 순서는 유지하고 기본 Cash는 마지막에 표시한다.
   List<PaymentMethod> get _orderedMethods => [
     ..._methods!.where((method) => method.type == 'credit'),
-    ..._methods!.where((method) => method.type == 'cash-like' && method.name.trim().toLowerCase() != 'cash'),
-    ..._methods!.where((method) => method.type == 'cash-like' && method.name.trim().toLowerCase() == 'cash'),
+    ..._methods!.where((method) => method.type == 'cash-like' && !method.isBuiltInCash),
+    ..._methods!.where((method) => method.isBuiltInCash),
   ];
 
   @override
@@ -110,6 +112,11 @@ class _WalletPageState extends State<WalletPage> {
                 if (access == null) throw StateError('Income API is not configured');
                 final ledger = _incomeLedgerId ?? await access.loadLedgerId();
                 await access.updatePaycheckPlan(ledger, paycheck.id, input);
+              },
+              onDeletePlan: () async {
+                if (access == null) throw StateError('Income API is not configured');
+                final ledger = _incomeLedgerId ?? await access.loadLedgerId();
+                await access.deleteIncomePlan(ledger, paycheck.id);
               },
             ),
     ));
@@ -209,10 +216,10 @@ class _WalletPageState extends State<WalletPage> {
       await showGuestSavePrompt(context);
       return;
     }
-    final result = await Navigator.of(context, rootNavigator: true).push<PaymentMethod>(
+    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute(builder: (_) => _WalletForm(method: method)),
     );
-    if (!mounted || result == null) return;
+    if (!mounted || changed != true) return;
     _changed = true;
     notifyWalletChanged();
   }
@@ -278,11 +285,7 @@ class _WalletPageState extends State<WalletPage> {
                         children: [
                             for (final method in _orderedMethods)
                             InkWell(
-                              onTap:
-                                  method.name.toLowerCase() == 'cash' &&
-                                      method.type == 'cash-like'
-                                  ? null
-                                  : () => _edit(method),
+                              onTap: method.isBuiltInCash ? null : () => _edit(method),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 12,
@@ -467,9 +470,8 @@ class _WalletFormState extends State<_WalletForm> {
     final color =
         '#${_selectedColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}';
     try {
-      PaymentMethod result;
       if (widget.method != null) {
-        result = await PaymentMethodRepository.instance.updatePaymentMethod(
+        await PaymentMethodRepository.instance.updatePaymentMethod(
           paymentMethodId: widget.method!.id,
           name: name,
           closingDay: _credit ? _day : null,
@@ -488,16 +490,8 @@ class _WalletFormState extends State<_WalletForm> {
             color: color,
           );
         }
-        result = PaymentMethod(
-          id: '',
-          name: name,
-          type: _credit ? 'credit' : 'cash-like',
-          closingDay: _credit ? _day : null,
-          color: color,
-        );
       }
-      unawaited(CardReminders.instance.sync().catchError((Object _) {}));
-      if (mounted) Navigator.of(context).pop(result);
+      _finishChange();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -506,6 +500,27 @@ class _WalletFormState extends State<_WalletForm> {
         });
       }
     }
+  }
+
+  /// 저장된 카드만 삭제하고 성공한 경우 지갑 목록으로 돌아간다.
+  Future<void> _confirmDelete(PaymentMethod method) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final deleted = await showWalletDeleteDialog(
+      context,
+      title: 'Delete this card?',
+      summary: method.name,
+      cardColor: _color(method.color),
+      description: 'It’ll be removed from your wallet and calendar. Past expenses stay in your history.',
+      failureMessage: 'Unable to delete this card. Please try again.',
+      onDelete: () => PaymentMethodRepository.instance.archivePaymentMethod(method.id),
+    );
+    if (deleted == true) _finishChange();
+  }
+
+  /// 성공한 카드 변경은 마감 알림과 지갑 목록에 전달한다.
+  void _finishChange() {
+    unawaited(CardReminders.instance.sync().catchError((Object _) {}));
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   /// 카드 종류별 배치에 같은 저장 버튼을 사용한다.
@@ -529,20 +544,29 @@ class _WalletFormState extends State<_WalletForm> {
             children: [
               SizedBox(
                 height: 44,
-                child: Row(
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    Expanded(
-                      child: Text(
-                        widget.method == null ? 'Add to wallet' : 'Edit a card',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.bodyLargeStrong,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.chevron_left),
                       ),
                     ),
-                    const SizedBox(width: 48),
+                    Text(
+                      widget.method == null ? 'Add to wallet' : 'Edit a card',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyLargeStrong,
+                    ),
+                    if (widget.method case final method? when !method.isBuiltInCash)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: WalletDeleteButton(
+                          label: 'Delete card',
+                          onPressed: _saving ? null : () => _confirmDelete(method),
+                        ),
+                      ),
                   ],
                 ),
               ),

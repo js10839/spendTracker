@@ -142,6 +142,34 @@ void main() {
     },
   );
 
+  test('wallet refresh clears an archived filter and keeps historical method details', () async {
+    var archived = false;
+    source.loader = (request) async {
+      final data = calendarJson(card: request.paymentMethodId);
+      if (archived) {
+        final active = data['payment_methods'] as List<Map<String, Object?>>;
+        data['archived_payment_methods'] = [active.removeAt(0)];
+        data['cards'] = <Object>[];
+      }
+      return CalendarPeriod.fromJson(data);
+    };
+
+    await controller.refresh();
+    await controller.selectCard('chase');
+    await controller.refresh();
+    expect(controller.state.selectedCardId, 'chase');
+
+    archived = true;
+    await controller.refresh();
+    expect(controller.state.selectedCardId, isNull);
+    expect(source.requests.last.paymentMethodId, isNull);
+    expect(controller.state.paymentMethods.map((method) => method.id), ['cash']);
+    final historical = controller.state.historicalPaymentMethods.last;
+    expect(historical.id, 'chase');
+    expect(historical.name, 'Chase');
+    expect(historical.color, '#1234AB');
+  });
+
   test('pending navigation is not repeated using obsolete anchors', () async {
     await controller.refresh();
     final gate = Completer<CalendarPeriod>();

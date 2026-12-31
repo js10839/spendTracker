@@ -31,6 +31,13 @@ class CalendarState {
   List<CalendarPaymentMethod> get paymentMethods =>
       period?.paymentMethods ?? const [];
   List<CalendarPaymentMethod> get cards => period?.cards ?? const [];
+
+  /// 거래 내역에는 현재 지갑에서 숨긴 결제수단의 이름과 색도 표시한다.
+  Iterable<CalendarPaymentMethod> get historicalPaymentMethods => [
+    ...paymentMethods,
+    ...?period?.archivedPaymentMethods,
+  ];
+
   /// 갱신 중에도 선택 날짜와 결제수단에 해당하는 기존 응답은 표시할 수 있다.
   bool get hasMatchingPeriod {
     final current = period;
@@ -106,7 +113,7 @@ class CalendarController {
   /// 변경된 거래나 메모를 반영하기 위해 세 기간을 모두 새로 조회한다.
   Future<void> refresh() {
     _resetCache();
-    return _load(_anchor);
+    return _load(_anchor, clearArchivedFilter: true);
   }
 
   /// 이전 필터와 진행 중인 미리 조회 결과를 폐기한다.
@@ -164,7 +171,7 @@ class CalendarController {
     _prepareAdjacent(period);
   }
 
-  Future<void> _load(DateTime anchor, {bool navigation = false}) async {
+  Future<void> _load(DateTime anchor, {bool navigation = false, bool clearArchivedFilter = false}) async {
     _checkActive();
     _navigating = false;
     _anchor = calendarDate(anchor);
@@ -178,6 +185,12 @@ class CalendarController {
         paymentMethodId: card,
       );
       if (_disposed || request != _request) return;
+      // 보관된 결제수단도 과거 기간 조회는 가능하므로 활성 목록에서 필터를 확인한다.
+      if (clearArchivedFilter && card != null &&
+          !period.paymentMethods.any((method) => method.id == card)) {
+        await selectCard(null);
+        return;
+      }
       _activate(period, anchor, navigation: navigation);
     } catch (error) {
       if (!_disposed && request == _request) {

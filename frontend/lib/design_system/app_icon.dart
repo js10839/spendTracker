@@ -333,15 +333,26 @@ class AppIcon extends StatelessWidget {
   }
 }
 
-/// 거래 삭제에 쓰는 원본 휴지통 SVG를 버튼 색에 맞춰 표시한다.
+/// 삭제 버튼에 쓰는 원본 휴지통 SVG를 버튼 색에 맞춰 표시한다.
 class AppTrashIcon extends StatelessWidget {
-  const AppTrashIcon({super.key, this.color = AppTokens.textInverse});
+  const AppTrashIcon({super.key, this.color = AppTokens.textInverse})
+    : _assetPath = 'assets/home/swipe_delete.svg',
+      _size = null;
+
+  /// 편집 헤더에 있는 16×17px 휴지통의 원본 비율을 사용한다.
+  const AppTrashIcon.toolbar({super.key, this.color = AppTokens.textPrimary})
+    : _assetPath = 'assets/icons/library/trash.svg',
+      _size = const Size(16, 17);
 
   final Color color;
+  final String _assetPath;
+  final Size? _size;
 
   @override
   Widget build(BuildContext context) => SvgPicture.asset(
-    'assets/home/swipe_delete.svg',
+    _assetPath,
+    width: _size?.width,
+    height: _size?.height,
     colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
     excludeFromSemantics: true,
   );

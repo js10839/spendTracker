@@ -31,6 +31,8 @@ class CardSaveAuth implements AuthService {
 
 class CardSaveRepository implements PaymentMethodRepository {
   @override
+  Future<void> archivePaymentMethod(String paymentMethodId) => throw UnimplementedError();
+  @override
   Future<List<PaymentMethod>> listPaymentMethods() => throw UnimplementedError();
   @override
   Future<void> createCashLike({required String name, required String color}) => throw UnimplementedError();
@@ -46,6 +48,8 @@ class CardSaveRepository implements PaymentMethodRepository {
 }
 
 class PendingCardRepository implements PaymentMethodRepository {
+  @override
+  Future<void> archivePaymentMethod(String paymentMethodId) => throw UnimplementedError();
   @override
   Future<List<PaymentMethod>> listPaymentMethods() => throw UnimplementedError();
   @override

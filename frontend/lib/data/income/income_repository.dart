@@ -25,6 +25,17 @@ class IncomeRepository {
     });
   }
 
+  /// 예정 수입을 중단하고 이미 확정된 입금 기록은 유지한다.
+  Future<void> deletePlan(String ledgerId, String planId) async {
+    try {
+      await api.deleteJson(['ledgers', ledgerId, 'income-plans', planId]);
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+      // 응답이 유실된 삭제를 재시도했다면 활성 목록에서 사라졌는지 확인한다.
+      if ((await listPlans(ledgerId)).any((plan) => plan.id == planId)) rethrow;
+    }
+  }
+
   /// 원래 예정일로 회차를 지정하고 실제 표시일에 입금을 확정한다.
   Future<void> confirmPlan(String ledgerId, IncomePlan plan, {int? amountCents}) async {
     await api.postJson(['ledgers', ledgerId, 'income-plans', plan.id, 'confirm'], body: {'expected_date': calendarDateKey(plan.expectedDate), 'received_at': calendarDateKey(plan.displayDate), 'amount_cents': ?amountCents});
