@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spending_tracker/app_router.dart';
 import 'package:spending_tracker/auth/auth_service.dart';
 import 'package:spending_tracker/auth/member_bootstrap.dart';
+import 'package:spending_tracker/data/users/receipt_quota_state.dart';
 import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/design_system/bottom_navigation.dart';
 import 'package:spending_tracker/main.dart';
@@ -27,9 +30,12 @@ class _ScanAccount extends UnconfiguredAuthService {
 
 /// 안내 시트와 카메라에 같은 회원 한도 데이터를 제공한다.
 class _ScanQuota extends UnconfiguredUserRepository implements ReceiptQuotaRepository {
+  _ScanQuota([this.remaining = 7]);
+
+  final int remaining;
   @override
   Future<ReceiptQuota> getReceiptQuota() async =>
-      ReceiptQuota(remaining: 7, limit: 15, resetsAt: DateTime(2027));
+      ReceiptQuota(remaining: remaining, limit: 15, resetsAt: DateTime(2027));
 }
 
 void main() {
@@ -223,6 +229,16 @@ void main() {
   for (final size in [const Size(402, 874), const Size(320, 480)]) {
     testWidgets('작은 화면과 큰 글씨에서도 메뉴를 표시한다: $size', (tester) async {
       setSize(tester, size);
+      final auth = AuthService.instance;
+      final users = UserRepository.instance;
+      AuthService.instance = _ScanAccount('member');
+      UserRepository.instance = _ScanQuota(12);
+      addTearDown(() {
+        AuthService.instance = auth;
+        UserRepository.instance = users;
+      });
+      final quota = ReceiptQuotaState.current!;
+      unawaited(quota.refresh());
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
@@ -235,7 +251,7 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: HomeAddSheet(
                   date: DateTime(2026, 8, 24),
-                  quota: Future.value(ReceiptQuota(remaining: 12, limit: 15, resetsAt: DateTime.utc(2026, 9))),
+                  quota: quota,
                 ),
               ),
             ),

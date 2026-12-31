@@ -1,12 +1,14 @@
 // KO: 회원·게스트 프로필을 조립하고 닉네임, 영수증 사용량, 알림 진입, 로그아웃 및 계정 삭제를 연결한다. | EN: Coordinates member and guest profiles, nickname edits, scan quota, notifications, sign-out, and account deletion.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../auth/auth_service.dart';
+import '../data/users/receipt_quota_state.dart';
 import '../data/users/user_repository.dart';
-import '../models/user_models.dart';
 import '../design_system/components.dart';
 import '../design_system/tokens.dart';
 import '../navigation/main_tab_navigation.dart';
@@ -31,13 +33,16 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   bool _signingOut = false;
   bool _openingNotifications = false;
   bool _showingDeleteSheet = false;
-  ReceiptQuota? _quota;
-  bool _quotaLoading = true;
-  String? _nickname;
+  ReceiptQuotaState? _receiptQuota;
+  bool _profileTabActive = false;
+  String? _editedNickname;
+
+  /// 저장한 닉네임을 유지하고 편집 전에는 프로필 응답의 값을 사용한다.
+  String? get _nickname => _editedNickname ?? _receiptQuota?.nickname;
   final _nicknameController = TextEditingController();
   bool _editingNickname = false;
   bool _savingNickname = false;
@@ -45,39 +50,58 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.isMember) _loadQuota();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateQuotaSubscription();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isMember != widget.isMember) _updateQuotaSubscription();
+  }
+
+  /// 유지된 프로필 탭이 다시 활성화되면 서버 잔여량을 확인한다.
+  void _updateQuotaSubscription() {
+    final quota = widget.isMember ? ReceiptQuotaState.current : null;
+    final changedSession = !identical(quota, _receiptQuota);
+    if (changedSession) {
+      _receiptQuota?.removeListener(_quotaChanged);
+      _receiptQuota = quota;
+      quota?.addListener(_quotaChanged);
+      _editedNickname = null;
+    }
+    final active = widget.isMember && TickerMode.valuesOf(context).enabled;
+    if (active && (!_profileTabActive || changedSession)) _refreshQuota();
+    _profileTabActive = active;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _profileTabActive &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _refreshQuota();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _receiptQuota?.removeListener(_quotaChanged);
     _nicknameController.dispose();
     super.dispose();
   }
 
-  /// 현재 회원의 사용량만 조회하고 실패하면 재시도를 제공한다.
-  Future<void> _loadQuota() async {
-    setState(() => _quotaLoading = true);
-    try {
-      final repository = UserRepository.instance;
-      final profile = repository is MemberProfileRepository ? await (repository as MemberProfileRepository).getProfile() : null;
-      if (profile == null && repository is! ReceiptQuotaRepository) throw StateError('Receipt quota is unavailable');
-      final quota = profile?.quota ?? await (repository as ReceiptQuotaRepository).getReceiptQuota();
-      if (mounted) {
-        setState(() {
-          _quota = quota;
-          _nickname = profile?.nickname;
-          _quotaLoading = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _quota = null;
-          _quotaLoading = false;
-        });
-      }
-    }
-  }
+  /// 공유 상태가 바뀌면 이미 열려 있는 프로필에도 새 값을 표시한다.
+  void _quotaChanged() => setState(() {});
+
+  /// 첫 진입과 재시도에서 같은 잔여량 조회를 사용한다.
+  void _refreshQuota() => unawaited(_receiptQuota?.refresh());
 
   /// 현재 이름을 입력란에 채우고 같은 위치에서 수정한다.
   void _editNickname() {
@@ -97,12 +121,15 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() => _editingNickname = false);
       return;
     }
+    final session = _receiptQuota;
     setState(() => _savingNickname = true);
     try {
       final repository = UserRepository.instance;
       if (repository is! MemberProfileRepository) throw StateError('Profile is unavailable');
       final saved = await (repository as MemberProfileRepository).updateNickname(nickname);
-      if (mounted) setState(() { _nickname = saved; _editingNickname = false; });
+      if (mounted && session?.isCurrent == true) {
+        setState(() { _editedNickname = saved; _editingNickname = false; });
+      }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to update your name. Please try again.')));
     } finally {
@@ -263,9 +290,9 @@ class _ProfilePageState extends State<ProfilePage> {
             const SizedBox(height: AppSpacing.lg),
             if (widget.isMember)
               ProfileReceiptQuotaCard(
-                quota: _quota,
-                isLoading: _quotaLoading,
-                onRetry: _loadQuota,
+                quota: _receiptQuota?.quota,
+                isLoading: _receiptQuota?.isLoading ?? false,
+                onRetry: _refreshQuota,
               )
             else
               ProfileGuestCard(onLogIn: () => context.push('/login')),

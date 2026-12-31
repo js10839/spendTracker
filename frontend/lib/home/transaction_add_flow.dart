@@ -8,11 +8,10 @@ import '../calendar/calendar_access.dart';
 import '../models/calendar_models.dart';
 import '../data/receipts/receipt_repository.dart';
 import '../data/transactions/transaction_repository.dart';
-import '../data/users/user_repository.dart';
+import '../data/users/receipt_quota_state.dart';
 import '../design_system/components.dart';
 import '../models/manual_transaction.dart';
 import '../models/payment_method.dart';
-import '../models/user_models.dart';
 import '../navigation/expense_changes.dart';
 import '../navigation/income_changes.dart';
 import '../wallet/income_form_page.dart';
@@ -38,13 +37,13 @@ Future<void> showTransactionAddFlow(
   FocusManager.instance.primaryFocus?.unfocus();
   final date = DateTime.now();
   final navigator = Navigator.of(context, rootNavigator: true);
-  final quota = isMember ? _loadScanQuota() : null;
+  final quota = isMember ? ReceiptQuotaState.current : null;
   var action = await HomeAddSheet.show(
     context,
     date: date,
     quota: quota,
   );
-  if (!context.mounted || action == null) return;
+  if (!context.mounted || action == null || quota?.isCurrent == false) return;
   if (!isMember) {
     await showGuestSavePrompt(context);
     return;
@@ -75,8 +74,8 @@ Future<void> showTransactionAddFlow(
     final ledger = entryData?.ledgerId ?? await access.loadLedgerId();
     final methods = entryData?.methods ?? (await access.loadMonth(ledger, date)).paymentMethods;
     final categories = needsCategories ? entryData?.categories ?? await access.loadCategoryNames() : const <String, String>{};
-    // 조회 중 다른 탭으로 이동했다면 이전 탭의 입력 화면을 띄우지 않는다.
-    if (!context.mounted || !TickerMode.valuesOf(context).enabled) return;
+    // 조회 중 탭이나 계정이 바뀌면 이전 진입 흐름을 닫는다.
+    if (!context.mounted || !TickerMode.valuesOf(context).enabled || quota?.isCurrent == false) return;
 
     /// 직접 입력과 영수증 검토에서 같은 지출 저장 API를 사용한다.
     Future<void> saveExpense(ManualTransaction transaction) async {
@@ -126,16 +125,5 @@ Future<void> showTransactionAddFlow(
     if (context.mounted && TickerMode.valuesOf(context).enabled) {
       showAppToast(context, message: 'Unable to open entry. Please try again.');
     }
-  }
-}
-
-/// 서버 잔여량을 읽고 실패 시 사용량 표시만 생략한다.
-Future<ReceiptQuota?> _loadScanQuota() async {
-  final repository = UserRepository.instance;
-  if (repository is! ReceiptQuotaRepository) return null;
-  try {
-    return await (repository as ReceiptQuotaRepository).getReceiptQuota();
-  } catch (_) {
-    return null;
   }
 }

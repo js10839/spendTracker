@@ -77,6 +77,12 @@ class _Auth implements AuthService, SignOutService {
 }
 
 void main() {
+  setUp(() {
+    final oldAuth = AuthService.instance;
+    AuthService.instance = _Auth();
+    addTearDown(() => AuthService.instance = oldAuth);
+  });
+
   for (final isMember in [false, true]) {
     testWidgets('프로필 + 버튼으로 추가 시트를 열고 회원에게만 사용량을 표시한다: $isMember', (tester) async {
       final oldUsers = UserRepository.instance;
@@ -95,6 +101,58 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('유지된 프로필 탭 재진입과 추가 메뉴의 포그라운드 복귀에 잔여량을 갱신한다', (tester) async {
+    final oldUsers = UserRepository.instance;
+    final users = _QuotaUsers();
+    UserRepository.instance = users;
+    addTearDown(() => UserRepository.instance = oldUsers);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: ValueListenableBuilder<bool>(
+        valueListenable: active,
+        child: const ProfilePage(isMember: true),
+        builder: (_, enabled, child) => TickerMode(enabled: enabled, child: child!),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('7'), findsOneWidget);
+
+    active.value = false;
+    await tester.pumpAndSettle();
+    users.quota = ReceiptQuota(remaining: 6, limit: 10, resetsAt: DateTime.utc(2027));
+    active.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('6'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    users.quota = ReceiptQuota(remaining: 5, limit: 10, resetsAt: DateTime.utc(2027));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('5'), findsOneWidget);
+
+    users.quota = ReceiptQuota(remaining: 4, limit: 10, resetsAt: DateTime.utc(2027));
+    await tester.tap(find.byKey(const Key('bottom-navigation-add')));
+    await tester.pumpAndSettle();
+    expect(find.text('· 4 left'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    users.fail = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('· 4 left'), findsOneWidget);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    users.fail = false;
+    users.quota = ReceiptQuota(remaining: 3, limit: 10, resetsAt: DateTime.utc(2027));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('· 3 left'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('3'), findsOneWidget);
+  });
+
   testWidgets('회원 이름은 한 번 조회하고 수정 성공만 반영한다', (tester) async {
     final old = UserRepository.instance;
     final users = _ProfileUsers();

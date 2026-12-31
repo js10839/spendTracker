@@ -62,9 +62,7 @@ class ApiUserRepository implements UserRepository, ReceiptQuotaRepository, Accou
   @override
   Future<ReceiptQuota> getReceiptQuota() async {
     final body = await api.get('/users/me');
-    final quota = body['receipt_quota'];
-    if (quota is! Map<String, dynamic> || quota['remaining'] is! int || quota['limit'] is! int || quota['resets_at'] is! String) throw const FormatException('Invalid receipt quota');
-    return ReceiptQuota(remaining: quota['remaining'] as int, limit: quota['limit'] as int, resetsAt: DateTime.parse(quota['resets_at'] as String));
+    return _decodeReceiptQuota(body['receipt_quota']);
   }
 
   /// 한 번의 요청으로 이름과 영수증 사용량을 함께 읽는다.
@@ -72,10 +70,14 @@ class ApiUserRepository implements UserRepository, ReceiptQuotaRepository, Accou
   Future<MemberProfile> getProfile() async {
     final body = await api.get('/users/me');
     final nickname = body['nickname'];
-    final quota = body['receipt_quota'];
     if (nickname != null && nickname is! String) throw const FormatException('Invalid nickname');
+    return MemberProfile(nickname: nickname as String?, quota: _decodeReceiptQuota(body['receipt_quota']));
+  }
+
+  /// 프로필과 스캔 잔여량 조회에서 같은 서버 필드를 검증한다.
+  ReceiptQuota _decodeReceiptQuota(Object? quota) {
     if (quota is! Map<String, dynamic> || quota['remaining'] is! int || quota['limit'] is! int || quota['resets_at'] is! String) throw const FormatException('Invalid receipt quota');
-    return MemberProfile(nickname: nickname as String?, quota: ReceiptQuota(remaining: quota['remaining'] as int, limit: quota['limit'] as int, resetsAt: DateTime.parse(quota['resets_at'] as String)));
+    return ReceiptQuota(remaining: quota['remaining'] as int, limit: quota['limit'] as int, resetsAt: DateTime.parse(quota['resets_at'] as String));
   }
 
   /// 서버가 저장해 반환한 이름을 사용한다.

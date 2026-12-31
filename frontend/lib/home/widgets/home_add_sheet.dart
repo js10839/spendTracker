@@ -1,7 +1,10 @@
 // KO: 하단 추가 버튼으로 여는 시트에서 영수증 스캔, 수동 지출, 수입 등록 중 하나를 선택하게 한다. | EN: Presents receipt scan, manual expense, and income actions when the shared bottom-bar add button is tapped.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../data/users/receipt_quota_state.dart';
 import '../../models/user_models.dart';
 import '../../design_system/app_icon.dart';
 import '../../design_system/tokens.dart';
@@ -19,26 +22,37 @@ class HomeAddSheet extends StatelessWidget {
   });
 
   final DateTime date;
-  final Future<ReceiptQuota?>? quota;
+  final ReceiptQuotaState? quota;
 
+  /// 추가 메뉴를 열 때와 메뉴가 열린 상태에서 앱으로 돌아올 때 잔여량을 읽는다.
   static Future<HomeAddAction?> show(
     BuildContext context, {
     required DateTime date,
-    Future<ReceiptQuota?>? quota,
-  }) => showModalBottomSheet<HomeAddAction>(
-    context: context,
-    useRootNavigator: true,
-    sheetAnimationStyle: const AnimationStyle( // Flutter SDK 기본값: 250ms, 200ms
-      duration: Duration(milliseconds: 250),        // 올라오는 시간
-      reverseDuration: Duration(milliseconds: 200), // 내려가는 시간
-    ),
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: AppTokens.overlayDim,
-    builder: (_) =>
-        HomeAddSheet(date: date, quota: quota),
-  );
+    ReceiptQuotaState? quota,
+  }) async {
+    unawaited(quota?.refresh());
+    final lifecycle = quota == null
+        ? null
+        : AppLifecycleListener(onResume: () => unawaited(quota.refresh()));
+    try {
+      return await showModalBottomSheet<HomeAddAction>(
+        context: context,
+        useRootNavigator: true,
+        sheetAnimationStyle: const AnimationStyle( // Flutter SDK 기본값: 250ms, 200ms
+          duration: Duration(milliseconds: 250),        // 올라오는 시간
+          reverseDuration: Duration(milliseconds: 200), // 내려가는 시간
+        ),
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: AppTokens.overlayDim,
+        builder: (_) =>
+            HomeAddSheet(date: date, quota: quota),
+      );
+    } finally {
+      lifecycle?.dispose();
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Material(
@@ -157,11 +171,11 @@ class HomeAddSheet extends StatelessWidget {
                     color: AppTokens.textSecondary,
                   ),
                 ),
-                if (usage && quota != null)
-                  FutureBuilder<ReceiptQuota?>(
-                    future: quota,
-                    builder: (context, snapshot) {
-                      final current = snapshot.data;
+                if (quota case final state? when usage)
+                  ListenableBuilder(
+                    listenable: state,
+                    builder: (context, _) {
+                      final current = state.quota;
                       return current == null || current.limit <= 0 ? const SizedBox.shrink() : _scanUsage(current);
                     },
                   ),

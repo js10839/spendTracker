@@ -12,7 +12,7 @@ import '../models/calendar_models.dart';
 import '../data/receipts/receipt_repository.dart';
 import '../design_system/tokens.dart';
 import '../models/manual_transaction.dart';
-import '../models/user_models.dart';
+import '../data/users/receipt_quota_state.dart';
 import 'receipt_review_page.dart';
 import 'widgets/receipt_capture_view.dart';
 import 'widgets/receipt_loading_view.dart';
@@ -36,7 +36,7 @@ class ReceiptScanPage extends StatefulWidget {
   final List<CalendarPaymentMethod> methods;
   final Map<String, String> categories;
   final Future<void> Function(ManualTransaction) onSave;
-  final Future<ReceiptQuota?>? quota;
+  final ReceiptQuotaState? quota;
   final Future<XFile?> Function()? pickImage;
   final Future<CameraController> Function()? createCamera;
 
@@ -49,17 +49,41 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
   int? _total;
   String? _error;
   bool _parsing = false;
+  bool _monthlyLimitReached = false;
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    final quota = widget.quota;
+    if (quota == null) return;
+    unawaited(quota.refresh());
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (ModalRoute.of(context)?.isCurrent == true) unawaited(quota.refresh());
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
 
   /// 카메라와 갤러리의 이미지를 동일한 파싱 요청으로 처리한다.
   Future<void> _parseImage(XFile image) async {
     if (_parsing) return;
+    final quota = widget.quota;
+    if (quota != null && !quota.isCurrent) return;
     setState(() {
       _error = null;
+      _monthlyLimitReached = false;
       _parsing = true;
     });
     try {
       final result = await widget.repository.parse(image);
-      if (!mounted) return;
+      // 서버는 검토 화면에서 거래를 저장하기 전에 스캔 성공을 기록한다.
+      unawaited(quota?.refresh(force: true));
+      if (!mounted || quota?.isCurrent == false) return;
       final transaction = result.toTransaction(
         fallbackDate: widget.date,
         categories: widget.categories,
@@ -70,7 +94,13 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
         _total = total;
       });
     } catch (error) {
-      if (!mounted) return;
+      // Nginx의 IP 제한도 429를 쓰므로 월간 사용량 오류는 응답 상세로 판별한다.
+      final monthlyLimitReached = error is ApiException &&
+          error.statusCode == 429 &&
+          error.detail == 'Monthly receipt scan limit reached';
+      if (monthlyLimitReached) unawaited(quota?.refresh(force: true));
+      if (!mounted || quota?.isCurrent == false) return;
+      _monthlyLimitReached = monthlyLimitReached;
       setState(
         () => _error = switch (error) {
           ReceiptImageTooLarge() => 'Choose an image smaller than 10 MiB.',
@@ -94,6 +124,16 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    final state = widget.quota;
+    if (state == null) return _buildScan(null);
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => _buildScan(state.quota?.remaining),
+    );
+  }
+
+  /// 카메라와 월간 한도 안내에 같은 서버 잔여량을 표시한다.
+  Widget _buildScan(int? remaining) {
     final transaction = _transaction;
     if (transaction != null) {
       return ReceiptReviewPage(
@@ -106,14 +146,11 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
       );
     }
     if (!_parsing && _error == null) {
-      return FutureBuilder<ReceiptQuota?>(
-        future: widget.quota,
-        builder: (context, snapshot) => ReceiptCaptureView(
-          remaining: snapshot.data?.remaining,
-          pickImage: widget.pickImage,
-          createCamera: widget.createCamera,
-          onImage: _parseImage,
-        ),
+      return ReceiptCaptureView(
+        remaining: remaining,
+        pickImage: widget.pickImage,
+        createCamera: widget.createCamera,
+        onImage: _parseImage,
       );
     }
     if (_parsing) return const ReceiptLoadingView();
@@ -131,6 +168,8 @@ class _ReceiptScanPageState extends State<ReceiptScanPage> {
             children: [
               if (_error != null) ...[
                 Text(_error!, textAlign: TextAlign.center),
+                if (_monthlyLimitReached && remaining != null)
+                  Text('$remaining scans left'),
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () => setState(() => _error = null),
