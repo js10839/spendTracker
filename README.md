@@ -149,6 +149,14 @@ Previously scheduled cashback can still be confirmed. Past spending remains
 visible in Calendar and Dashboard. Account deletion removes the user's archived
 payment methods along with their other wallet entries.
 
+## Recovery requests
+
+`GET /ledgers/{ledger_id}/recovery-requests/deleted-items` returns selectable
+deleted items and their deletion timestamps for the requested `target_type`.
+New requests supply a type, item ID, and approximate deletion date. A note is
+optional. The existing transaction request payload remains supported.
+See the [recovery API and operator guide](docs/transaction-recovery.md).
+
 ## Profile and account deletion
 
 Authenticated users can read their app profile with `GET /users/me` and update the display name with `PATCH /users/me` and a JSON body such as `{"nickname": "Mellow Otter"}`. Email and login credentials remain in Supabase Auth.

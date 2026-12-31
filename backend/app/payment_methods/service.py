@@ -75,7 +75,22 @@ def delete_payment_method(db: Session, user_id: UUID, payment_method_id: UUID) -
         if _is_default_cash(method):
             raise HTTPException(status_code=409, detail="The default Cash cannot be removed")
         if method.archived_at is None:
-            repository.archive_payment_method(db, method, datetime.now(UTC))
+            repository.set_payment_method_archived_at(db, method, datetime.now(UTC))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
+def restore_payment_method_for_admin(db: Session, user_id: UUID, payment_method_id: UUID) -> None:
+    """신청자가 소유한 보관 결제수단을 같은 ID로 복구한다."""
+    try:
+        method = repository.lock_user_payment_method(
+            db, payment_method_id=payment_method_id, user_id=user_id
+        )
+        if method is None or method.archived_at is None:
+            raise HTTPException(status_code=404, detail="Restorable payment method not found")
+        repository.set_payment_method_archived_at(db, method, None)
         db.commit()
     except Exception:
         db.rollback()
