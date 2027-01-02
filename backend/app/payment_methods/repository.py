@@ -42,6 +42,27 @@ def list_payment_methods(db: Session, user_id: UUID) -> list[PaymentMethod]:
     )
     return list(db.execute(statement).scalars().all())
 
+def lock_credit_card_slots(db: Session, user_id: UUID) -> None:
+    """같은 사용자의 신용카드 추가·복구를 트랜잭션 단위로 직렬화한다."""
+    lock_key = f"wallet-credit:{user_id}"
+    statement = select(func.pg_advisory_xact_lock(func.hashtextextended(lock_key, 0)))
+    db.execute(statement)
+
+
+def count_active_credit_cards(db: Session, user_id: UUID) -> int:
+    """사용자의 활성 신용카드만 한도에 포함한다."""
+    statement = (
+        select(func.count())
+        .select_from(PaymentMethod)
+        .where(
+            PaymentMethod.user_id == user_id,
+            PaymentMethod.type == "credit",
+            PaymentMethod.archived_at.is_(None),
+        )
+    )
+    return db.execute(statement).scalar_one()
+
+
 def update_payment_method_details(db: Session, payment_method: PaymentMethod, *, name: str | None = None, closing_day: int | None = None, update_closing_day: bool = False, color: str | None = None) -> PaymentMethod:
     """요청에 포함된 결제수단 필드만 반영한다."""
     if name is not None:

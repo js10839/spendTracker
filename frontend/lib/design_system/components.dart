@@ -81,23 +81,23 @@ class AppButton extends StatelessWidget {
   /// 버튼의 상태별 색을 Figma 변형에 맞춰 표시한다.
   Widget build(BuildContext context) {
     final disabled = variant == AppButtonVariant.disabled || onPressed == null;
-    final color = switch (variant) {
+    final color = (disabled ? disabledBackgroundColor : null) ?? switch (variant) {
       AppButtonVariant.primary => AppTokens.brandLime,
       AppButtonVariant.secondary => AppTokens.brandPurple,
       AppButtonVariant.social => AppTokens.surface,
       AppButtonVariant.outline => AppTokens.surface,
       AppButtonVariant.surface => AppTokens.surface,
-      AppButtonVariant.disabled => disabledBackgroundColor ?? AppTokens.borderSubtle,
+      AppButtonVariant.disabled => AppTokens.borderSubtle,
       AppButtonVariant.danger => AppTokens.statusDanger,
       AppButtonVariant.wallet => AppTokens.brandPurple,
       AppButtonVariant.dialogSurface => AppTokens.surface,
       AppButtonVariant.white => AppTokens.background,
     };
-    final textColor = (disabled ? null : foregroundColor) ?? switch (variant) {
+    final textColor = (disabled ? disabledForegroundColor : foregroundColor) ?? switch (variant) {
       AppButtonVariant.social => AppTokens.textPrimary,
       AppButtonVariant.outline => AppTokens.textBody,
       AppButtonVariant.surface => AppTokens.textPrimary,
-      AppButtonVariant.disabled => disabledForegroundColor ?? AppTokens.textDisabled,
+      AppButtonVariant.disabled => AppTokens.textDisabled,
       AppButtonVariant.secondary => AppTokens.textInverse,
       AppButtonVariant.danger => AppTokens.textInverse,
       AppButtonVariant.wallet => AppTokens.textInverse,

@@ -135,6 +135,15 @@ curl http://127.0.0.1:8000/categories -H "Authorization: Bearer $ACCESS_TOKEN"
 
 Expense and income APIs live under `/ledgers/{ledger_id}/...`; wallet APIs live under `/users/me/payment-methods`. For ledger routes, `get_user_ledger` verifies the token and membership and returns 404 for an inaccessible ledger. Feature repositories must also filter data by `ledger_id`.
 
+## Wallet credit card limit
+
+`POST /users/me/payment-methods` allows two active credit cards per Free account.
+A request for another credit card returns `409 Conflict` with
+`{"detail":"CREDIT_CARD_LIMIT_REACHED"}`. Cash-like and archived methods are
+excluded from the count. Existing cards can be edited at the limit. Pro accounts
+can add credit cards without this limit. Administrators need an available slot
+to restore a credit card for a Free account.
+
 ## Wallet card removal
 
 `DELETE /users/me/payment-methods/{payment_method_id}` takes a signed-in user's

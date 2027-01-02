@@ -4,6 +4,11 @@ import '../../core/api_client.dart';
 import '../../api/api_client.dart' as transport;
 import '../../models/payment_method.dart';
 
+/// 서버가 Free 계정의 활성 신용카드 한도로 추가를 거부했다.
+class CreditCardLimitReached implements Exception {
+  const CreditCardLimitReached();
+}
+
 /// 결제수단 저장을 화면에서 분리한다.
 abstract class PaymentMethodRepository {
   static PaymentMethodRepository instance = const UnconfiguredPaymentMethodRepository();
@@ -51,7 +56,20 @@ class ApiPaymentMethodRepository implements PaymentMethodRepository {
 
   @override
   Future<void> createCreditCard({required String name, required int closingDay, required String color}) async {
-    await api.post('/users/me/payment-methods', body: {'name': name, 'type': 'credit', 'closing_day': closingDay, 'color': color});
+    try {
+      final result = await api.shared.postJson(
+        ['users', 'me', 'payment-methods'],
+        body: {'name': name, 'type': 'credit', 'closing_day': closingDay, 'color': color},
+      );
+      if (result is! Map<String, dynamic>) throw const FormatException('Expected a JSON object');
+    } on transport.ApiException catch (error) {
+      if (error.statusCode == 409 && error.detail == 'CREDIT_CARD_LIMIT_REACHED') {
+        throw const CreditCardLimitReached();
+      }
+      throw ApiException(error.statusCode);
+    } on transport.MissingAccessTokenException {
+      throw StateError('Authentication required');
+    }
   }
 
   @override

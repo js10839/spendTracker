@@ -443,7 +443,7 @@ html{scroll-behavior:auto}
 <div class="tier" data-tier="free">
 <div class="t-name">무료</div><div class="t-sub">이메일 가입</div>
 <div class="t-row"><span>데이터</span><b>서버 저장</b></div>
-<div class="t-row"><span>카드</span><b>2개</b></div>
+<div class="t-row"><span>활성 신용카드</span><b>2개</b></div>
 <div class="t-row"><span>파싱</span><b>월 15장</b></div>
 </div>
 <div class="tier" data-tier="pro">
@@ -456,8 +456,8 @@ html{scroll-behavior:auto}
 </div>
 <div class="tier-detail" id="tierDetail"></div>
 <div class="callout open" style="margin-top:14px">
-<div class="co-title">⚠️ MVP 검증 전까지 확정하지 않음</div>
-카드 개수와 Pro 가격은 실사용 데이터("50장 소진 유저 비율" 등) 확인 후 결정. 3티어(실버/골드/다이아) 대신 단일 Pro — 선택지 축소로 전환율 확보, 운영 단순화. 티어는 추후 추가는 쉬우나 축소는 어려움 (기존 구독자 반발).
+<div class="co-title">회원 신용카드 한도와 Pro 가격</div>
+서버는 회원 신용카드 한도를 적용한다. Pro 가격과 향후 조정은 실사용 데이터("50장 소진 유저 비율" 등) 확인 후 결정. 3티어(실버/골드/다이아) 대신 단일 Pro — 선택지 축소로 전환율 확보, 운영 단순화. 티어는 추후 추가는 쉬우나 축소는 어려움 (기존 구독자 반발).
 <div style="margin-top:10px;padding-top:10px;border-top:1px solid #EBD7B0"><strong>파싱 한도 리셋</strong> <span class="chip ok">확정</span> — 매월 1일 리셋, <strong>잔여분 이월 없음 · 저장형 크레딧 없음</strong> (무료·Pro 동일). quota 로직이 "이번 달 receipts COUNT" 하나로 유지되는 근거.</div>
 </div>
 </div>
@@ -719,7 +719,7 @@ html{scroll-behavior:auto}
 <li><strong>지출과 수입을 분리</strong> — <code>transactions</code>는 지출과 Refund 품목을 저장한다. 일회성·반복 예정 수입은 <code>income_sources</code>, 실제 입금과 Cashback은 <code>income_records</code>에 저장한다. 예정 없이 입력한 일회성 실제 수입은 source 없이 생성한다.</li>
 <li><strong>Receipt는 파싱 기록 (계획)</strong> — 원본 이미지는 영구 보관하지 않는다. 스캔 결제는 파싱 기록을 선택적으로 참조하고 품목은 <code>transaction_items</code>에 저장한다. 영수증-결제 제약 및 임시 이미지 참조 방식은 Phase 2에서 설계한다.</li>
 <li><strong>인증 정보는 Auth에 격리</strong> — 비밀번호·identity·session은 Supabase Auth가 관리하고 <code>public.users</code>에는 앱 프로필만 저장.</li>
-<li><strong>카운터 컬럼을 두지 않는다</strong> — 파싱 사용량은 <code>receipts</code> COUNT, 카드 수는 <code>payment_method</code> COUNT로 파생. 카운터는 동기화 버그의 원천. <span class="chip open">게이팅 수치는 미확정</span></li>
+<li><strong>카운터 컬럼을 두지 않는다</strong> — 파싱 사용량은 <code>receipts</code> COUNT, 카드 수는 본인 소유의 활성 <code>credit</code> 결제수단만 COUNT한다. 무료 계정의 활성 신용카드가 2장이면 추가·복구 시 <code>409 CREDIT_CARD_LIMIT_REACHED</code>를 반환한다.</li>
 </ul>
 </div>
 
@@ -829,7 +829,7 @@ html{scroll-behavior:auto}
 <summary><span class="acc-n">S6</span>한도 게이트 2종 <span class="chip open" style="margin-left:6px">수치 미확정</span><span class="acc-arrow">▶</span></summary>
 <div class="acc-body"><ul>
 <li><strong>파싱 초과</strong>: "무료 파싱을 모두 사용했어요 (15/15)" — <em>주 버튼 = "직접 입력하기"</em>, 보조 = "Pro 보기 · 월 50장". 현재 입력 세션에서 임시 이미지 표시 여부·폐기 시점은 TBD. 저장 후 원본 재열람이나 과거 영수증 재파싱 업셀은 제공하지 않는다.</li>
-<li><strong>카드 초과</strong>: "무료 플랜은 카드 2개까지" — 파싱 팝업과 동일 패턴 재사용.</li>
+<li><strong>신용카드 한도</strong>: "무료 플랜은 활성 신용카드 2개까지" — 파싱 팝업과 동일 패턴 재사용.</li>
 </ul></div>
 </details>
 <details class="acc">
@@ -1003,7 +1003,7 @@ html{scroll-behavior:auto}
 <h3 style="margin-top:0">결정 현황</h3>
 <ul style="margin-bottom:0">
 <li><span class="chip ok">확정</span> 사이클 = closing date · USD 단일 · Flutter(iOS+Android) · Guest 허용 + 이메일 OTP 인증 · 통합 뷰 = 30일 rolling · 캘린더 도트+마감일 누적액 · 기술 스택.</li>
-<li data-status="open"><span class="chip open">논의 중</span> 회원 등급 수치(카드 1/2/무제한, 파싱 3/10/50)와 Pro 가격 — 실사용 데이터 확인 후.</li>
+<li data-status="open"><span class="chip open">논의 중</span> 회원 한도의 향후 조정과 Pro 가격 — 실사용 데이터 확인 후.</li>
 <li><strong>파싱 정확도</strong> 리스크 — 구겨진/비영어 영수증. 확인 화면 + total 검증 배지가 안전망.</li>
 <li><strong>기록 누락</strong> — 연동이 없어 기록 안 한 지출은 없음. 기록 리마인드는 post-MVP 리텐션 아이디어.</li>
 </ul>
@@ -1153,7 +1153,7 @@ t.classList.add('on');document.getElementById(t.dataset.pane).classList.add('on'
 /* ---------- tier cards ---------- */
 const TIER_INFO={
 guest:'<strong>비회원 정책</strong> — 데이터는 기기 SQLite에만 저장 (서버 DB 기록 없음). 파싱 시 이미지는 서버를 경유하지만 영구 보관하지 않음. 임시 파일 처리·삭제 시점은 TBD. 앱 삭제·기기 변경 시 소실 가능 경고 필수. 가입 시 로컬 데이터를 서버로 마이그레이션.',
-free:'<strong>무료 회원</strong> — 이메일 OTP 인증을 사용. 다른 인증 수단은 별도 검토. 사용량은 Supabase user_id 기준. 한도 초과 시에도 업로드·수동 입력은 가능하고 AI 파싱만 제한. 카드 개수 게이트 수치는 미확정.',
+free:'<strong>무료 회원</strong> — 이메일 OTP 인증을 사용. 다른 인증 수단은 별도 검토. 사용량은 Supabase user_id 기준. 한도 초과 시에도 업로드·수동 입력은 가능하고 AI 파싱만 제한. 활성 신용카드 한도는 2장이다.',
 pro:'<strong>Pro</strong> — 3티어 대신 단일 플랜. 결제는 회원만 가능하며 모바일 스토어 결제 방식은 출시 전 확정. 파싱 원가는 낮게 유지하고, 50장 소진 유저가 유의미하면 크레딧 팩(+20장) 추가 판매 검토.'
 };
 const tierDetail=document.getElementById('tierDetail');

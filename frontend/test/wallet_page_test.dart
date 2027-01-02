@@ -16,10 +16,12 @@ import 'package:spending_tracker/design_system/color_picker.dart';
 import 'package:spending_tracker/design_system/components.dart';
 import 'package:spending_tracker/design_system/date_picker_sheet.dart';
 import 'package:spending_tracker/design_system/scroll_bottom_fade.dart';
+import 'package:spending_tracker/design_system/tokens.dart';
 import 'package:spending_tracker/models/payment_method.dart';
 import 'package:spending_tracker/navigation/income_changes.dart';
 import 'package:spending_tracker/navigation/wallet_changes.dart';
 import 'package:spending_tracker/wallet/income_form_page.dart';
+import 'package:spending_tracker/wallet/wallet_card_form_page.dart';
 import 'package:spending_tracker/wallet/wallet_page.dart';
 
 import 'support/calendar_fixtures.dart';
@@ -149,7 +151,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('카드 추가는 화면 높이와 카드 유형에 따라 하단 그라데이션을 표시한다', (tester) async {
+  testWidgets('카드 추가의 비활성 색상과 화면 높이별 하단 그라데이션을 표시한다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(375, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final original = PaymentMethodRepository.instance;
@@ -168,6 +170,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(fade, findsNothing);
 
+    final add = find.widgetWithText(AppButton, 'Add');
+
+    // 콜백과 실제 렌더링 색을 확인해 비활성 상태가 색으로도 구분되게 한다.
+    void expectAddState({required bool enabled}) {
+      final button = tester.widget<AppButton>(add);
+      expect(button.onPressed, enabled ? isNotNull : isNull);
+      final surface = tester.widget<Material>(
+        find.descendant(of: add, matching: find.byType(Material)),
+      );
+      final label = tester.widget<Text>(find.descendant(of: add, matching: find.text('Add')));
+      expect(surface.color, enabled ? AppTokens.brandPurple : AppTokens.borderSubtle);
+      expect(label.style?.color, enabled ? AppTokens.textInverse : AppTokens.textDisabled);
+      expect((surface.shape as RoundedRectangleBorder).borderRadius, BorderRadius.circular(AppSpacing.lg));
+    }
+
+    expectAddState(enabled: false);
+    final name = find.byType(TextField);
+    await tester.enterText(name, 'My card');
+    await tester.pumpAndSettle();
+    expectAddState(enabled: false);
+    await tester.tap(find.text('19'));
+    await tester.pumpAndSettle();
+    expectAddState(enabled: true);
+    await tester.enterText(name, ' ');
+    await tester.pumpAndSettle();
+    expectAddState(enabled: false);
+
     await tester.binding.setSurfaceSize(const Size(375, 640));
     await tester.pumpAndSettle();
     expect(fade, findsOneWidget);
@@ -175,15 +204,201 @@ void main() {
     await tester.tap(find.text('Debit · Cash-like'));
     await tester.pumpAndSettle();
     expect(fade, findsNothing);
-    final add = find.widgetWithText(AppButton, 'Add');
-    expect(add, findsOneWidget);
     expect(find.ancestor(of: add, matching: find.byType(ListView)), findsNothing);
+    expectAddState(enabled: false);
+    await tester.enterText(name, 'My debit');
+    await tester.pumpAndSettle();
+    expectAddState(enabled: true);
 
     await tester.tap(find.text('Credit card'));
     await tester.pumpAndSettle();
     expect(fade, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('신용카드 한도에 도달하면 추가를 누르는 즉시 시트를 열고 Debit은 추가할 수 있다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(375, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final methods = <Map<String, Object?>>[
+      {'id': 'first', 'name': 'First credit', 'type': 'credit', 'closing_day': 5, 'color': '#5A8BFC'},
+      {'id': 'second', 'name': 'Second credit', 'type': 'credit', 'closing_day': 15, 'color': '#5AD4FC'},
+    ];
+    final posts = <Map<String, dynamic>>[];
+    final api = legacy.ApiClient(
+      baseUri: Uri.parse('https://example.com'),
+      accessToken: () => 'token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/users/me/payment-methods');
+        if (request.method == 'GET') return http.Response(jsonEncode(methods), 200);
+        expect(request.method, 'POST');
+        final method = jsonDecode(request.body) as Map<String, dynamic>;
+        posts.add(method);
+        final created = {'id': 'new-debit', ...method};
+        methods.add(created);
+        return http.Response(jsonEncode(created), 201);
+      }),
+    );
+    final original = PaymentMethodRepository.instance;
+    PaymentMethodRepository.instance = ApiPaymentMethodRepository(api);
+    addTearDown(() {
+      PaymentMethodRepository.instance = original;
+      api.shared.close();
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+    await tester.pumpAndSettle();
+    final open = find.text('Add to wallet');
+    final sheetTitle = find.text('Track more cards with Pro');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(sheetTitle, findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(posts, isEmpty);
+
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(open, findsOneWidget);
+    expect(sheetTitle, findsNothing);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('See Pro'));
+    await tester.pumpAndSettle();
+    expect(sheetTitle, findsNothing);
+    expect(find.text('Coming soon'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final sheetRoute = ModalRoute.of(tester.element(sheetTitle))!;
+    var sheetRemoved = false;
+    unawaited(sheetRoute.completed.then((_) => sheetRemoved = true));
+    final debitAction = find.text('Add a debit card');
+    await tester.tap(debitAction);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final form = find.byType(WalletCardFormPage);
+    final formRoute = ModalRoute.of(tester.element(form))!;
+    expect(formRoute.animation?.status, AnimationStatus.forward);
+    expect(sheetRoute.animation?.status, AnimationStatus.completed);
+    expect(sheetRemoved, isFalse);
+    await tester.pumpAndSettle();
+    expect(sheetRemoved, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(open, findsOneWidget);
+    expect(sheetTitle, findsNothing);
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(debitAction);
+    await tester.pumpAndSettle();
+    expect(find.text('Statement closing date'), findsNothing);
+    expect(posts, isEmpty);
+    await tester.enterText(find.byType(TextField), 'New debit');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(posts.single, containsPair('type', 'cash-like'));
+    expect(find.text('New debit'), findsOneWidget);
+    expect(find.text('Free · 2 / 2 credit cards'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final limitReached in [true, false]) {
+    testWidgets('신용카드 한도 응답에만 Pro 시트를 연다 ($limitReached)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final methods = <Map<String, Object?>>[
+        {'id': 'first', 'name': 'First credit', 'type': 'credit', 'closing_day': 5, 'color': '#5A8BFC'},
+      ];
+      final posts = <Map<String, dynamic>>[];
+      final api = legacy.ApiClient(
+        baseUri: Uri.parse('https://example.com'),
+        accessToken: () => 'token',
+        client: MockClient((request) async {
+          expect(request.url.path, '/users/me/payment-methods');
+          if (request.method == 'GET') return http.Response(jsonEncode(methods), 200);
+          expect(request.method, 'POST');
+          final card = jsonDecode(request.body) as Map<String, dynamic>;
+          posts.add(card);
+          if (card['type'] == 'credit') {
+            return http.Response(
+              jsonEncode({'detail': limitReached ? 'CREDIT_CARD_LIMIT_REACHED' : 'OTHER_CONFLICT'}),
+              409,
+            );
+          }
+          final created = {'id': 'new-debit', ...card, 'closing_day': null};
+          methods.add(created);
+          return http.Response(jsonEncode(created), 201);
+        }),
+      );
+      final original = PaymentMethodRepository.instance;
+      PaymentMethodRepository.instance = ApiPaymentMethodRepository(api);
+      addTearDown(() {
+        PaymentMethodRepository.instance = original;
+        api.shared.close();
+      });
+
+      await tester.pumpWidget(const MaterialApp(home: WalletPage(isMember: true)));
+      await tester.pumpAndSettle();
+      expect(find.text('Free · 1 / 2 credit cards'), findsOneWidget);
+      await tester.tap(find.text('Add to wallet'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'New card');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('19'));
+      await tester.tap(find.text('19'));
+      await tester.pumpAndSettle();
+
+      final add = find.widgetWithText(AppButton, 'Add');
+      await tester.scrollUntilVisible(add, 120, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final sheetTitle = find.text('Track more cards with Pro');
+      expect(posts.single, containsPair('closing_day', 19));
+      expect(sheetTitle, limitReached ? findsOneWidget : findsNothing);
+      expect(find.text('Unable to save. Please try again.'), limitReached ? findsNothing : findsOneWidget);
+      if (!limitReached) return;
+
+      expect(find.text('2 / 2 credit cards on Free'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(sheetTitle, findsNothing);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(sheetTitle, findsNothing);
+
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(posts, hasLength(3));
+      expect(posts, everyElement(equals(posts.first)));
+      await tester.tap(find.text('See Pro'));
+      await tester.pumpAndSettle();
+      expect(sheetTitle, findsNothing);
+      expect(find.text('Coming soon'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      final debitToggle = find.text('Debit · Cash-like');
+      await tester.scrollUntilVisible(debitToggle, -120, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(debitToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(posts.last, containsPair('type', 'cash-like'));
+      expect(posts.last, containsPair('name', 'New card'));
+      expect(find.text('New card'), findsOneWidget);
+      expect(find.text('Free · 1 / 2 credit cards'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('게스트 지갑은 빈 결제수단을 표시하고 추가 전에 가입을 안내한다', (tester) async {
     tester.view.physicalSize = const Size(320, 700);

@@ -21,6 +21,7 @@ import '../navigation/main_tab_switch.dart';
 import '../navigation/wallet_changes.dart';
 import 'income_form_page.dart';
 import 'wallet_card_form_page.dart';
+import 'widgets/wallet_credit_limit_sheet.dart';
 import 'widgets/wallet_income_section.dart';
 import 'widgets/wallet_payment_methods_section.dart';
 
@@ -40,6 +41,9 @@ class _WalletPageState extends State<WalletPage> {
   String? _incomeLedgerId;
   List<IncomePlan>? _incomePlans;
   bool _incomeFailed = false;
+
+  /// 서버가 반환한 활성 결제수단 중 신용카드만 한도에 포함한다.
+  int get _creditCardCount => _methods?.where((method) => method.type == 'credit').length ?? 0;
 
   /// 각 그룹의 추가 순서는 유지하고 기본 Cash는 마지막에 표시한다.
   List<PaymentMethod> get _orderedMethods => [
@@ -141,15 +145,34 @@ class _WalletPageState extends State<WalletPage> {
     }
   }
 
+  /// 카드 입력을 시작하기 전에 Free 한도를 안내한다.
+  Future<void> _addCard() async {
+    if (_creditCardCount < freeCreditCardLimit) {
+      await _edit();
+      return;
+    }
+
+    final seePro = await showWalletCreditLimitSheet(
+      context,
+      onAddDebit: () => _edit(fromCreditLimitSheet: true),
+    );
+    if (mounted && seePro == true) showComingSoonToast(context);
+  }
+
   /// 저장 후 목록과 홈 달력을 갱신할 수 있게 변경 여부를 보관한다.
-  Future<void> _edit([PaymentMethod? method]) async {
+  Future<void> _edit({PaymentMethod? method, bool fromCreditLimitSheet = false}) async {
     if (!widget.isMember) {
       await showGuestSavePrompt(context);
       return;
     }
-    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
-      MaterialPageRoute(builder: (_) => WalletCardFormPage(method: method)),
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = MaterialPageRoute<bool>(
+      builder: (_) => WalletCardFormPage(method: method, cashLikeOnly: fromCreditLimitSheet),
     );
+    // Debit 폼의 진입 전환이 끝난 뒤 아래의 한도 시트를 제거한다.
+    final changed = await (fromCreditLimitSheet
+        ? navigator.pushReplacement<bool, bool>(route)
+        : navigator.push(route));
     if (!mounted || changed != true) return;
     _changed = true;
     notifyWalletChanged();
@@ -185,7 +208,7 @@ class _WalletPageState extends State<WalletPage> {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: AppChip(
-                            label: 'Free · ${_methods!.where((item) => item.type == 'credit').length} / 2 credit cards',
+                            label: 'Free · $_creditCardCount / $freeCreditCardLimit credit cards',
                             tone: AppChipTone.status,
                           ),
                         ),
@@ -194,8 +217,8 @@ class _WalletPageState extends State<WalletPage> {
                     const SizedBox(height: 14),
                     WalletPaymentMethodsSection(
                       methods: _orderedMethods,
-                      onAdd: _edit,
-                      onEdit: _edit,
+                      onAdd: _addCard,
+                      onEdit: (method) => _edit(method: method),
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     WalletIncomeSection(

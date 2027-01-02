@@ -1,8 +1,10 @@
 """실제 PostgreSQL에서 실행별 스키마와 테스트별 트랜잭션으로 달력을 검증한다."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from threading import Barrier
 from unittest.mock import Mock
 from uuid import UUID, uuid4
 
@@ -1091,6 +1093,71 @@ def test_cash_like_details_accept_null_and_reserve_cash_name(wallet_client):
     assert wallet_client.patch(method_path, json={"name": " cAsH "}).status_code == 422
 
 
+def test_free_credit_card_limit_excludes_archived_cards_and_debit(data, wallet_client):
+    """한도에 도달해도 Debit과 카드 수정은 가능하고 보관하면 자리가 생긴다."""
+    path = "/users/me/payment-methods"
+    card = {"name": "New credit", "type": "credit", "closing_day": 15, "color": "#123456"}
+    blocked = wallet_client.post(path, json=card)
+    assert blocked.status_code == 409
+    assert blocked.json() == {"detail": "CREDIT_CARD_LIMIT_REACHED"}
+    assert wallet_client.post(
+        path, json={"name": "Debit", "type": "cash-like", "color": "#123456"}
+    ).status_code == 201
+    assert wallet_client.patch(f"{path}/{data['card']}", json={"closing_day": 16}).status_code == 200
+    assert wallet_client.delete(f"{path}/{data['second']}").status_code == 204
+    created = wallet_client.post(path, json=card)
+    assert created.status_code == 201
+    active_credit_ids = {method["id"] for method in wallet_client.get(path).json() if method["type"] == "credit"}
+    assert active_credit_ids == {str(data["card"]), created.json()["id"]}
+
+
+def test_pro_wallet_accepts_a_third_credit_card(db, data, wallet_client):
+    """Pro 회원은 Free 한도보다 많은 신용카드를 추가할 수 있다."""
+    db.execute(User.__table__.update().where(User.id == data["user"]).values(plan="pro"))
+    response = wallet_client.post(
+        "/users/me/payment-methods",
+        json={"name": "Third credit", "type": "credit", "closing_day": 15, "color": "#123456"},
+    )
+    assert response.status_code == 201
+
+
+def test_simultaneous_requests_can_only_add_one_last_credit_card(calendar_engine, monkeypatch):
+    """서로 다른 DB 세션으로 들어온 두 요청 중 하나만 마지막 자리를 차지한다."""
+    user_id = uuid4()
+    with calendar_engine.begin() as conn:
+        conn.execute(auth_users.insert().values(id=user_id))
+        conn.execute(User.__table__.insert().values(id=user_id))
+        seed_insert(conn, PaymentMethod.__table__, {
+            "user_id": user_id, "name": "First credit", "type": "credit",
+            "closing_day": 12, "color": "#3366FF",
+        })
+
+    starting = Barrier(2)
+
+    def request_db():
+        """각 요청이 독립 트랜잭션에서 같은 커밋된 카드를 읽게 한다."""
+        with Session(calendar_engine) as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, request_db)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user_id, lambda: user_id)
+    path = "/users/me/payment-methods"
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        def add_card(name):
+            """마지막 한 자리에 동시 추가 요청을 보낸다."""
+            starting.wait(timeout=10)
+            return client.post(path, json={
+                "name": name, "type": "credit", "closing_day": 15, "color": "#123456",
+            })
+
+        responses = list(pool.map(add_card, ["Second credit A", "Second credit B"]))
+        assert sorted(response.status_code for response in responses) == [201, 409]
+        assert next(response for response in responses if response.status_code == 409).json() == {
+            "detail": "CREDIT_CARD_LIMIT_REACHED",
+        }
+        assert len(client.get(path).json()) == 2
+
+
 def test_delete_payment_method_permissions_and_retries(db, data, wallet_client):
     """기본 Cash와 타인 카드는 보호하고 Debit 삭제는 안전하게 재시도한다."""
     path = "/users/me/payment-methods"
@@ -1584,6 +1651,40 @@ def test_typed_recovery_uses_selected_item_and_preserves_old_wallet_and_income(
     restored = wallet_client.get(content_path, params=params)
     assert restored.status_code == 200
     assert any(item["id"] == str(target_id) for item in restored.json())
+
+
+def test_credit_card_recovery_waits_for_a_free_slot(db, data, wallet_client):
+    """카드 한도에서 복구를 거절하면 문의는 대기 상태이며 자리가 생기면 같은 ID를 복구한다."""
+    from app.recovery_requests.service import resolve_request
+
+    wallet_path = "/users/me/payment-methods"
+    archived = data["card"]
+    assert wallet_client.delete(f"{wallet_path}/{archived}").status_code == 204
+    replacement = wallet_client.post(wallet_path, json={
+        "name": "Replacement", "type": "credit", "closing_day": 15, "color": "#123456",
+    })
+    assert replacement.status_code == 201
+    recovery = wallet_client.post(f"/ledgers/{data['ledger']}/recovery-requests", json={
+        "target_type": "payment_method",
+        "target_id": str(archived),
+        "approx_deleted_on": datetime.now(UTC).date().isoformat(),
+    })
+    assert recovery.status_code == 201
+    request_id = UUID(recovery.json()["id"])
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        with pytest.raises(HTTPException) as blocked:
+            resolve_request(session, request_id)
+        assert blocked.value.status_code == 409
+        assert blocked.value.detail == "CREDIT_CARD_LIMIT_REACHED"
+    status = text("SELECT status FROM recovery_requests WHERE id = :id")
+    assert db.scalar(status, {"id": request_id}) == "pending"
+    assert str(archived) not in {method["id"] for method in wallet_client.get(wallet_path).json()}
+
+    assert wallet_client.delete(f"{wallet_path}/{data['second']}").status_code == 204
+    with Session(bind=db, join_transaction_mode="create_savepoint") as session:
+        resolve_request(session, request_id)
+    assert db.scalar(status, {"id": request_id}) == "restored"
+    assert str(archived) in {method["id"] for method in wallet_client.get(wallet_path).json()}
 
 
 def test_profile_recovery_requires_auth():

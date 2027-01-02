@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.db.models.payment_method import PaymentMethod
 from app.payment_methods import repository
 from app.payment_methods.schema import PaymentMethodCreate, PaymentMethodUpdate
+from app.users import repository as user_repo
+
+FREE_CREDIT_CARD_LIMIT = 2
 
 
 def _is_default_cash(method: PaymentMethod) -> bool:
@@ -14,9 +17,22 @@ def _is_default_cash(method: PaymentMethod) -> bool:
     return method.type == "cash-like" and method.name.strip().casefold() == "cash"
 
 
+def _require_credit_card_slot(db: Session, user_id: UUID) -> None:
+    """사용자별 락 안에서 현재 플랜과 활성 신용카드 수를 확인한다."""
+    # 인증 단계의 사용자 행 공유 락을 승격하면 동시 추가 요청이 서로 기다릴 수 있다.
+    repository.lock_credit_card_slots(db, user_id)
+    user = user_repo.find_user_by_id(db, user_id=user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User profile not found")
+    if user.plan != "pro" and repository.count_active_credit_cards(db, user_id) >= FREE_CREDIT_CARD_LIMIT:
+        raise HTTPException(status_code=409, detail="CREDIT_CARD_LIMIT_REACHED")
+
+
 def create_payment_method(db: Session, user_id: UUID, data: PaymentMethodCreate) -> PaymentMethod:
-    """검증된 결제수단을 저장하고 트랜잭션을 확정한다."""
+    """신용카드 한도를 확인한 뒤 검증된 결제수단을 저장한다."""
     try:
+        if data.type == "credit":
+            _require_credit_card_slot(db, user_id)
         payment_method = repository.add_payment_method(db, user_id=user_id, name=data.name, method_type=data.type, closing_day=data.closing_day, color=data.color)
         db.commit()
         return payment_method
@@ -90,6 +106,8 @@ def restore_payment_method_for_admin(db: Session, user_id: UUID, payment_method_
         )
         if method is None or method.archived_at is None:
             raise HTTPException(status_code=404, detail="Restorable payment method not found")
+        if method.type == "credit":
+            _require_credit_card_slot(db, user_id)
         repository.set_payment_method_archived_at(db, method, None)
         db.commit()
     except Exception:
