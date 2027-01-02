@@ -10,10 +10,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:spending_tracker/api/api_client.dart';
+import 'package:spending_tracker/auth/auth_service.dart';
+import 'package:spending_tracker/data/users/receipt_quota_state.dart';
+import 'package:spending_tracker/data/users/user_repository.dart';
 import 'package:spending_tracker/data/receipts/receipt_repository.dart';
 import 'package:spending_tracker/models/parsed_receipt.dart';
 import 'package:spending_tracker/home/receipt_scan_page.dart';
 import 'package:spending_tracker/models/user_models.dart';
+import 'package:spending_tracker/profile/profile_page.dart';
 
 /// 위젯 테스트에서 실제 카메라 대신 초기화·촬영 타이밍을 제어한다.
 class _TestCamera extends CameraController {
@@ -79,7 +83,136 @@ const categories = {
   'bill-id': 'Utilities & Bills',
 };
 
+/// 스캔을 시작한 회원과 초기화 이후의 사용량 응답을 제어한다.
+class _ScanMember extends UnconfiguredAuthService {
+  @override
+  String get currentUserId => 'receipt-scan-member';
+}
+
+class _QuotaUsers extends UnconfiguredUserRepository implements ReceiptQuotaRepository {
+  _QuotaUsers(this.load);
+  final Future<ReceiptQuota> Function() load;
+  int requests = 0;
+
+  @override
+  Future<ReceiptQuota> getReceiptQuota() {
+    requests++;
+    return load();
+  }
+}
+
+/// 다른 스캔 테스트에 영향을 주지 않도록 인증과 저장소를 테스트별로 복원한다.
+ReceiptQuotaState _useQuota(_QuotaUsers users) {
+  final oldAuth = AuthService.instance;
+  final oldUsers = UserRepository.instance;
+  AuthService.instance = _ScanMember();
+  UserRepository.instance = users;
+  addTearDown(() {
+    AuthService.instance = oldAuth;
+    UserRepository.instance = oldUsers;
+  });
+  return ReceiptQuotaState.current!;
+}
+
+ReceiptQuota _quota(int remaining) =>
+    ReceiptQuota(remaining: remaining, limit: 15, resetsAt: DateTime.utc(2027));
+
 void main() {
+  testWidgets('검토를 취소해도 이미 열린 프로필에 사용한 스캔 1회가 반영된다', (tester) async {
+    final updatedQuota = Completer<ReceiptQuota>();
+    var parsed = false;
+    final users = _QuotaUsers(() async => parsed ? updatedQuota.future : _quota(15));
+    final quota = _useQuota(users);
+    final navigator = GlobalKey<NavigatorState>();
+    final api = ApiClient(
+      baseUrl: Uri.parse('https://example.com'),
+      accessToken: () => 'token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/receipts/parse');
+        parsed = true;
+        return http.Response(jsonEncode(parsedJson()), 200);
+      }),
+    );
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      home: const ProfilePage(isMember: true),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('15'), findsOneWidget);
+    unawaited(navigator.currentState!.push<void>(MaterialPageRoute(builder: (_) => ReceiptScanPage(
+      repository: ReceiptRepository(api),
+      date: DateTime(2026),
+      methods: const [],
+      categories: categories,
+      quota: quota,
+      onSave: (_) async => fail('Cancelling review must not save an expense'),
+      createCamera: () async => _TestCamera(),
+      pickImage: () async => XFile.fromData(Uint8List.fromList([1]), name: 'receipt.png'),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('15 scans left'), findsOneWidget);
+    final requestsBeforeScan = users.requests;
+
+    await tester.tap(_cameraButton('Open gallery'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('receipt-review-page')), findsOneWidget);
+    expect(users.requests, requestsBeforeScan + 1);
+    expect(updatedQuota.isCompleted, isFalse);
+    await tester.tap(find.byKey(const Key('receipt-back')));
+    await tester.pumpAndSettle();
+    expect(find.text('15'), findsOneWidget);
+
+    updatedQuota.complete(_quota(14));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(find.text('14'), findsOneWidget);
+  });
+
+  for (final (detail, monthly) in [
+    ('Monthly receipt scan limit reached', true),
+    ('Too many receipt parsing requests. Try again in 12 seconds.', false),
+  ]) {
+    testWidgets('월간 한도 429만 서버 잔여량을 다시 조회한다: $monthly', (tester) async {
+      var rejected = false;
+      final users = _QuotaUsers(() async => _quota(rejected ? 0 : 2));
+      final quota = _useQuota(users);
+      final api = ApiClient(
+        baseUrl: Uri.parse('https://example.com'),
+        accessToken: () => 'token',
+        client: MockClient((_) async {
+          rejected = true;
+          return http.Response(jsonEncode({'detail': detail}), 429);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(MaterialApp(home: ReceiptScanPage(
+        repository: ReceiptRepository(api),
+        date: DateTime(2026),
+        methods: const [],
+        categories: categories,
+        quota: quota,
+        onSave: (_) async {},
+        createCamera: () async => _TestCamera(),
+        pickImage: () async => XFile.fromData(Uint8List.fromList([1]), name: 'receipt.png'),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('2 scans left'), findsOneWidget);
+      expect(users.requests, 1);
+
+      await tester.tap(_cameraButton('Open gallery'));
+      await tester.pumpAndSettle();
+      expect(find.text(detail), findsOneWidget);
+      expect(users.requests, monthly ? 2 : 1);
+      expect(find.text('0 scans left'), monthly ? findsOneWidget : findsNothing);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text(monthly ? '0 scans left' : '2 scans left'), findsOneWidget);
+      expect(tester.widget<IconButton>(_cameraButton('Open gallery')).onPressed, monthly ? isNull : isNotNull);
+    });
+  }
+
   test('public receipt upload needs no session; maps signed amounts and server IDs', () async {
     final bytes = Uint8List.fromList([137, 80, 78, 71]);
     final api = ApiClient(
@@ -467,9 +600,12 @@ void main() {
     });
   }
 
-  testWidgets('백그라운드에서 돌아오면 카메라를 다시 연다', (tester) async {
+  testWidgets('백그라운드에서 돌아오면 카메라와 스캔 잔여량을 갱신한다', (tester) async {
     var opened = 0;
     var closed = 0;
+    var remaining = 2;
+    final users = _QuotaUsers(() async => _quota(remaining));
+    final quota = _useQuota(users);
     final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => null);
     await tester.pumpWidget(MaterialApp(
       home: ReceiptScanPage(
@@ -478,6 +614,7 @@ void main() {
         methods: const [],
         categories: categories,
         onSave: (_) async {},
+        quota: quota,
         createCamera: () async {
           opened++;
           return _TestCamera(onClose: () => closed++);
@@ -485,14 +622,23 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    expect(find.text('2 scans left'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     // 앱이 일시정지된 동안에는 화면 갱신 없이 컨트롤러만 해제된다.
     await tester.pump();
     expect((opened, closed), (1, 1));
+    remaining = 0;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect((opened, closed), (2, 1));
     expect(find.byType(CameraPreview), findsOneWidget);
+    expect(users.requests, 2);
+    expect(find.text('0 scans left'), findsOneWidget);
+    expect(tester.widget<IconButton>(_cameraButton('Open gallery')).onPressed, isNull);
   });
 
   for (final quotaFailed in [false, true]) {
@@ -501,7 +647,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final quota = Completer<ReceiptQuota?>();
+      final pending = Completer<ReceiptQuota>();
+      final quota = _useQuota(_QuotaUsers(() => pending.future));
       final api = ApiClient(baseUrl: Uri.parse('https://example.com'), accessToken: () => null);
       await tester.pumpWidget(MaterialApp(
         home: ReceiptScanPage(
@@ -510,7 +657,7 @@ void main() {
           methods: const [],
           categories: categories,
           onSave: (_) async {},
-          quota: quota.future,
+          quota: quota,
           createCamera: () async => _TestCamera(),
           pickImage: () async => null,
         ),
@@ -520,9 +667,9 @@ void main() {
         expect(tester.widget<IconButton>(_cameraButton(label)).onPressed, isNotNull);
       }
       if (quotaFailed) {
-        quota.completeError(StateError('offline'));
+        pending.completeError(StateError('offline'));
       } else {
-        quota.complete(ReceiptQuota(remaining: 0, limit: 15, resetsAt: DateTime(2027)));
+        pending.complete(_quota(0));
       }
       await tester.pumpAndSettle();
       for (final label in ['Open gallery', 'Take photo']) {
